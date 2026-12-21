@@ -29,13 +29,19 @@
   /** 阵营色：颜色表示「谁的行动」 */
   var SIDE_COLORS = { red: '#c0272d', enemy: '#5f7182', ally: '#7a1430', neutral: '#6a5a48' };
   var SAFE_AREA = [0.06, 0.22, 0.94, 0.78];
+  var SAFE_AREA_PORTRAIT = [0.07, 0.14, 0.93, 0.84];
   var EARTH_R = 6371.0088;
   var DEFAULT_MOVE = 2.2;
   var LIMITS = { primary: 1, reaction: 2, active: 2, names: 2 };
   var ROLES = ['primary', 'reaction', 'background', 'residual', 'callout'];
+  var ROUTE_STYLES = ['march', 'rail', 'ruler', 'flow', 'cut', 'stitch', 'cordon', 'slash', 'river-glow'];
+  var REGION_PATTERNS = ['hatch', 'frost', 'wetland', 'mud'];
   var SIDES = ['red', 'enemy', 'ally', 'neutral'];
-  var TIERS = ['capital', 'large', 'medium', 'small', 'pass', 'station', 'ordos'];
+  var TIERS = ['capital', 'large', 'medium', 'small', 'pass', 'station', 'ordos', 'geo', 'region'];
+  var SITE_STYLES = ['ink', 'pill'];
   var CARD_KINDS = ['place', 'name', 'stamp', 'pair', 'table', 'photo', 'telegram', 'doc'];
+  var MARKER_KINDS = ['dot-cloud', 'pulse', 'cross', 'sprite', 'spark', 'storm'];
+  var SPRITE_ICONS = ['pin', 'flag', 'lock', 'train', 'star', 'shield', 'server', 'camp', 'cavalry', 'factory', 'mine', 'tree', 'cannon', 'ship', 'wheat', 'tank', 'plane', 'town', 'tunnel', 'bridge', 'fort'];
   var CONFIDENCE = ['A', 'B', 'C'];
 
   // ── 几何（自 site/assets/stage-kit.js 迁入）──────────────
@@ -117,11 +123,81 @@
     return m;
   }
 
-  /** curve:"auto"：只有两点或近共线才加弧；其余（真实线形）原样 */
-  function shapeRoute(coords, curve) {
+  /** curve:"auto"：只有两点或近共线才加弧；其余（真实线形）原样；opts.bend 可自定义弧度 */
+  function shapeRoute(coords, curve, opts) {
     if (curve === 'none' || coords.length < 2) return coords.slice();
-    if (coords.length === 2 || maxDeviation(coords) <= 0.4) return arc(coords[0], coords[coords.length - 1]);
+    if (coords.length === 2 || maxDeviation(coords) <= 0.4) return arc(coords[0], coords[coords.length - 1], opts);
     return coords.slice();
+  }
+
+  /** 确定性伪随机（0..1），用于锯齿裂谷 / 火花粒子，保证同 t 逐像素可复现 */
+  function detRand(seed) {
+    var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  /** 生成锯齿裂谷线（给 style:'slash' 且 jitter>0 时用） */
+  function jaggedLine(coords, ampDeg, steps) {
+    if (coords.length < 2) return coords.slice();
+    var n = steps || 28;
+    var amp = ampDeg != null ? ampDeg : 0.14;
+    var out = [coords[0].slice()];
+    for (var i = 1; i < n; i++) {
+      var s = sliceRoute(coords, i / n);
+      var prev = sliceRoute(coords, Math.max(0, (i - 1) / n)).head;
+      var dx = s.head[0] - prev[0];
+      var dy = s.head[1] - prev[1];
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = -dy / len;
+      var ny = dx / len;
+      var sign = i % 2 === 0 ? 1 : -1;
+      var mag = amp * (0.45 + 0.55 * detRand(i * 19.37 + coords[0][0]));
+      out.push([s.head[0] + nx * sign * mag, s.head[1] + ny * sign * mag]);
+    }
+    out.push(coords[coords.length - 1].slice());
+    return out;
+  }
+
+  /** 沿路线生成垂直法向缝合针脚 MultiLineString（给 style:'stitch' 用） */
+  function stitchTicks(coords, count, halfDeg) {
+    if (coords.length < 2) return [];
+    var n = count || 18;
+    var h = halfDeg != null ? halfDeg : 0.18;
+    var segs = [];
+    for (var i = 1; i < n; i++) {
+      var p = i / n;
+      var a = sliceRoute(coords, Math.max(0, p - 0.01)).head;
+      var b = sliceRoute(coords, Math.min(1, p + 0.01)).head;
+      var c = sliceRoute(coords, p).head;
+      var dx = b[0] - a[0];
+      var dy = b[1] - a[1];
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = -dy / len;
+      var ny = dx / len;
+      segs.push([[c[0] - nx * h, c[1] - ny * h], [c[0] + nx * h, c[1] + ny * h]]);
+    }
+    return segs;
+  }
+
+  /** 多边形 GeoJSON 质心估算（取面积最大外环包围盒中心，供区域大字标注默认落点） */
+  function polygonCentroid(gj) {
+    var rings = [];
+    function collect(g) {
+      if (!g) return;
+      if (g.type === 'FeatureCollection') (g.features || []).forEach(collect);
+      else if (g.type === 'Feature') collect(g.geometry);
+      else if (g.type === 'Polygon' && g.coordinates && g.coordinates[0]) rings.push(g.coordinates[0]);
+      else if (g.type === 'MultiPolygon') (g.coordinates || []).forEach(function (p) { if (p && p[0]) rings.push(p[0]); });
+    }
+    collect(gj);
+    if (!rings.length) return null;
+    var best = null, bestArea = -1;
+    rings.forEach(function (r) {
+      var b = bbox(r);
+      var a = (b[2] - b[0]) * (b[3] - b[1]);
+      if (a > bestArea) { bestArea = a; best = b; }
+    });
+    return [(best[0] + best[2]) / 2, (best[1] + best[3]) / 2];
   }
 
   function bbox(points) {
@@ -136,7 +212,7 @@
   }
 
   function safePadding(width, height, safe) {
-    var s = safe || SAFE_AREA;
+    var s = safe || (height > width ? SAFE_AREA_PORTRAIT : SAFE_AREA);
     return {
       left: Math.round(s[0] * width),
       top: Math.round(s[1] * height),
@@ -338,7 +414,65 @@
     return out;
   }
 
-  /** t 时刻的同屏计数：primary / reaction / active / names */
+  /** 生效的同屏上限（默认 LIMITS，允许 story.limits 按题材显式覆盖） */
+  function effectiveLimits(story) {
+    var ov = (story && story.limits) || {};
+    var out = {};
+    Object.keys(LIMITS).forEach(function (k) { out[k] = ov[k] != null ? ov[k] : LIMITS[k]; });
+    return out;
+  }
+
+  /** t 时刻命中的时代对象（eras[]） */
+  function eraAt(story, t) {
+    var eras = (story && story.eras) || [];
+    var dur = story && story.duration;
+    for (var i = 0; i < eras.length; i++) {
+      var e = eras[i];
+      if (t >= e.t0 && (t < e.t1 || (dur != null && t === dur && e.t1 === dur))) return e;
+    }
+    return null;
+  }
+
+  /** t 时刻某区域命中的渲染状态（regions[].states[]） */
+  function regionStateAt(region, t, duration) {
+    var states = (region && region.states) || [];
+    for (var i = 0; i < states.length; i++) {
+      var s = states[i];
+      if (t >= s.t0 && (t < s.t1 || (duration != null && t === duration && s.t1 === duration))) return s;
+    }
+    return null;
+  }
+
+  /** 综合 beats + eras（改名 / 显隐）+ 缩放区间（minZoom / maxZoom）的地点视图状态 */
+  function siteViewAt(story, t, zoom) {
+    var st = labelStates(story, t);
+    var era = eraAt(story, t);
+    var eraShownSet = {};
+    ((story && story.eras) || []).forEach(function (e) {
+      (e.showSites || []).forEach(function (id) { eraShownSet[id] = true; });
+    });
+    var curShow = {};
+    var curHide = {};
+    if (era) {
+      (era.showSites || []).forEach(function (id) { curShow[id] = true; });
+      (era.hideSites || []).forEach(function (id) { curHide[id] = true; });
+    }
+    var out = {};
+    ((story && story.sites) || []).forEach(function (s) {
+      var vis = true;
+      if (eraShownSet[s.id] && !curShow[s.id]) vis = false;
+      if (curHide[s.id]) vis = false;
+      if (vis && zoom != null) {
+        if (s.minZoom != null && zoom < s.minZoom) vis = false;
+        if (s.maxZoom != null && zoom > s.maxZoom) vis = false;
+      }
+      var name = (era && era.renames && era.renames[s.id] != null) ? String(era.renames[s.id]) : s.name;
+      out[s.id] = { visible: vis, name: name, state: st[s.id] || 'normal' };
+    });
+    return out;
+  }
+
+  /** t 时刻的同屏计数：primary / reaction / active / names（geo / region 自然与参照注记不占 active 上限） */
   function countsAt(story, t) {
     var dur = story.duration;
     var c = { primary: 0, reaction: 0, active: 0, names: 0 };
@@ -349,7 +483,11 @@
       else if (r.role === 'reaction') c.reaction++;
     });
     var st = labelStates(story, t);
-    Object.keys(st).forEach(function (id) { if (st[id] === 'active') c.active++; });
+    var sitesById = indexById(story.sites);
+    Object.keys(st).forEach(function (id) {
+      var tier = sitesById[id] && sitesById[id].tier;
+      if (st[id] === 'active' && tier !== 'geo' && tier !== 'region') c.active++;
+    });
     (story.cards || []).forEach(function (k) { if (k.kind === 'name' && t >= k.t0 && t < k.t1) c.names++; });
     return c;
   }
@@ -358,6 +496,7 @@
   function limitErrors(story) {
     var errs = [];
     var dur = story.duration;
+    var lim = effectiveLimits(story);
     var pts = { 0: true };
     (story.routes || []).forEach(function (r) {
       var w = routeWindow(r, dur);
@@ -370,9 +509,9 @@
     times.forEach(function (t) {
       var c = countsAt(story, t);
       [['primary', '主线路线'], ['reaction', '敌方反应路线'], ['active', '同屏 active 地名'], ['names', '部队名牌']].forEach(function (p) {
-        if (c[p[0]] > LIMITS[p[0]] && !seen[p[0]]) {
+        if (c[p[0]] > lim[p[0]] && !seen[p[0]]) {
           seen[p[0]] = true;
-          errs.push('t=' + t + 's：' + p[1] + ' 同屏 ' + c[p[0]] + ' 个，上限 ' + LIMITS[p[0]]);
+          errs.push('t=' + t + 's：' + p[1] + ' 同屏 ' + c[p[0]] + ' 个，上限 ' + lim[p[0]]);
         }
       });
     });
@@ -388,18 +527,21 @@
     if (!story || typeof story !== 'object') return ['story 必须是对象'];
     if (story.version !== 1) errs.push('version 必须是 1');
     if (!isNum(story.duration) || story.duration <= 0) errs.push('duration 必须是正数（秒）');
-    ['sites', 'routes', 'beats', 'shots', 'cards'].forEach(function (k) {
+    ['sites', 'regions', 'eras', 'routes', 'markers', 'beats', 'shots', 'cards'].forEach(function (k) {
       if (story[k] != null && !Array.isArray(story[k])) errs.push(k + ' 必须是数组');
     });
     if (errs.length) return errs;
     var dur = story.duration;
     var sites = story.sites || [];
+    var regions = story.regions || [];
+    var eras = story.eras || [];
     var routes = story.routes || [];
+    var markers = story.markers || [];
     var siteIds = indexById(sites);
     var routeIds = indexById(routes);
 
     // 唯一 id
-    [['sites', sites], ['routes', routes]].forEach(function (p) {
+    [['sites', sites], ['regions', regions], ['routes', routes], ['markers', markers]].forEach(function (p) {
       var seen = {};
       p[1].forEach(function (x) {
         if (!x.id) errs.push(p[0] + ' 里有条目缺 id');
@@ -413,8 +555,52 @@
       if (!isLngLat(s.lngLat)) errs.push('site ' + s.id + '：lngLat 必须是 [经度, 纬度]');
       if (!s.name) errs.push('site ' + s.id + '：缺 name');
       if (s.tier && TIERS.indexOf(s.tier) < 0) errs.push('site ' + s.id + '：tier 不认识（' + s.tier + '）');
+      if (s.style && SITE_STYLES.indexOf(s.style) < 0) errs.push('site ' + s.id + '：style 不认识（' + s.style + '）');
       if (s.confidence && CONFIDENCE.indexOf(s.confidence) < 0) errs.push('site ' + s.id + '：confidence 只能是 A / B / C');
       if (s.confidence === 'C' && s.approx !== true) errs.push('site ' + s.id + '：confidence C 的地点必须 approx: true（不得精确落点）');
+    });
+
+    // regions
+    if (regions.length && story.compliance && story.compliance.regionFills === false) {
+      errs.push('compliance.regionFills 为 false 时不允许声明 regions');
+    }
+    regions.forEach(function (reg) {
+      var tag = 'region ' + reg.id + '：';
+      var srcs = (reg.builtin ? 1 : 0) + (reg.builtins ? 1 : 0) + (reg.geojson ? 1 : 0) + (reg.coords ? 1 : 0);
+      if (srcs !== 1) errs.push(tag + 'builtin / builtins / geojson / coords 必须且只能选一种');
+      if (reg.builtins && (!Array.isArray(reg.builtins) || !reg.builtins.length)) errs.push(tag + 'builtins 必须是非空字符串数组');
+      if (reg.coords && (!Array.isArray(reg.coords) || !reg.coords.length)) errs.push(tag + 'coords 必须是非空环数组');
+      if (!Array.isArray(reg.states) || !reg.states.length) {
+        errs.push(tag + '必须提供非空 states 数组');
+      } else {
+        reg.states.forEach(function (st, si) {
+          if (!isNum(st.t0) || !isNum(st.t1) || st.t0 < 0 || st.t1 > dur || st.t0 >= st.t1) {
+            errs.push(tag + 'states[' + si + '] 时间窗必须满足 0 ≤ t0 < t1 ≤ duration');
+          }
+          if (st.labelLngLat && !isLngLat(st.labelLngLat)) errs.push(tag + 'states[' + si + '].labelLngLat 格式错误');
+          if (st.pattern && REGION_PATTERNS.indexOf(st.pattern) < 0) errs.push(tag + 'states[' + si + '].pattern 不认识（' + st.pattern + '）');
+        });
+      }
+      if (reg.labelLngLat && !isLngLat(reg.labelLngLat)) errs.push(tag + 'labelLngLat 格式错误');
+    });
+
+    // eras
+    eras.forEach(function (er, ei) {
+      var tag = 'eras[' + ei + ']：';
+      if (!isNum(er.t0) || !isNum(er.t1) || er.t0 < 0 || er.t1 > dur || er.t0 >= er.t1) {
+        errs.push(tag + '时间窗必须满足 0 ≤ t0 < t1 ≤ duration');
+      }
+      if (!er.label) errs.push(tag + '缺 label');
+      if (er.renames) {
+        Object.keys(er.renames).forEach(function (id) {
+          if (!siteIds[id]) errs.push(tag + 'renames 引用了不存在的地点 ' + id);
+        });
+      }
+      ['showSites', 'hideSites'].forEach(function (k) {
+        (er[k] || []).forEach(function (id) {
+          if (!siteIds[id]) errs.push(tag + k + ' 引用了不存在的地点 ' + id);
+        });
+      });
     });
 
     // routes
@@ -422,6 +608,7 @@
       var tag = 'route ' + r.id + '：';
       var role = r.role || 'primary';
       if (ROLES.indexOf(role) < 0) errs.push(tag + 'role 不认识（' + r.role + '）');
+      if (r.style && ROUTE_STYLES.indexOf(r.style) < 0) errs.push(tag + 'style 不认识（' + r.style + '）');
       if (r.side && SIDES.indexOf(r.side) < 0) errs.push(tag + 'side 不认识（' + r.side + '）');
       if ((r.via && r.coords) || (!r.via && !r.coords)) {
         errs.push(tag + 'via 和 coords 二选一');
@@ -443,8 +630,34 @@
       }
     });
 
-    // hold 不越段：同角色（primary / reaction）里，后一段 draw 开始前，前一段必须已收
+    // markers
+    markers.forEach(function (mk) {
+      var tag = 'marker ' + mk.id + '：';
+      if (MARKER_KINDS.indexOf(mk.kind) < 0) errs.push(tag + 'kind 不认识（' + mk.kind + '）');
+      if (!isNum(mk.t0) || !isNum(mk.t1) || mk.t0 < 0 || mk.t1 > dur || mk.t0 >= mk.t1) {
+        errs.push(tag + '时间窗必须满足 0 ≤ t0 < t1 ≤ duration');
+      }
+      if (mk.kind === 'dot-cloud') {
+        if (!Array.isArray(mk.points) || !mk.points.length || !mk.points.every(isLngLat)) {
+          errs.push(tag + 'dot-cloud 必须提供有效的 points 坐标数组');
+        }
+      } else if (mk.kind === 'storm') {
+        // 屏幕氛围遮罩不需要经纬度坐标
+      } else if ((mk.kind === 'sprite' || mk.kind === 'spark') && mk.route) {
+        if (!routeIds[mk.route]) errs.push(tag + 'route 引用了不存在的路线 ' + mk.route);
+      } else if (!isLngLat(mk.lngLat)) {
+        errs.push(tag + '必须提供有效的 lngLat');
+      }
+      var customIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
+      if (mk.icon && SPRITE_ICONS.indexOf(mk.icon) < 0 && !(customIcons && customIcons[mk.icon])) {
+        errs.push(tag + 'icon 不认识（' + mk.icon + '）');
+      }
+    });
+
+    // hold 不越段：当角色上限为默认（primary=1 / reaction≤2 且未放宽 limits）时，后一段 draw 开始前前一段必须已收
+    var lim = effectiveLimits(story);
     ['primary', 'reaction'].forEach(function (role) {
+      if (story.limits && story.limits[role] != null && lim[role] > LIMITS[role]) return;
       var list = routes.filter(function (r) { return (r.role || 'primary') === role && Array.isArray(r.draw); })
         .sort(function (a, b) { return a.draw[0] - b.draw[0]; });
       for (var i = 0; i < list.length - 1; i++) {
@@ -648,10 +861,30 @@
     '.ms-label i{width:9px;height:9px;border-radius:50%;background:#2b2118;box-shadow:0 0 0 2px #efe6d2;flex:none}' +
     '.ms-label[data-tier=capital]{font-size:18px}.ms-label[data-tier=capital] i{width:11px;height:11px;border-radius:2px}' +
     '.ms-label[data-tier=pass] i{border-radius:2px;transform:rotate(45deg)}' +
+    '.ms-label[data-tier=geo]{font:600 13px/1.1 "Noto Serif SC",serif;font-style:italic;color:#6c5742;letter-spacing:.12em;text-shadow:0 0 3px #f3ead8,0 0 5px #f3ead8}' +
+    '.ms-label[data-tier=geo] i{display:none}' +
+    '.ms-label[data-tier=region]{font:900 20px/1 "Noto Serif SC",serif;color:rgba(58,44,30,.62);letter-spacing:.25em;text-shadow:0 0 4px #f3ead8}' +
+    '.ms-label[data-tier=region] i{display:none}' +
+    '.ms-label[data-style=pill]{background:rgba(31,26,22,.88);color:#f7f1e3;padding:3px 8px;border-radius:4px;text-shadow:none;box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:13px}' +
+    '.ms-label[data-style=pill] i{width:6px;height:6px;background:#f0c451;box-shadow:none}' +
+    '.ms-label[data-style=pill][data-tier=capital]{background:#9e241d;color:#fff8ec;font-size:14px}' +
+    '.ms-label[data-style=pill][data-tier=capital] i{background:#fff8ec}' +
+    '.ms-label[data-style=pill][data-state=active]{background:#a3231a;color:#fff8ec}' +
+    '.ms-label[data-style=pill][data-state=dim]{background:rgba(48,41,34,.58);color:#d7cbb7}' +
     '.ms-label[data-state=active]{color:#8f1d16;font-size:1.12em}.ms-label[data-state=active] i{background:#c0272d;width:12px;height:12px}' +
     '.ms-label[data-state=dim]{color:#7d6f5d}.ms-label[data-state=dim] i{background:#9a8b76}' +
     '.ms-label[data-approx] b::after{content:"（约）";font-weight:400;font-size:.8em}' +
     '.ms-label[data-side=left]{flex-direction:row-reverse}' +
+    '.ms-reg-label{font:900 18px/1.15 "Noto Serif SC",serif;color:#fff8ec;letter-spacing:.14em;white-space:nowrap;pointer-events:none;text-align:center;' +
+    'text-shadow:0 1px 4px rgba(24,16,10,.82),0 0 8px rgba(24,16,10,.55)}' +
+    '.ms-ruler-label{background:rgba(28,22,17,.9);color:#f7f0df;font:700 12px/1.2 "Noto Serif SC",sans-serif;padding:3px 8px;border-radius:4px;white-space:nowrap;' +
+    'border:1px solid rgba(240,196,81,.55);box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none}' +
+    '.ms-era-badge{position:absolute;right:calc(var(--ms-u)*28);top:calc(var(--ms-u)*24);display:none;background:rgba(28,22,17,.86);color:#f5ebd6;' +
+    'font:700 calc(var(--ms-u)*26)/1.25 "Noto Serif SC",sans-serif;padding:calc(var(--ms-u)*8) calc(var(--ms-u)*20);border-radius:calc(var(--ms-u)*8);' +
+    'border:1px solid rgba(240,196,81,.45);letter-spacing:.08em;box-shadow:0 2px 8px rgba(0,0,0,.3)}' +
+    '.ms-marker{pointer-events:none;display:flex;flex-direction:column;align-items:center}' +
+    '.ms-marker-txt{margin-top:2px;background:rgba(28,22,17,.88);color:#f7f0df;font:700 11px/1.2 "Noto Serif SC",sans-serif;padding:2px 6px;border-radius:3px;white-space:nowrap}' +
+    '.ms-storm{position:absolute;inset:0;pointer-events:none;z-index:2;display:none}' +
     '.ms-head{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:16px solid currentColor;filter:drop-shadow(0 0 2px #efe6d2)}' +
     '.ms-head[data-role=reaction]{border-left-width:6px;border-right-width:6px;border-bottom-width:12px}' +
     // 字卡：不透明底，压缩后不糊
@@ -662,7 +895,7 @@
     '.ms-card[data-kind=place] b{font-size:calc(var(--ms-u)*64)}.ms-card[data-kind=place] small{font-size:calc(var(--ms-u)*26);margin-top:calc(var(--ms-u)*4)}' +
     '.ms-card[data-kind=name]{left:calc(var(--ms-u)*96);bottom:calc(var(--ms-u)*90);padding:calc(var(--ms-u)*10) calc(var(--ms-u)*28);border-left-width:calc(var(--ms-u)*14);border-left-color:#8f1d16}' +
     '.ms-card[data-kind=name] b{font-size:calc(var(--ms-u)*44)}.ms-card[data-kind=name] small{font-size:calc(var(--ms-u)*24)}' +
-    '.ms-card[data-kind=stamp]{right:calc(var(--ms-u)*110);top:calc(var(--ms-u)*90);width:calc(var(--ms-u)*120);padding:calc(var(--ms-u)*12) 0;text-align:center;' +
+    '.ms-card[data-kind=stamp]{right:calc(var(--ms-u)*42);top:calc(var(--ms-u)*96);width:calc(var(--ms-u)*120);padding:calc(var(--ms-u)*12) 0;text-align:center;' +
     'background:#a3231a;color:#f6ecd6;border-color:#7a1a12;transform:rotate(-6deg);box-shadow:none}' +
     '.ms-card[data-kind=stamp] b{font-size:calc(var(--ms-u)*46);writing-mode:vertical-rl;margin:0 auto;letter-spacing:.18em}' +
     '.ms-card[data-kind=pair]{right:calc(var(--ms-u)*110);bottom:calc(var(--ms-u)*90);padding:calc(var(--ms-u)*12) calc(var(--ms-u)*40);text-align:center}' +
@@ -1011,29 +1244,248 @@
     residual: { width: 2.4, opacity: 0.6, ghost: false },
   };
 
+  /** 解析单条 region 的 GeoJSON（支持 builtin / builtins / geojson / coords） */
+  function resolveRegionGeoJSON(region, fetchedMap) {
+    if (region.coords) {
+      return { type: 'Feature', properties: { id: region.id }, geometry: { type: 'Polygon', coordinates: region.coords } };
+    }
+    if (region.geojson) {
+      return fetchedMap[region.geojson] || { type: 'FeatureCollection', features: [] };
+    }
+    var regData = root.REGION_ISOLATE_DATA;
+    var list = (regData && regData.regions) || [];
+    var byId = {};
+    list.forEach(function (r) { byId[r.id] = r; });
+    var ids = region.builtins ? region.builtins : [region.builtin];
+    var feats = [];
+    ids.forEach(function (bid) {
+      var item = byId[bid];
+      if (!item || !item.feature) throw new Error('region ' + region.id + '：内置区域不存在（' + bid + '）');
+      feats.push(item.feature);
+    });
+    return feats.length === 1 ? feats[0] : { type: 'FeatureCollection', features: feats };
+  }
+
+  /** 找到地图底图里水系之前的第一个图层 id，让疆域填色落在山影之上、水系之下 */
+  function regionBeforeId(map) {
+    var layers = (map.getStyle() && map.getStyle().layers) || [];
+    for (var i = 0; i < layers.length; i++) {
+      if (/^vl-water/.test(layers[i].id)) return layers[i].id;
+    }
+    return undefined;
+  }
+
+  /** 程序化生成无缝材质纹理（供 regions[].states[].pattern 使用，零外部图片依赖） */
+  function registerRegionPatterns(map) {
+    if (typeof document === 'undefined') return;
+    function add(name, size, drawFn) {
+      if (map.hasImage(name)) return;
+      var c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      var g = c.getContext('2d');
+      drawFn(g, size);
+      var img = g.getImageData(0, 0, size, size);
+      map.addImage(name, { width: size, height: size, data: img.data });
+    }
+    // hatch：占领/争议斜线阴影
+    add('ms-pat-hatch', 24, function (g, s) {
+      g.strokeStyle = 'rgba(28,18,14,0.42)';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(-4, s + 4); g.lineTo(s + 4, -4);
+      g.moveTo(-4, 4); g.lineTo(4, -4);
+      g.moveTo(s - 4, s + 4); g.lineTo(s + 4, s - 4);
+      g.stroke();
+    });
+    // frost：永久冻土 / 冰霜冻结晶体网
+    add('ms-pat-frost', 32, function (g, s) {
+      g.strokeStyle = 'rgba(235,248,255,0.58)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(0, 16); g.lineTo(s, 16);
+      g.moveTo(16, 0); g.lineTo(16, s);
+      g.moveTo(6, 6); g.lineTo(26, 26);
+      g.moveTo(26, 6); g.lineTo(6, 26);
+      g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.65)';
+      g.fillRect(15, 15, 2, 2);
+      g.fillRect(3, 3, 2, 2);
+    });
+    // wetland：沼泽水草短横与簇点
+    add('ms-pat-wetland', 32, function (g) {
+      g.strokeStyle = 'rgba(26,68,54,0.55)';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(4, 12); g.lineTo(14, 12);
+      g.moveTo(18, 24); g.lineTo(28, 24);
+      g.moveTo(8, 12); g.lineTo(6, 7);
+      g.moveTo(10, 12); g.lineTo(12, 7);
+      g.moveTo(22, 24); g.lineTo(20, 19);
+      g.moveTo(24, 24); g.lineTo(26, 19);
+      g.stroke();
+    });
+    // mud：夏季融冻泥泞斑驳
+    add('ms-pat-mud', 32, function (g) {
+      g.fillStyle = 'rgba(66,42,22,0.38)';
+      [[6, 8, 3.2], [20, 6, 2.4], [14, 18, 3.6], [26, 22, 2.8], [5, 26, 2.2]].forEach(function (d) {
+        g.beginPath(); g.arc(d[0], d[1], d[2], 0, Math.PI * 2); g.fill();
+      });
+    });
+  }
+
+  function mountRegion(map, region, geojson, duration, beforeId) {
+    var sid = 'ms-reg-' + region.id;
+    var fillId = sid + '-fill';
+    var patId = sid + '-pat';
+    var lineId = sid + '-line';
+    map.addSource(sid, { type: 'geojson', data: geojson });
+    map.addLayer({
+      id: fillId,
+      type: 'fill',
+      source: sid,
+      layout: { visibility: 'none' },
+      paint: { 'fill-color': '#9e2a24', 'fill-opacity': 0.5 },
+    }, beforeId);
+    map.addLayer({
+      id: patId,
+      type: 'fill',
+      source: sid,
+      layout: { visibility: 'none' },
+      paint: { 'fill-pattern': 'ms-pat-hatch', 'fill-opacity': 0.72 },
+    }, beforeId);
+    map.addLayer({
+      id: lineId,
+      type: 'line',
+      source: sid,
+      layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+      paint: { 'line-color': '#5c1410', 'line-width': 2, 'line-opacity': 0.9 },
+    }, beforeId);
+
+    var defaultPos = region.labelLngLat || polygonCentroid(geojson);
+    var labelEl = document.createElement('div');
+    labelEl.className = 'ms-reg-label';
+    labelEl.style.visibility = 'hidden';
+    var marker = defaultPos
+      ? new root.maplibregl.Marker({ element: labelEl, anchor: 'center' }).setLngLat(defaultPos).addTo(map)
+      : null;
+
+    var lastKey = '';
+    return {
+      id: region.id,
+      marker: marker,
+      render: function (t) {
+        var st = regionStateAt(region, t, duration);
+        var key = st ? JSON.stringify(st) : 'OFF';
+        if (key === lastKey) return false;
+        lastKey = key;
+        if (!st) {
+          map.setLayoutProperty(fillId, 'visibility', 'none');
+          map.setLayoutProperty(patId, 'visibility', 'none');
+          map.setLayoutProperty(lineId, 'visibility', 'none');
+          labelEl.style.visibility = 'hidden';
+          return true;
+        }
+        var hasFill = st.fill && st.fill !== 'transparent' && st.opacity !== 0;
+        map.setLayoutProperty(fillId, 'visibility', hasFill ? 'visible' : 'none');
+        if (hasFill) {
+          map.setPaintProperty(fillId, 'fill-color', st.fill);
+          map.setPaintProperty(fillId, 'fill-opacity', st.opacity != null ? st.opacity : 0.52);
+        }
+        var hasPat = !!(st.pattern && map.hasImage('ms-pat-' + st.pattern));
+        map.setLayoutProperty(patId, 'visibility', hasPat ? 'visible' : 'none');
+        if (hasPat) {
+          map.setPaintProperty(patId, 'fill-pattern', 'ms-pat-' + st.pattern);
+          map.setPaintProperty(patId, 'fill-opacity', st.patternOpacity != null ? st.patternOpacity : 0.78);
+        }
+        var hasStroke = !!(st.stroke && st.strokeWidth !== 0);
+        map.setLayoutProperty(lineId, 'visibility', hasStroke ? 'visible' : 'none');
+        if (hasStroke) {
+          map.setPaintProperty(lineId, 'line-color', st.stroke);
+          map.setPaintProperty(lineId, 'line-width', st.strokeWidth != null ? st.strokeWidth : 2);
+          map.setPaintProperty(lineId, 'line-opacity', st.strokeOpacity != null ? st.strokeOpacity : 0.92);
+          map.setPaintProperty(lineId, 'line-dasharray', Array.isArray(st.strokeDash) ? st.strokeDash : undefined);
+        }
+        if (marker && st.label) {
+          labelEl.textContent = st.label;
+          labelEl.style.color = st.labelColor || '#fff8ec';
+          labelEl.style.fontSize = (st.labelSize || 18) + 'px';
+          if (st.labelLngLat) marker.setLngLat(st.labelLngLat);
+          else if (defaultPos) marker.setLngLat(defaultPos);
+          labelEl.style.visibility = 'visible';
+        } else {
+          labelEl.style.visibility = 'hidden';
+        }
+        return true;
+      },
+    };
+  }
+
   function mountRoute(map, route, sitesById, duration) {
     var role = route.role || 'primary';
+    var styleKind = route.style || 'march';
     var rs = ROLE_STYLE[role];
-    var color = SIDE_COLORS[route.side || 'red'];
-    var coords = shapeRoute(routePoints(route, sitesById), route.curve);
+    var color = route.color || SIDE_COLORS[route.side || 'red'];
+    var curveOpts = route.bend != null ? { bend: route.bend } : undefined;
+    var baseCoords = shapeRoute(routePoints(route, sitesById), route.curve, curveOpts);
+    var coords = (styleKind === 'slash' && route.jitter) ? jaggedLine(baseCoords, route.jitter, 26) : baseCoords;
     var id = 'ms-r-' + route.id;
     var win = routeWindow(route, duration);
     var width = route.width || rs.width;
     map.addSource(id + '-full', { type: 'geojson', data: lineFeature(coords) });
     map.addSource(id + '-prog', { type: 'geojson', data: lineFeature(coords.slice(0, 1)) });
-    var layout = { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' };
-    function L(suffix, source, paint) {
-      map.addLayer({ id: id + suffix, type: 'line', source: id + source, layout: JSON.parse(JSON.stringify(layout)), paint: paint });
+    var stitchAll = styleKind === 'stitch' ? stitchTicks(coords, route.stitchCount || 18, route.stitchSize || 0.22) : null;
+    if (stitchAll) {
+      map.addSource(id + '-ticks', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'MultiLineString', coordinates: [] } } });
     }
-    var showGhost = route.ghost != null ? route.ghost : rs.ghost;
+    var layout = { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' };
+    function L(suffix, source, paint, customLayout) {
+      map.addLayer({ id: id + suffix, type: 'line', source: id + source, layout: customLayout || JSON.parse(JSON.stringify(layout)), paint: paint });
+    }
+    var showGhost = route.ghost != null ? route.ghost : (styleKind === 'march' ? rs.ghost : false);
     if (showGhost) L('-ghost', '-full', { 'line-color': color, 'line-width': width * 0.55, 'line-opacity': 0.28, 'line-dasharray': [1.2, 1.6] });
-    if (rs.band) L('-band', '-prog', { 'line-color': color, 'line-width': rs.band, 'line-opacity': 0.3 });
-    if (rs.casing) L('-casing', '-prog', { 'line-color': '#f3ead8', 'line-width': width + 3, 'line-opacity': 0.85 });
-    L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': rs.opacity || 1 });
-    var layerIds = [id + '-ghost', id + '-band', id + '-casing', id + '-line'].filter(function (l) { return map.getLayer(l); });
+
+    if (styleKind === 'rail') {
+      var railLay = { 'line-cap': 'butt', 'line-join': 'round', visibility: 'none' };
+      L('-rail-bg', '-prog', { 'line-color': '#26201a', 'line-width': width + 2.4, 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
+      L('-rail-tie', '-prog', { 'line-color': '#f6efe0', 'line-width': Math.max(1.6, width * 0.7), 'line-dasharray': [2.2, 2.2], 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
+    } else if (styleKind === 'ruler') {
+      L('-casing', '-prog', { 'line-color': '#f5efe2', 'line-width': width + 2.6, 'line-opacity': 0.85 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-dasharray': [2.2, 1.8], 'line-opacity': 0.95 });
+    } else if (styleKind === 'flow') {
+      L('-glow', '-prog', { 'line-color': color, 'line-width': width * 3.4, 'line-opacity': 0.28, 'line-blur': 3 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': 0.96 });
+    } else if (styleKind === 'cut') {
+      L('-casing', '-prog', { 'line-color': '#f5efe2', 'line-width': width + 3, 'line-opacity': 0.9 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-dasharray': [2.8, 1.8], 'line-opacity': 1 });
+    } else if (styleKind === 'stitch') {
+      L('-casing', '-prog', { 'line-color': '#f5efe2', 'line-width': width + 2.2, 'line-opacity': 0.75 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-dasharray': [1.8, 1.4], 'line-opacity': 0.95 });
+      L('-ticks', '-ticks', { 'line-color': color, 'line-width': Math.max(2, width * 0.85), 'line-opacity': 0.98 });
+    } else if (styleKind === 'cordon') {
+      var cordLay = { 'line-cap': 'butt', 'line-join': 'round', visibility: 'none' };
+      L('-rail-bg', '-prog', { 'line-color': '#1b1512', 'line-width': width + 3.0, 'line-opacity': 0.96 }, JSON.parse(JSON.stringify(cordLay)));
+      L('-rail-tie', '-prog', { 'line-color': color, 'line-width': width + 0.6, 'line-dasharray': [1.6, 1.6], 'line-opacity': 1 }, JSON.parse(JSON.stringify(cordLay)));
+    } else if (styleKind === 'slash') {
+      L('-glow', '-prog', { 'line-color': color, 'line-width': width * 4.0, 'line-opacity': 0.45, 'line-blur': 4 });
+      L('-casing', '-prog', { 'line-color': color, 'line-width': width + 2.5, 'line-opacity': 0.92 });
+      L('-line', '-prog', { 'line-color': '#fffdf5', 'line-width': Math.max(1.8, width * 0.65), 'line-opacity': 1 });
+    } else if (styleKind === 'river-glow') {
+      L('-glow', '-prog', { 'line-color': color, 'line-width': width * 3.6, 'line-opacity': 0.34, 'line-blur': 4 });
+      L('-casing', '-prog', { 'line-color': '#e0f7ff', 'line-width': width + 1.8, 'line-opacity': 0.7 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': 0.98 });
+    } else {
+      if (rs.band) L('-band', '-prog', { 'line-color': color, 'line-width': rs.band, 'line-opacity': 0.3 });
+      if (rs.casing) L('-casing', '-prog', { 'line-color': '#f3ead8', 'line-width': width + 3, 'line-opacity': 0.85 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': rs.opacity || 1 });
+    }
+
+    var layerIds = [id + '-ghost', id + '-band', id + '-casing', id + '-glow', id + '-rail-bg', id + '-rail-tie', id + '-ticks', id + '-line']
+      .filter(function (l) { return map.getLayer(l); });
+
     var headEl = null;
     var head = null;
-    if (rs.head) {
+    var needHead = (styleKind === 'march' && rs.head) || styleKind === 'flow';
+    if (needHead) {
       headEl = document.createElement('div');
       headEl.className = 'ms-head';
       headEl.setAttribute('data-role', role);
@@ -1041,14 +1493,32 @@
       headEl.style.visibility = 'hidden';
       head = new root.maplibregl.Marker({ element: headEl, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(coords[0]).addTo(map);
     }
+
+    var rulerEl = null;
+    var rulerMarker = null;
+    if (styleKind === 'ruler' && route.label && route.label.mode !== 'hidden') {
+      var mid = sliceRoute(coords, 0.5);
+      rulerEl = document.createElement('div');
+      rulerEl.className = 'ms-ruler-label';
+      rulerEl.textContent = route.label.text === 'auto' ? ('约 ' + Math.round(mid.totalKm) + ' 公里') : (route.label.text || ('约 ' + Math.round(mid.totalKm) + ' 公里'));
+      rulerEl.style.visibility = 'hidden';
+      rulerMarker = new root.maplibregl.Marker({ element: rulerEl, anchor: 'center' }).setLngLat(mid.head).addTo(map);
+    }
+
     var shown = null;
+    var lastP = -1;
     return {
       id: route.id,
+      coords: coords,
+      route: route,
+      head: head,
+      rulerMarker: rulerMarker,
       render: function (t) {
-        var vis = !!win && t >= win[0] && t < win[1];
-        // ghost 在 draw 之前也要提前告诉观众去哪（只对 primary）
-        var ghostVis = !!win && showGhost && t < win[1];
-        if (shown === null || shown.vis !== vis || shown.ghost !== ghostVis) {
+        var atEnd = t === duration && win && win[1] === duration;
+        var vis = !!win && t >= win[0] && (t < win[1] || atEnd);
+        var ghostVis = !!win && showGhost && (t < win[1] || atEnd);
+        var visChanged = (shown === null || shown.vis !== vis || shown.ghost !== ghostVis);
+        if (visChanged) {
           layerIds.forEach(function (lid) {
             var on = /-ghost$/.test(lid) ? ghostVis : vis;
             map.setLayoutProperty(lid, 'visibility', on ? 'visible' : 'none');
@@ -1056,14 +1526,430 @@
           shown = { vis: vis, ghost: ghostVis };
         }
         var p;
-        if (rs.static) p = 1;
+        if (rs.static && !route.draw) p = 1;
         else p = route.draw ? clamp01((t - route.draw[0]) / (route.draw[1] - route.draw[0])) : 1;
-        var s = sliceRoute(coords, p);
-        map.getSource(id + '-prog').setData(lineFeature(s.line));
-        if (head) {
-          head.setLngLat(s.head).setRotation(s.bearing);
-          // 头部箭头只在行进中出现；画完后线留着，箭头收起
-          headEl.style.visibility = vis && p > 0 && p < 1 ? 'visible' : 'hidden';
+        var pChanged = vis && (lastP < 0 || Math.abs(p - lastP) > 1e-4);
+        if (pChanged || (visChanged && vis)) {
+          lastP = p;
+          var s = sliceRoute(coords, p);
+          map.getSource(id + '-prog').setData(lineFeature(s.line));
+          if (stitchAll) {
+            var k = Math.floor(stitchAll.length * p);
+            map.getSource(id + '-ticks').setData({ type: 'Feature', geometry: { type: 'MultiLineString', coordinates: stitchAll.slice(0, k) } });
+          }
+          if (head) {
+            head.setLngLat(s.head).setRotation(s.bearing);
+            headEl.style.visibility = vis && p > 0 && (styleKind === 'flow' ? p <= 1 : p < 1) ? 'visible' : 'hidden';
+          }
+          if (rulerEl) {
+            rulerEl.style.visibility = vis && p >= 0.45 ? 'visible' : 'hidden';
+          }
+        } else if (!vis && visChanged) {
+          if (headEl) headEl.style.visibility = 'hidden';
+          if (rulerEl) rulerEl.style.visibility = 'hidden';
+        }
+        return visChanged || pChanged;
+      },
+    };
+  }
+
+  /** 高精 64×64 多层手绘风矢量地图图标库（供 markers[].kind === 'sprite' 使用，支持 currentColor 阵营着色） */
+  var SPRITE_SVG = {
+    pin:
+      '<ellipse cx="32" cy="56" rx="11" ry="3.5" fill="rgba(24,20,16,0.28)"/>' +
+      '<path d="M32 54 L26 36 H38 Z" fill="#8b6914" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>' +
+      '<circle cx="32" cy="23" r="14" fill="currentColor" stroke="#181410" stroke-width="2.4"/>' +
+      '<circle cx="32" cy="23" r="9.5" fill="none" stroke="#ffd447" stroke-width="1.8" opacity="0.85"/>' +
+      '<ellipse cx="27" cy="18" rx="4.2" ry="2.6" transform="rotate(-30 27 18)" fill="#ffffff" opacity="0.55"/>',
+    flag:
+      '<ellipse cx="20" cy="56" rx="9" ry="3" fill="rgba(24,20,16,0.26)"/>' +
+      '<rect x="16" y="10" width="4.2" height="46" rx="2" fill="#6b4423" stroke="#181410" stroke-width="1.8"/>' +
+      '<circle cx="18.1" cy="9" r="4" fill="#f4c542" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M20 14 Q34 10 42 16 Q50 21 56 15 V36 Q48 41 40 36 Q32 32 20 36 Z" fill="currentColor" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<path d="M21 22 Q34 19 42 24 Q49 28 55 23" fill="none" stroke="#ffd447" stroke-width="2.4" opacity="0.88"/>' +
+      '<path d="M21 29 Q33 27 41 31" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.45"/>',
+    lock:
+      '<path d="M20 28 V19 A12 12 0 0 1 44 19 V28" fill="none" stroke="#181410" stroke-width="7.2" stroke-linecap="round"/>' +
+      '<path d="M20 28 V19 A12 12 0 0 1 44 19 V28" fill="none" stroke="#b8bec8" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<rect x="13" y="27" width="38" height="29" rx="5" fill="#d49a2a" stroke="#181410" stroke-width="2.4"/>' +
+      '<rect x="17" y="31" width="30" height="21" rx="3" fill="#f0c451" stroke="#8a5a12" stroke-width="1.5"/>' +
+      '<circle cx="32" cy="39" r="4.2" fill="#231b15"/>' +
+      '<path d="M30 42 L29 49 H35 L34 42 Z" fill="#231b15"/>' +
+      '<rect x="18" y="32" width="5" height="14" rx="2" fill="#fff8dc" opacity="0.45"/>',
+    train:
+      '<circle cx="48" cy="14" r="6" fill="#f7f4ec" stroke="#7d7263" stroke-width="1.4"/>' +
+      '<circle cx="40" cy="11" r="5" fill="#fffdf8" stroke="#7d7263" stroke-width="1.3"/>' +
+      '<circle cx="33" cy="14" r="3.5" fill="#f2ece0" stroke="#7d7263" stroke-width="1.2"/>' +
+      '<path d="M44 19 H52 L50 29 H46 Z" fill="#2c3037" stroke="#181410" stroke-width="2"/>' +
+      '<rect x="22" y="27" width="32" height="17" rx="4" fill="#353941" stroke="#181410" stroke-width="2.2"/>' +
+      '<line x1="34" y1="27" x2="34" y2="44" stroke="#f4c542" stroke-width="2.2"/>' +
+      '<line x1="45" y1="27" x2="45" y2="44" stroke="#f4c542" stroke-width="2.2"/>' +
+      '<rect x="8" y="20" width="17" height="24" rx="2" fill="currentColor" stroke="#181410" stroke-width="2.2"/>' +
+      '<path d="M5 20 H27 L25 17 H7 Z" fill="#231b15" stroke="#181410" stroke-width="1.8"/>' +
+      '<rect x="12" y="24" width="9" height="8" rx="1.2" fill="#ffe699" stroke="#181410" stroke-width="1.6"/>' +
+      '<polygon points="54,36 61,47 54,47" fill="currentColor" stroke="#181410" stroke-width="1.8"/>' +
+      '<circle cx="55" cy="32" r="3" fill="#ffd447" stroke="#181410" stroke-width="1.5"/>' +
+      '<rect x="7" y="43" width="48" height="4" rx="1.5" fill="#6b1a14" stroke="#181410" stroke-width="1.6"/>' +
+      '<circle cx="16" cy="51" r="6" fill="currentColor" stroke="#181410" stroke-width="2"/><circle cx="16" cy="51" r="2.2" fill="#ffd447"/>' +
+      '<circle cx="32" cy="51" r="6" fill="currentColor" stroke="#181410" stroke-width="2"/><circle cx="32" cy="51" r="2.2" fill="#ffd447"/>' +
+      '<circle cx="46" cy="52" r="5" fill="currentColor" stroke="#181410" stroke-width="2"/><circle cx="46" cy="52" r="1.8" fill="#ffd447"/>' +
+      '<line x1="16" y1="51" x2="46" y2="52" stroke="#efe6d2" stroke-width="2.4" stroke-linecap="round"/>',
+    star:
+      '<polygon points="32,6 39,22 57,23 43,34 48,52 32,42 16,52 21,34 7,23 25,22" fill="currentColor" stroke="#181410" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<polygon points="32,12 37,24 50,25 40,33 43,45 32,38 21,45 24,33 14,25 27,24" fill="none" stroke="#ffd447" stroke-width="2"/>' +
+      '<circle cx="32" cy="31" r="4.5" fill="#ffd447" stroke="#181410" stroke-width="1.4"/>',
+    shield:
+      '<path d="M32 6 L53 14 V31 C53 45 43 54 32 59 C21 54 11 45 11 31 V14 Z" fill="#cbd5e1" stroke="#181410" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="M32 10 L49 17 V31 C49 42 41 50 32 54 C23 50 15 42 15 31 V17 Z" fill="currentColor" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M32 11 V53 M16 29 H48" stroke="#ffd447" stroke-width="4.2"/>' +
+      '<path d="M32 10 L49 17 V31 C49 42 41 50 32 54 Z" fill="#000000" opacity="0.14"/>',
+    server:
+      '<rect x="11" y="8" width="42" height="14" rx="3" fill="#334155" stroke="#181410" stroke-width="2.2"/>' +
+      '<circle cx="19" cy="15" r="2.6" fill="#52d681"/><circle cx="27" cy="15" r="2.6" fill="#ffd447"/>' +
+      '<line x1="35" y1="15" x2="47" y2="15" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<rect x="11" y="25" width="42" height="14" rx="3" fill="#334155" stroke="#181410" stroke-width="2.2"/>' +
+      '<circle cx="19" cy="32" r="2.6" fill="#5ce1ff"/><circle cx="27" cy="32" r="2.6" fill="#52d681"/>' +
+      '<line x1="35" y1="32" x2="47" y2="32" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<rect x="11" y="42" width="42" height="14" rx="3" fill="#1e293b" stroke="#181410" stroke-width="2.2"/>' +
+      '<circle cx="19" cy="49" r="2.6" fill="currentColor"/>' +
+      '<line x1="35" y1="49" x2="47" y2="49" stroke="#64748b" stroke-width="2.4" stroke-linecap="round"/>',
+    camp:
+      '<line x1="32" y1="9" x2="32" y2="20" stroke="#181410" stroke-width="2.2"/>' +
+      '<polygon points="32,9 46,13 32,17" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
+      '<polygon points="32,19 56,53 8,53" fill="#e6d6b5" stroke="#181410" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<polygon points="32,19 56,53 32,53" fill="#cdb88d" stroke="#181410" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<path d="M32 31 L41 53 H23 Z" fill="#2b2118" stroke="#181410" stroke-width="1.8"/>' +
+      '<line x1="8" y1="53" x2="3" y2="56" stroke="#181410" stroke-width="2"/><line x1="56" y1="53" x2="61" y2="56" stroke="#181410" stroke-width="2"/>',
+    cavalry:
+      '<ellipse cx="32" cy="55" rx="22" ry="3.5" fill="rgba(24,20,16,0.22)"/>' +
+      '<path d="M12 36 Q16 24 28 24 L37 22 L44 14 L50 18 L46 25 L49 34 L53 51 H47 L43 39 H23 L19 51 H13 L15 39 L9 43 Z" fill="#7c4a1d" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<path d="M23 24 Q31 28 38 24 L36 33 H24 Z" fill="currentColor" stroke="#181410" stroke-width="1.8"/>' +
+      '<circle cx="31" cy="17" r="5" fill="#fde3c4" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M25 15 Q31 9 37 15 Z" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
+      '<line x1="36" y1="22" x2="54" y2="10" stroke="#181410" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<polygon points="50,12 58,9 53,16" fill="#ffd447"/>',
+    factory:
+      '<circle cx="49" cy="11" r="5.5" fill="#d1cdc5" stroke="#706960" stroke-width="1.3"/>' +
+      '<circle cx="55" cy="9" r="4" fill="#e7e3da" stroke="#706960" stroke-width="1.2"/>' +
+      '<circle cx="43" cy="14" r="3.5" fill="#bdb8ae"/>' +
+      '<path d="M44 17 H51 L52 38 H43 Z" fill="#8f3a2b" stroke="#181410" stroke-width="2"/>' +
+      '<line x1="44" y1="22" x2="51" y2="22" stroke="#f5ebd6" stroke-width="2"/>' +
+      '<path d="M35 21 H41 L42 38 H34 Z" fill="#732e22" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M7 55 V32 L18 24 V32 L29 24 V32 L40 24 V36 H56 V55 Z" fill="#b86b35" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<rect x="7" y="49" width="49" height="6" fill="#5c4230" stroke="#181410" stroke-width="1.8"/>' +
+      '<rect x="12" y="37" width="6" height="7" fill="#ffd447" stroke="#181410" stroke-width="1.5"/>' +
+      '<rect x="23" y="37" width="6" height="7" fill="#ffd447" stroke="#181410" stroke-width="1.5"/>' +
+      '<rect x="34" y="37" width="6" height="7" fill="#ffd447" stroke="#181410" stroke-width="1.5"/>' +
+      '<rect x="45" y="40" width="6" height="9" rx="1" fill="#3a2c1e" stroke="#181410" stroke-width="1.5"/>',
+    mine:
+      '<path d="M8 54 L22 18 H42 L56 54 Z" fill="#6b5e50" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<path d="M21 54 V34 A11 11 0 0 1 43 34 V54 Z" fill="#1b1612" stroke="#181410" stroke-width="2"/>' +
+      '<rect x="19" y="29" width="26" height="5" fill="#8b5a2b" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M22 44 H42 L39 52 H25 Z" fill="#475569" stroke="#181410" stroke-width="1.8"/>' +
+      '<polygon points="24,44 29,37 35,38 40,44" fill="#1e293b" stroke="#181410" stroke-width="1.5"/>' +
+      '<circle cx="27" cy="53" r="3" fill="#ffd447" stroke="#181410" stroke-width="1.4"/>' +
+      '<circle cx="37" cy="53" r="3" fill="#ffd447" stroke="#181410" stroke-width="1.4"/>',
+    tree:
+      '<ellipse cx="32" cy="56" rx="19" ry="4" fill="rgba(24,20,16,0.22)"/>' +
+      '<rect x="16" y="45" width="5" height="10" fill="#6b4423" stroke="#181410" stroke-width="1.5"/>' +
+      '<polygon points="18.5,20 30,46 7,46" fill="#2d6a4f" stroke="#181410" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<rect x="42" y="45" width="5" height="10" fill="#6b4423" stroke="#181410" stroke-width="1.5"/>' +
+      '<polygon points="44.5,22 56,46 33,46" fill="#2d6a4f" stroke="#181410" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<rect x="29" y="44" width="6" height="12" fill="#5c3a1e" stroke="#181410" stroke-width="1.8"/>' +
+      '<polygon points="32,8 46,32 18,32" fill="#40916c" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>' +
+      '<polygon points="32,20 48,45 16,45" fill="#2b7a56" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>',
+    cannon:
+      '<path d="M12 46 L48 30 L51 37 L16 51 Z" fill="#6b4423" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M18 32 L52 19 L55 27 L21 40 Z" fill="#3a424d" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<ellipse cx="53.5" cy="23" rx="2.5" ry="4.5" transform="rotate(-21 53.5 23)" fill="#181410"/>' +
+      '<circle cx="17" cy="36" r="4.2" fill="#525b66" stroke="#181410" stroke-width="1.8"/>' +
+      '<circle cx="31" cy="45" r="11" fill="#8f5b28" stroke="#181410" stroke-width="2.4"/>' +
+      '<circle cx="31" cy="45" r="7" fill="none" stroke="#f4c542" stroke-width="1.6"/>' +
+      '<line x1="31" y1="34" x2="31" y2="56" stroke="#181410" stroke-width="1.8"/>' +
+      '<line x1="20" y1="45" x2="42" y2="45" stroke="#181410" stroke-width="1.8"/>' +
+      '<circle cx="31" cy="45" r="3" fill="#ffd447" stroke="#181410" stroke-width="1.5"/>',
+    ship:
+      '<path d="M4 51 Q12 47 20 51 T36 51 T52 51 T61 50" fill="none" stroke="#3b82b6" stroke-width="3" stroke-linecap="round"/>' +
+      '<ellipse cx="33" cy="11" rx="8" ry="3.4" fill="#9ca3af" opacity="0.78"/>' +
+      '<rect x="26" y="17" width="6" height="14" fill="#3a4552" stroke="#181410" stroke-width="1.8"/>' +
+      '<rect x="26" y="20" width="6" height="3" fill="#d97706"/>' +
+      '<rect x="35" y="19" width="5" height="12" fill="#3a4552" stroke="#181410" stroke-width="1.8"/>' +
+      '<rect x="35" y="22" width="5" height="2.5" fill="#d97706"/>' +
+      '<path d="M18 35 V24 H25 V35 Z" fill="#8898a8" stroke="#181410" stroke-width="1.8"/>' +
+      '<rect x="20" y="26" width="3" height="2.5" fill="#ffe699"/>' +
+      '<line x1="21" y1="13" x2="21" y2="24" stroke="#181410" stroke-width="1.8"/>' +
+      '<polygon points="21,14 29,16.5 21,19" fill="currentColor"/>' +
+      '<rect x="42" y="31" width="7" height="5" rx="1.5" fill="#475569" stroke="#181410" stroke-width="1.6"/>' +
+      '<line x1="48" y1="32.5" x2="57" y2="29.5" stroke="#181410" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<path d="M6 36 H58 L52 48 H12 Z" fill="#536475" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<path d="M10 44 H54 L52 48 H12 Z" fill="#9e241d"/>' +
+      '<circle cx="17" cy="40" r="1.4" fill="#ffe699"/><circle cx="24" cy="40" r="1.4" fill="#ffe699"/><circle cx="31" cy="40" r="1.4" fill="#ffe699"/>',
+    wheat:
+      '<ellipse cx="32" cy="52" rx="22" ry="6" fill="#6b8e3d" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M32 52 V14" stroke="#7c5312" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<ellipse cx="27" cy="22" rx="4.5" ry="2.6" transform="rotate(-35 27 22)" fill="#f4c542" stroke="#181410" stroke-width="1.5"/>' +
+      '<ellipse cx="37" cy="22" rx="4.5" ry="2.6" transform="rotate(35 37 22)" fill="#f4c542" stroke="#181410" stroke-width="1.5"/>' +
+      '<ellipse cx="26" cy="30" rx="5" ry="2.8" transform="rotate(-35 26 30)" fill="#e6a825" stroke="#181410" stroke-width="1.5"/>' +
+      '<ellipse cx="38" cy="30" rx="5" ry="2.8" transform="rotate(35 38 30)" fill="#e6a825" stroke="#181410" stroke-width="1.5"/>' +
+      '<ellipse cx="26" cy="38" rx="5" ry="2.8" transform="rotate(-35 26 38)" fill="#f4c542" stroke="#181410" stroke-width="1.5"/>' +
+      '<ellipse cx="38" cy="38" rx="5" ry="2.8" transform="rotate(35 38 38)" fill="#f4c542" stroke="#181410" stroke-width="1.5"/>' +
+      '<ellipse cx="32" cy="14" rx="3.2" ry="5" fill="#ffd966" stroke="#181410" stroke-width="1.5"/>' +
+      '<path d="M22 51 Q15 38 14 26" fill="none" stroke="#7c5312" stroke-width="2.2"/>' +
+      '<ellipse cx="14" cy="28" rx="4" ry="2.5" transform="rotate(-55 14 28)" fill="#f4c542" stroke="#181410" stroke-width="1.4"/>' +
+      '<path d="M42 51 Q49 38 50 26" fill="none" stroke="#7c5312" stroke-width="2.2"/>' +
+      '<ellipse cx="50" cy="28" rx="4" ry="2.5" transform="rotate(55 50 28)" fill="#f4c542" stroke="#181410" stroke-width="1.4"/>',
+    tank:
+      '<line x1="37" y1="25" x2="59" y2="21" stroke="#181410" stroke-width="5.2" stroke-linecap="round"/>' +
+      '<line x1="37" y1="25" x2="58" y2="21.2" stroke="#4f673c" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<path d="M18 32 L22 21 H38 L42 32 Z" fill="#4f6b3a" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<polygon points="30,24 31.2,26.8 34,26.8 31.8,28.5 32.6,31 30,29.4 27.4,31 28.2,28.5 26,26.8 28.8,26.8" fill="currentColor"/>' +
+      '<path d="M8 40 L15 32 H49 L56 40 Z" fill="#415830" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<rect x="8" y="40" width="48" height="13" rx="6.5" fill="#2c2824" stroke="#181410" stroke-width="2.2"/>' +
+      '<circle cx="15" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
+      '<circle cx="24" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
+      '<circle cx="33" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
+      '<circle cx="42" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
+      '<circle cx="50" cy="46.5" r="3.6" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>',
+    plane:
+      '<path d="M32 8 L37 24 L58 31 V37 L37 34 L36 48 L44 53 V57 L32 54 L20 57 V53 L28 48 L27 34 L6 37 V31 L27 24 Z" fill="#64748b" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<ellipse cx="32" cy="23" rx="3.4" ry="7" fill="#bae6fd" stroke="#181410" stroke-width="1.6"/>' +
+      '<circle cx="17" cy="32" r="3.2" fill="currentColor" stroke="#fff8ec" stroke-width="1.3"/>' +
+      '<circle cx="47" cy="32" r="3.2" fill="currentColor" stroke="#fff8ec" stroke-width="1.3"/>' +
+      '<line x1="25" y1="11" x2="39" y2="11" stroke="#181410" stroke-width="2.4" stroke-linecap="round"/>',
+    town:
+      '<rect x="32" y="30" width="22" height="22" fill="#c4955e" stroke="#181410" stroke-width="2"/>' +
+      '<polygon points="29,31 43,19 57,31" fill="#8f3628" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>' +
+      '<rect x="41" y="37" width="6" height="6" fill="#ffe699" stroke="#181410" stroke-width="1.5"/>' +
+      '<rect x="38" y="13" width="5" height="9" fill="#6b4e35" stroke="#181410" stroke-width="1.6"/>' +
+      '<rect x="10" y="34" width="26" height="20" fill="#d9ad73" stroke="#181410" stroke-width="2.2"/>' +
+      '<line x1="10" y1="40" x2="36" y2="40" stroke="#9e723d" stroke-width="1.4"/>' +
+      '<line x1="10" y1="46" x2="36" y2="46" stroke="#9e723d" stroke-width="1.4"/>' +
+      '<polygon points="6,35 23,21 40,35" fill="currentColor" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<rect x="14" y="39" width="7" height="7" fill="#ffd447" stroke="#181410" stroke-width="1.6"/>' +
+      '<rect x="25" y="42" width="7" height="12" fill="#5c3a1e" stroke="#181410" stroke-width="1.6"/>' +
+      '<polygon points="55,54 49,40 61,40" fill="#2d6a4f" stroke="#181410" stroke-width="1.6"/>' +
+      '<polygon points="55,44 50,33 60,33" fill="#40916c" stroke="#181410" stroke-width="1.5"/>',
+    tunnel:
+      '<path d="M4 54 L20 18 L34 28 L46 14 L60 54 Z" fill="#8b7d6b" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<polygon points="20,18 14,30 22,27 26,31" fill="#f7f4ec"/>' +
+      '<polygon points="46,14 40,26 47,23 52,27" fill="#f7f4ec"/>' +
+      '<path d="M19 54 V39 A13 13 0 0 1 45 39 V54 Z" fill="#5c5346" stroke="#181410" stroke-width="2.2"/>' +
+      '<path d="M23 54 V40 A9 9 0 0 1 41 40 V54 Z" fill="#181410"/>' +
+      '<line x1="28" y1="54" x2="30" y2="43" stroke="#d4a748" stroke-width="2"/>' +
+      '<line x1="36" y1="54" x2="34" y2="43" stroke="#d4a748" stroke-width="2"/>' +
+      '<line x1="27" y1="51" x2="37" y2="51" stroke="#b59a70" stroke-width="1.6"/>',
+    bridge:
+      '<path d="M4 50 Q18 45 32 50 T60 50 V56 H4 Z" fill="#3b82b6" stroke="#181410" stroke-width="1.6"/>' +
+      '<path d="M6 36 H58 M10 36 L18 22 L26 36 L34 22 L42 36 L50 22 L54 36 M18 22 H50" fill="none" stroke="#334155" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<rect x="4" y="34" width="56" height="5" rx="1.5" fill="#475569" stroke="#181410" stroke-width="1.8"/>' +
+      '<path d="M12 39 V50 M32 39 V50 M52 39 V50" stroke="#78716c" stroke-width="5.5"/>' +
+      '<path d="M12 39 V50 M32 39 V50 M52 39 V50" stroke="#181410" stroke-width="1.6"/>',
+    fort:
+      '<path d="M10 54 V24 H17 V29 H23 V24 H29 V29 H35 V24 H41 V29 H47 V24 H54 V54 Z" fill="#b59f82" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<path d="M25 54 V40 A7 7 0 0 1 39 40 V54 Z" fill="#3a2c1e" stroke="#181410" stroke-width="2"/>' +
+      '<line x1="32" y1="10" x2="32" y2="24" stroke="#181410" stroke-width="2.2"/>' +
+      '<polygon points="32,10 46,14 32,18" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
+      '<rect x="16" y="35" width="4" height="7" rx="1" fill="#2b2118"/><rect x="44" y="35" width="4" height="7" rx="1" fill="#2b2118"/>',
+  };
+
+  function mountMarker(map, mk, routeMap, duration, overlayRoot, customIcons, storyBase) {
+    var color = mk.color || '#c0272d';
+    var size = mk.size || 32;
+    if (mk.kind === 'storm') {
+      var stEl = document.createElement('div');
+      stEl.className = 'ms-storm';
+      var dir = mk.dir || 'right';
+      var gradDir = dir === 'left' ? 'to right' : dir === 'top' ? 'to bottom' : 'to left';
+      var tint = mk.color || '24, 18, 14';
+      stEl.style.background = 'linear-gradient(' + gradDir + ', rgba(' + tint + ',0.78) 0%, rgba(' + tint + ',0.52) 48%, rgba(' + tint + ',0) 100%)';
+      (overlayRoot || map.getContainer()).appendChild(stEl);
+      var enter = mk.reveal != null ? mk.reveal : Math.min(2.0, (mk.t1 - mk.t0) * 0.35);
+      return {
+        id: mk.id,
+        render: function (t) {
+          var on = t >= mk.t0 && (t < mk.t1 || (t === duration && mk.t1 === duration));
+          if (!on) { stEl.style.display = 'none'; return; }
+          stEl.style.display = 'block';
+          var p = enter > 0 ? smoothstep((t - mk.t0) / enter) : 1;
+          var exit = Math.min(0.8, (mk.t1 - mk.t0) * 0.2);
+          var fadeOut = exit > 0 && t > mk.t1 - exit ? clamp01((mk.t1 - t) / exit) : 1;
+          stEl.style.opacity = String((p * fadeOut).toFixed(3));
+          var shift = Math.round((1 - p) * 35);
+          stEl.style.transform = dir === 'left' ? 'translateX(-' + shift + '%)' : dir === 'top' ? 'translateY(-' + shift + '%)' : 'translateX(' + shift + '%)';
+        },
+      };
+    }
+    if (mk.kind === 'dot-cloud') {
+      var sid = 'ms-mk-' + mk.id;
+      var emptyFC = { type: 'FeatureCollection', features: [] };
+      var allFeats = mk.points.map(function (pt, idx) {
+        return { type: 'Feature', properties: { idx: idx }, geometry: { type: 'Point', coordinates: pt } };
+      });
+      map.addSource(sid, { type: 'geojson', data: emptyFC });
+      map.addLayer({
+        id: sid,
+        type: 'circle',
+        source: sid,
+        layout: { visibility: 'none' },
+        paint: {
+          'circle-color': color,
+          'circle-radius': mk.size || 4.5,
+          'circle-opacity': 0.88,
+          'circle-stroke-color': '#1f1a16',
+          'circle-stroke-width': 1,
+        },
+      });
+      var lastCount = -1;
+      var reveal = mk.reveal != null ? mk.reveal : Math.min(2.0, (mk.t1 - mk.t0) * 0.3);
+      return {
+        id: mk.id,
+        render: function (t) {
+          var on = t >= mk.t0 && (t < mk.t1 || (t === duration && mk.t1 === duration));
+          if (!on) {
+            if (lastCount !== 0) {
+              map.setLayoutProperty(sid, 'visibility', 'none');
+              lastCount = 0;
+            }
+            return;
+          }
+          var count = reveal > 0 ? Math.ceil(allFeats.length * clamp01((t - mk.t0) / reveal)) : allFeats.length;
+          if (lastCount <= 0) map.setLayoutProperty(sid, 'visibility', 'visible');
+          if (count !== lastCount) {
+            map.getSource(sid).setData({ type: 'FeatureCollection', features: allFeats.slice(0, count) });
+            lastCount = count;
+          }
+        },
+      };
+    }
+
+    var el = document.createElement('div');
+    el.className = 'ms-marker';
+    el.style.visibility = 'hidden';
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    var spriteSz = mk.kind === 'sprite' ? Math.max(40, mk.size || 46) : size;
+    svg.setAttribute('width', String(spriteSz));
+    svg.setAttribute('height', String(spriteSz));
+    svg.style.color = color;
+    svg.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.46))';
+    el.appendChild(svg);
+
+    var r1 = null, r2 = null, sparkBurst = null, sparkCore = null, sparkSmoke = null;
+    if (mk.kind === 'pulse') {
+      svg.setAttribute('viewBox', '0 0 64 64');
+      svg.setAttribute('width', String(mk.size || 68));
+      svg.setAttribute('height', String(mk.size || 68));
+      r1 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      r2 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      var dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      [r1, r2].forEach(function (c) {
+        c.setAttribute('cx', '32'); c.setAttribute('cy', '32');
+        c.setAttribute('fill', 'none'); c.setAttribute('stroke', color); c.setAttribute('stroke-width', '2.5');
+        svg.appendChild(c);
+      });
+      dot.setAttribute('cx', '32'); dot.setAttribute('cy', '32'); dot.setAttribute('r', '5');
+      dot.setAttribute('fill', color); dot.setAttribute('stroke', '#fff8ec'); dot.setAttribute('stroke-width', '2');
+      svg.appendChild(dot);
+    } else if (mk.kind === 'spark') {
+      svg.setAttribute('viewBox', '0 0 64 64');
+      svg.setAttribute('width', String(Math.max(58, mk.size || 68)));
+      svg.setAttribute('height', String(Math.max(58, mk.size || 68)));
+      // 多层战火爆炸云（浓烟外圈 + 猩红冲击星 + 橙焰 + 亮黄核心）
+      svg.innerHTML =
+        '<g class="ms-spk-smoke">' +
+          '<circle cx="16" cy="24" r="8" fill="#5c534c" stroke="#181410" stroke-width="1.8"/>' +
+          '<circle cx="48" cy="22" r="7" fill="#5c534c" stroke="#181410" stroke-width="1.8"/>' +
+          '<circle cx="32" cy="13" r="9" fill="#70665e" stroke="#181410" stroke-width="1.8"/>' +
+        '</g>' +
+        '<g class="ms-spk-burst">' +
+          '<polygon points="32,7 38,21 53,16 44,29 58,37 43,41 47,55 34,46 25,57 23,43 8,44 19,33 10,20 25,23" fill="' + color + '" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
+          '<polygon points="32,15 36,26 47,24 40,33 48,40 37,41 38,50 31,43 23,49 24,39 14,38 22,31 18,22 28,26" fill="#f77f00"/>' +
+        '</g>' +
+        '<g class="ms-spk-core">' +
+          '<polygon points="32,22 35,30 42,29 36,34 40,41 33,38 28,42 28,36 22,34 28,31" fill="#fff3b0"/>' +
+        '</g>';
+      sparkSmoke = svg.querySelector('.ms-spk-smoke');
+      sparkBurst = svg.querySelector('.ms-spk-burst');
+      sparkCore = svg.querySelector('.ms-spk-core');
+    } else if (mk.kind === 'cross') {
+      svg.setAttribute('viewBox', '0 0 32 32');
+      svg.innerHTML = '<path d="M6 6 L26 26 M26 6 L6 26" stroke="#fff8ec" stroke-width="8" stroke-linecap="round"/>' +
+        '<path d="M6 6 L26 26 M26 6 L6 26" stroke="#181410" stroke-width="6.2" stroke-linecap="round"/>' +
+        '<path d="M6 6 L26 26 M26 6 L6 26" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>';
+    } else {
+      // 优先使用按主题定制的图标：mk.src > mk.svg > story.icons[mk.icon] > 内置 21 种 64×64 通用库
+      var customDef = mk.svg || (customIcons && mk.icon && customIcons[mk.icon]) || null;
+      var imgSrc = mk.src || (typeof customDef === 'string' && !/^\s*</.test(customDef) ? customDef : null);
+      if (imgSrc) {
+        svg.remove();
+        var im = document.createElement('img');
+        im.src = storyBase ? new URL(imgSrc, storyBase).href : imgSrc;
+        im.width = spriteSz;
+        im.height = spriteSz;
+        im.style.display = 'block';
+        im.style.objectFit = 'contain';
+        im.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.46))';
+        el.appendChild(im);
+      } else if (typeof customDef === 'string' && /^\s*<svg[\s>]/i.test(customDef)) {
+        var holder = document.createElement('div');
+        holder.innerHTML = customDef.trim();
+        var customSvg = holder.firstElementChild;
+        if (customSvg) {
+          customSvg.setAttribute('width', String(spriteSz));
+          customSvg.setAttribute('height', String(spriteSz));
+          customSvg.style.color = color;
+          customSvg.style.display = 'block';
+          customSvg.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.46))';
+          el.replaceChild(customSvg, svg);
+        }
+      } else if (typeof customDef === 'string') {
+        svg.innerHTML = customDef;
+      } else {
+        svg.innerHTML = SPRITE_SVG[mk.icon || 'pin'] || SPRITE_SVG.pin;
+      }
+    }
+
+    if (mk.text) {
+      var lbl = document.createElement('div');
+      lbl.className = 'ms-marker-txt';
+      lbl.textContent = mk.text;
+      el.appendChild(lbl);
+    }
+
+    var startPt = mk.lngLat || (mk.route && routeMap[mk.route] ? routeMap[mk.route].coords[0] : [0, 0]);
+    var marker = new root.maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(startPt).addTo(map);
+    var period = mk.period || 1.6;
+    return {
+      id: mk.id,
+      marker: marker,
+      render: function (t) {
+        var on = t >= mk.t0 && (t < mk.t1 || (t === duration && mk.t1 === duration));
+        el.style.visibility = on ? 'visible' : 'hidden';
+        if (!on) return;
+        if (mk.kind === 'pulse') {
+          var p1 = ((t - mk.t0) % period) / period;
+          var p2 = (((t - mk.t0) + period * 0.5) % period) / period;
+          r1.setAttribute('r', String(6 + p1 * 24));
+          r1.setAttribute('stroke-opacity', String((1 - p1).toFixed(3)));
+          r2.setAttribute('r', String(6 + p2 * 24));
+          r2.setAttribute('stroke-opacity', String((1 - p2).toFixed(3)));
+        } else if (mk.kind === 'spark') {
+          if (mk.route && routeMap[mk.route]) {
+            var sp = clamp01((t - mk.t0) / Math.max(0.001, mk.t1 - mk.t0));
+            marker.setLngLat(sliceRoute(routeMap[mk.route].coords, sp).head);
+          }
+          var dt = t - mk.t0;
+          var scB = (0.90 + 0.14 * Math.abs(Math.sin(dt * 9.5))).toFixed(3);
+          var rotB = (Math.sin(dt * 6.2) * 8).toFixed(1);
+          var scC = (0.86 + 0.22 * Math.abs(Math.cos(dt * 13.0))).toFixed(3);
+          var dyS = (-2.5 * Math.abs(Math.sin(dt * 4.5))).toFixed(1);
+          if (sparkBurst) sparkBurst.setAttribute('transform', 'translate(32 32) rotate(' + rotB + ') scale(' + scB + ') translate(-32 -32)');
+          if (sparkCore) sparkCore.setAttribute('transform', 'translate(32 32) scale(' + scC + ') translate(-32 -32)');
+          if (sparkSmoke) sparkSmoke.setAttribute('transform', 'translate(0 ' + dyS + ')');
+        } else if (mk.kind === 'sprite' && mk.route && routeMap[mk.route]) {
+          var p = clamp01((t - mk.t0) / Math.max(0.001, mk.t1 - mk.t0));
+          var s = sliceRoute(routeMap[mk.route].coords, p);
+          marker.setLngLat(s.head);
         }
       },
     };
@@ -1074,6 +1960,7 @@
     el.className = 'ms-label';
     el.setAttribute('data-state', 'normal');
     el.setAttribute('data-tier', site.tier || 'medium');
+    if (site.style) el.setAttribute('data-style', site.style);
     if (site.approx || site.confidence === 'C') el.setAttribute('data-approx', '');
     var left = site.label && site.label.side === 'left';
     if (left) el.setAttribute('data-side', 'left');
@@ -1082,8 +1969,13 @@
     b.textContent = site.name;
     el.appendChild(i);
     el.appendChild(b);
-    var marker = new root.maplibregl.Marker({ element: el, anchor: left ? 'right' : 'left', offset: [left ? 5 : -5, 0] }).setLngLat(site.lngLat).addTo(map);
-    return { id: site.id, el: el, marker: marker };
+    var isCenter = site.tier === 'geo' || site.tier === 'region';
+    var marker = new root.maplibregl.Marker({
+      element: el,
+      anchor: isCenter ? 'center' : (left ? 'right' : 'left'),
+      offset: isCenter ? [0, 0] : [left ? 5 : -5, 0],
+    }).setLngLat(site.lngLat).addTo(map);
+    return { id: site.id, el: el, textEl: b, marker: marker };
   }
 
   function mountCard(layer, card) {
@@ -1181,11 +2073,27 @@
   function mount(el, opts) {
     opts = opts || {};
     var base = opts.assetBase || SCRIPT_DIR || (typeof location !== 'undefined' ? location.href : 'http://localhost/');
+    var storyBase = opts.storyBase || (typeof location !== 'undefined' ? location.href : base);
     var needTV = wantsBasemap(opts.preset, opts.story);
+    var regionsList = (opts.story && opts.story.regions) || [];
+    var needRegionBuiltins = regionsList.some(function (r) { return !!(r && (r.builtin || r.builtins)); });
+    var geoUrls = [];
+    regionsList.forEach(function (r) {
+      if (r && r.geojson && geoUrls.indexOf(r.geojson) < 0) geoUrls.push(r.geojson);
+    });
+    var fetchedGeo = {};
     var nightCredit = '';
     return Promise.resolve().then(function () {
-      if (!needTV || root.AntiqueTunerVector) return;
-      return loadScript(new URL('assets/tuner-vector.js', base).href);
+      var tasks = [];
+      if (needTV && !root.AntiqueTunerVector) tasks.push(loadScript(new URL('assets/tuner-vector.js', base).href));
+      if (needRegionBuiltins && !root.REGION_ISOLATE_DATA) tasks.push(loadScript(new URL('assets/region-isolate-data.js', base).href));
+      geoUrls.forEach(function (u) {
+        tasks.push(fetch(new URL(u, storyBase).href).then(function (res) {
+          if (!res.ok) throw new Error('region geojson 加载失败（' + res.status + '）：' + u);
+          return res.json();
+        }).then(function (json) { fetchedGeo[u] = json; }));
+      });
+      return Promise.all(tasks);
     }).then(function () {
       if (!needTV) return null;
       validateStory(opts.story);
@@ -1225,11 +2133,14 @@
       cardLayer.className = 'ms-cards';
       el.appendChild(cardLayer);
       var size = { w: el.clientWidth, h: el.clientHeight };
-      el.style.setProperty('--ms-u', size.w / 1920 + 'px');
+      var unit = size.h > size.w ? Math.min(size.w, size.h) / 1080 : size.w / 1920;
+      el.style.setProperty('--ms-u', unit + 'px');
 
       var sites = story.sites || [];
       var sitesById = indexById(sites);
       var routesById = indexById(story.routes);
+      var showAttr = opts.attribution !== undefined ? opts.attribution
+        : (story.look && story.look.attribution !== undefined ? story.look.attribution : true);
 
       var map = new root.maplibregl.Map({
         container: mapEl,
@@ -1241,8 +2152,8 @@
         bearing: cam0.bearing || 0,
         maxPitch: 80,
         interactive: opts.interactive === true,
-        // 夜光图（image 源）不带署名字段，GeoNames CC BY 署名挂在这里
-        attributionControl: night && nightCredit ? { compact: true, customAttribution: nightCredit } : { compact: true },
+        // 夜光图（image 源）不带署名字段，GeoNames CC BY 署名挂在这里；opts.attribution=false 可在纯视频出片时隐藏
+        attributionControl: showAttr === false ? false : (night && nightCredit ? { compact: true, customAttribution: nightCredit } : { compact: true }),
         fadeDuration: 0,
       });
 
@@ -1251,71 +2162,181 @@
         map.once('load', function () {
           try {
             applyGrade(mapEl, skin, presetCss);
+            registerRegionPatterns(map);
             var shots = resolveShots(story, map, sitesById, routesById, size);
+            var beforeWater = regionBeforeId(map);
+            var regions = (story.regions || []).map(function (reg) {
+              return mountRegion(map, reg, resolveRegionGeoJSON(reg, fetchedGeo), story.duration, beforeWater);
+            });
             // 十段线在路线之下，只在 compliance.full 时段显示
             var tenDash = !(story.compliance && story.compliance.tenDash === false);
             // 暗底（夜景 / 暗夜）上深色十段线看不见，换浅色
             if (tenDash) addTenDash(map, lookCfg.dark ? { color: TEN_DASH_LIGHT } : null);
             var routes = (story.routes || []).filter(function (r) { return r.role !== 'callout'; })
               .map(function (r) { return mountRoute(map, r, sitesById, story.duration); });
+            var routeMap = indexById(routes);
+            var customIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
+            var markers = (story.markers || []).map(function (mk) { return mountMarker(map, mk, routeMap, story.duration, mapEl, customIcons, opts.storyBase); });
             var labels = sites.map(function (s) { return mountLabel(map, s); });
             var cards = (story.cards || []).map(function (c) { return mountCard(cardLayer, c); });
+            var eraEl = null;
+            if ((story.eras || []).length && story.eraBadge !== false) {
+              eraEl = document.createElement('div');
+              eraEl.className = 'ms-era-badge';
+              cardLayer.appendChild(eraEl);
+            }
+
+            function clearTerrainRtt() {
+              var tc = map.terrain && map.terrain.sourceCache;
+              if (tc && tc.getRenderableTiles) tc.getRenderableTiles().forEach(function (tile) { tile.rtt = []; });
+            }
+
+            var lastRegChanged = false;
+            var lastMapChanged = true;
+            var lastCamKey = '';
 
             function render(t) {
               t = Math.max(0, Math.min(story.duration, t));
-              if (shots.length) map.jumpTo(Fx.cameraToOpts(cameraAt(shots, t)));
+              var cam = shots.length ? cameraAt(shots, t) : null;
+              var camChanged = false;
+              if (cam) {
+                var ck = cam.center[0].toFixed(5) + ',' + cam.center[1].toFixed(5) + ',' +
+                  (cam.zoom != null ? cam.zoom.toFixed(5) : '') + ',' +
+                  (cam.pitch || 0).toFixed(3) + ',' + (cam.bearing || 0).toFixed(3);
+                if (ck !== lastCamKey) {
+                  lastCamKey = ck;
+                  camChanged = true;
+                  map.jumpTo(Fx.cameraToOpts(cam));
+                }
+              }
+              var curZoom = cam ? cam.zoom : map.getZoom();
+              var regChanged = false;
+              regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));
-              routes.forEach(function (r) { r.render(t); });
-              var st = labelStates(story, t);
-              labels.forEach(function (l) { l.el.setAttribute('data-state', st[l.id]); });
+              var routeChanged = false;
+              routes.forEach(function (r) { if (r.render(t)) routeChanged = true; });
+              markers.forEach(function (mk) { mk.render(t); });
+              var sv = siteViewAt(story, t, curZoom);
+              labels.forEach(function (l) {
+                var v = sv[l.id];
+                l.el.setAttribute('data-state', v.state);
+                l.el.style.visibility = v.visible ? 'visible' : 'hidden';
+                if (l.textEl.textContent !== v.name) l.textEl.textContent = v.name;
+              });
+              if (eraEl) {
+                var era = eraAt(story, t);
+                if (era) { eraEl.textContent = era.label; eraEl.style.display = 'block'; }
+                else eraEl.style.display = 'none';
+              }
               cards.forEach(function (c) {
-                var on = t >= c.t0 && t < c.t1;
+                var on = t >= c.t0 && (t < c.t1 || (t === story.duration && c.t1 === story.duration));
                 c.el.style.display = on ? 'block' : 'none';
                 if (on && c.draw) c.draw(t);
               });
+              // 区域填色/显隐变化时清掉 3D 地形贴图缓存并重绘，防止沿用上一时刻颜色
+              lastRegChanged = regChanged;
+              lastMapChanged = camChanged || regChanged || routeChanged;
+              if (regChanged) {
+                clearTerrainRtt();
+                map.triggerRepaint();
+              }
               return t;
             }
 
             var cardsReady = Promise.all(cards.map(function (c) { return c.ready; }).filter(Boolean));
 
+            function syncMarkers() {
+              labels.forEach(function (l) {
+                if (!l.marker) return;
+                l.marker.setLngLat(l.marker.getLngLat());
+                if (typeof l.marker._updateOpacity === 'function') l.marker._updateOpacity(true);
+              });
+              regions.forEach(function (reg) {
+                if (!reg.marker) return;
+                reg.marker.setLngLat(reg.marker.getLngLat());
+                if (typeof reg.marker._updateOpacity === 'function') reg.marker._updateOpacity(true);
+              });
+              markers.forEach(function (mk) {
+                if (!mk.marker) return;
+                mk.marker.setLngLat(mk.marker.getLngLat());
+                if (typeof mk.marker._updateOpacity === 'function') mk.marker._updateOpacity(true);
+              });
+              routes.forEach(function (r) {
+                [r.head, r.rulerMarker].forEach(function (m) {
+                  if (!m) return;
+                  m.setLngLat(m.getLngLat());
+                  if (typeof m._updateOpacity === 'function') m._updateOpacity(true);
+                });
+              });
+            }
+
+            function singleRaf() {
+              return new Promise(function (res) {
+                var raf = root.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+                raf(res);
+              });
+            }
+
             function seek(t) {
-              // line-dasharray 等 cross-fade 属性看 zoomHistory：从上方还是下方越过整数级，虚线比例不同（帧结果依赖历史）。
-              // 每次 seek 重置，让它只由本帧 zoom 决定
               if (map.style && map.style.zoomHistory) map.style.zoomHistory.first = true;
-              // 有地形时图层先画进每块地形瓦片的纹理（tile.rtt）再贴到网格上，纹理跨帧复用：
-              // 瓦片集合不变时沿用上一帧画的内容，近处边缘会差几十个像素。seek 时清掉，按本帧重画
-              var tc = map.terrain && map.terrain.sourceCache;
-              if (tc && tc.getRenderableTiles) tc.getRenderableTiles().forEach(function (tile) { tile.rtt = []; });
+              lastCamKey = '';
+              clearTerrainRtt();
               var tt = render(t);
-              return Fx.waitIdle(map, { force: true, timeoutMs: opts.timeoutMs || 12000 })
+              var tout = opts.timeoutMs || 12000;
+              return Fx.waitIdle(map, { force: true, timeoutMs: tout })
                 .then(function () {
-                  // MapLibre 在有地形时按深度图给 Marker 定遮挡透明度，且 100 ms 内只更新一次：
-                  // 上一帧的节流还没过，这一帧的透明度就会沿用上一帧的值（帧结果依赖历史）。idle 后强制刷一遍。
-                  // 位置同理：地形瓦片最后落地后再按最终高程重投影一次，免得带着亚像素偏差
-                  labels.forEach(function (l) {
-                    if (!l.marker) return;
-                    l.marker.setLngLat(l.marker.getLngLat());
-                    if (typeof l.marker._updateOpacity === 'function') l.marker._updateOpacity(true);
-                  });
+                  // 远景（尤其全图海洋瓦片）首次抵达时偶尔晚一拍，兜底等矢量水系源就绪
+                  return waitSource(map, 'openmaptiles', Math.min(tout, 8000));
+                })
+                .then(function () {
+                  if (regions.length && map.terrain) {
+                    clearTerrainRtt();
+                    map.triggerRepaint();
+                    return Fx.waitIdle(map, { force: true, timeoutMs: tout });
+                  }
+                })
+                .then(function () {
+                  syncMarkers();
                   return cardsReady;
                 })
                 .then(function () {
-                  // 夜光图已在建图前预载；这里兜底确认数据源已就位，否则首帧会拍到「还没有夜光」的一帧
                   if (night) return waitSource(map, tunerVector().NIGHT_SOURCE_ID, opts.timeoutMs || 12000);
                 })
                 .then(function () {
-                  // 夜景光晕（heatmap）贴在地形上时，第一次到某个机位会晚一帧才画对（idle 时还是旧的）；
-                  // 再画一帧等 idle，结果与重访时逐像素一致（verify-story-night.mjs）
                   if (!lookCfg.lights) return;
                   map.triggerRepaint();
                   return Fx.waitIdle(map, { force: true, timeoutMs: opts.timeoutMs || 12000 });
                 })
                 .then(function () {
-                  // 字卡 / 地名首次出现时才会触发 webfont 子集下载；等它落地再交帧，否则会拍到回退字体
                   var d = root.document;
                   if (d && d.fonts && d.fonts.ready) { void cardLayer.offsetHeight; return d.fonts.ready; }
                 })
                 .then(function () { return tt; });
+            }
+
+            // 预热后的长片逐帧极速 seek：仅在区域变色或瓦片未就绪时才等待 waitIdle，其余帧同步标点并单帧重绘即返回
+            function seekFast(t) {
+              var tt = render(t);
+              syncMarkers();
+              var tout = opts.timeoutMs || 12000;
+              var tilesOk = (typeof map.areTilesLoaded === 'function' ? map.areTilesLoaded() : true) &&
+                (!map.getSource('openmaptiles') || map.isSourceLoaded('openmaptiles'));
+              if (lastRegChanged || !tilesOk || lookCfg.lights) {
+                return Fx.waitIdle(map, { force: true, timeoutMs: tout }).then(function () {
+                  if (!tilesOk) return waitSource(map, 'openmaptiles', Math.min(tout, 6000));
+                }).then(function () {
+                  if (lastRegChanged && regions.length && map.terrain) {
+                    clearTerrainRtt();
+                    map.triggerRepaint();
+                    return Fx.waitIdle(map, { force: true, timeoutMs: tout });
+                  }
+                }).then(function () {
+                  syncMarkers();
+                  return singleRaf();
+                }).then(function () { return tt; });
+              }
+              if (lastMapChanged) map.triggerRepaint();
+              return singleRaf().then(function () { return tt; });
             }
 
             function sampleTimes(step) {
@@ -1338,8 +2359,9 @@
               var full = inFull(story, t);
               var issues = complianceCheck(map, { full: full, tenDash: tenDash });
               var counts = countsAt(story, t);
+              var lim = effectiveLimits(story);
               ['primary', 'reaction', 'active', 'names'].forEach(function (k) {
-                issues.push({ id: 'limit-' + k, label: '同屏 ' + k + ' ≤ ' + LIMITS[k], ok: counts[k] <= LIMITS[k], note: String(counts[k]) });
+                issues.push({ id: 'limit-' + k, label: '同屏 ' + k + ' ≤ ' + lim[k], ok: counts[k] <= lim[k], note: String(counts[k]) });
               });
               return { t: t, full: full, counts: counts, ok: issues.every(function (i) { return i.ok; }), issues: issues };
             }
@@ -1351,9 +2373,11 @@
               story: story,
               look: lookCfg,
               shots: shots,
+              eraAt: function (t) { return eraAt(story, t); },
               // 地名元素 { id: el }：交互页（Play）直接切 data-state，不经过 render(t)
               labels: labels.reduce(function (m, l) { m[l.id] = l.el; return m; }, {}),
               seek: seek,
+              seekFast: seekFast,
               render: render,
               precache: precache,
               check: check,
@@ -1397,7 +2421,14 @@
     validateStory: validateStory,
     lintStory: lintStory,
     countsAt: countsAt,
+    effectiveLimits: effectiveLimits,
     labelStates: labelStates,
+    eraAt: eraAt,
+    regionStateAt: regionStateAt,
+    siteViewAt: siteViewAt,
+    polygonCentroid: polygonCentroid,
+    jaggedLine: jaggedLine,
+    stitchTicks: stitchTicks,
     routeWindow: routeWindow,
     shapeRoute: shapeRoute,
     complianceCheck: complianceCheck,
@@ -1407,7 +2438,9 @@
     setTenDashVisible: setTenDashVisible,
     LIMITS: LIMITS,
     SIDE_COLORS: SIDE_COLORS,
+    SPRITE_ICONS: Object.keys(SPRITE_SVG),
     SAFE_AREA: SAFE_AREA,
+    SAFE_AREA_PORTRAIT: SAFE_AREA_PORTRAIT,
     TEN_DASH_INK: TEN_DASH_INK,
     TEN_DASH_LIGHT: TEN_DASH_LIGHT,
     contrastRatio: contrastRatio,

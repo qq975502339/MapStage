@@ -251,4 +251,163 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   assert.deepEqual(M.normPadding(10), { left: 10, top: 10, right: 10, bottom: 10 });
 }
 
+// 历史疆域 regions / 时代状态机 eras / 路线新样式 / markers / 竖屏安全区与 limits
+{
+  const hist = {
+    version: 1,
+    id: 'hist-unit',
+    duration: 20,
+    fps: 30,
+    limits: { primary: 3, active: 6 },
+    sites: [
+      { id: 'yc', name: '银川', lngLat: [106.27, 38.47], tier: 'capital', style: 'pill' },
+      { id: 'lz', name: '兰州', lngLat: [103.83, 36.06], tier: 'large', style: 'pill', minZoom: 4, maxZoom: 9 },
+      { id: 'hls', name: '贺兰山', lngLat: [105.9, 38.8], tier: 'geo' },
+      { id: 'gs', name: '甘肃', lngLat: [103.5, 36.8], tier: 'region' },
+    ],
+    regions: [
+      {
+        id: 'nx',
+        builtin: 'ningxia',
+        states: [
+          { t0: 0, t1: 10, fill: '#9e2a24', opacity: 0.6, stroke: '#5c1410', strokeWidth: 2, label: '宁夏' },
+          { t0: 10, t1: 20, fill: 'transparent', opacity: 0, stroke: '#8f2b20', strokeDash: [4, 3], label: '旧界' },
+        ],
+      },
+      {
+        id: 'hedong',
+        builtins: ['c3307138', 'c3307137'],
+        states: [{ t0: 5, t1: 15, fill: '#b83227', opacity: 0.55 }],
+      },
+      {
+        id: 'custom-box',
+        coords: [[[104, 36], [107, 36], [107, 39], [104, 39], [104, 36]]],
+        states: [{ t0: 0, t1: 20, fill: '#d6a442', opacity: 0.2 }],
+      },
+    ],
+    eras: [
+      { t0: 0, t1: 10, label: '1929年', renames: { yc: '宁夏县' }, hideSites: ['gs'] },
+      { t0: 10, t1: 20, label: '1958年', renames: { yc: '银川' }, showSites: ['gs'] },
+    ],
+    routes: [
+      { id: 'r1', role: 'primary', style: 'ruler', via: ['lz', 'yc'], draw: [0, 8], hold: 10, label: { text: 'auto', mode: 'visible' } },
+      { id: 'r2', role: 'primary', style: 'rail', via: ['lz', 'yc'], draw: [2, 9], hold: 12 },
+      { id: 'r3', role: 'primary', style: 'flow', color: '#38bdf8', bend: 0.2, via: ['lz', 'yc'], draw: [4, 10], hold: 15 },
+      { id: 'r4', role: 'background', style: 'cut', color: '#c0272d', via: ['lz', 'yc'], draw: [10, 14], hold: 20 },
+    ],
+    markers: [
+      { id: 'm-pulse', kind: 'pulse', lngLat: [106.27, 38.47], t0: 0, t1: 6, color: '#c0272d' },
+      { id: 'm-cross', kind: 'cross', lngLat: [105.5, 38.0], t0: 6, t1: 12, text: '撤销' },
+      { id: 'm-dots', kind: 'dot-cloud', points: [[106.2, 38.4], [106.1, 37.9], [106.2, 36.0]], t0: 8, t1: 18, color: '#2ea043' },
+      { id: 'm-train', kind: 'sprite', icon: 'train', route: 'r2', t0: 2, t1: 9, color: '#f0c451' },
+    ],
+    beats: [
+      { t: 0, active: ['yc', 'lz', 'hls', 'gs'] },
+    ],
+    shots: [
+      { t: 0, fit: ['yc', 'lz'], pitch: 0 },
+    ],
+    look: { basemap: 'paper', terrain: false, attribution: false },
+  };
+  assert.deepEqual(schemaErrors(hist), [], 'extended historical story matches schema');
+  assert.equal(M.validateStory(hist).ok, true);
+
+  // eraAt + siteViewAt（含改名 / 显隐 / minZoom / maxZoom）
+  assert.equal(M.eraAt(hist, 3).label, '1929年');
+  assert.equal(M.eraAt(hist, 20).label, '1958年', 'duration boundary hits final era');
+  const sv3 = M.siteViewAt(hist, 3, 5);
+  assert.equal(sv3.yc.name, '宁夏县');
+  assert.equal(sv3.gs.visible, false);
+  assert.equal(sv3.lz.visible, true);
+  assert.equal(M.siteViewAt(hist, 3, 3.2).lz.visible, false, 'below minZoom hidden');
+  assert.equal(M.siteViewAt(hist, 12, 5).yc.name, '银川');
+  assert.equal(M.siteViewAt(hist, 12, 5).gs.visible, true);
+
+  // geo / region 不计入 active 上限
+  assert.equal(M.countsAt(hist, 1).active, 2, 'geo and region excluded from active count');
+
+  // regionStateAt + polygonCentroid
+  assert.equal(M.regionStateAt(hist.regions[0], 5, 20).fill, '#9e2a24');
+  assert.equal(M.regionStateAt(hist.regions[0], 20, 20).label, '旧界');
+  assert.equal(M.regionStateAt(hist.regions[1], 1, 20), null);
+  const cen = M.polygonCentroid({ type: 'Polygon', coordinates: hist.regions[2].coords });
+  assert.deepEqual(cen, [105.5, 37.5]);
+
+  // 竖屏安全区
+  const pPad = M.safePadding(1080, 1440);
+  assert.equal(pPad.left, Math.round(1080 * 0.07));
+  assert.equal(pPad.top, Math.round(1440 * 0.14));
+
+  // 校验拒绝坏数据
+  const noFill = clone(hist);
+  noFill.compliance = { regionFills: false };
+  rejects(noFill, /compliance\.regionFills 为 false/);
+
+  const badReg = clone(hist);
+  badReg.regions[0].geojson = 'x.geojson';
+  rejects(badReg, /必须且只能选一种/);
+
+  const badEra = clone(hist);
+  badEra.eras[0].renames.ghost = '无';
+  rejects(badEra, /renames 引用了不存在的地点 ghost/);
+
+  const badMk = clone(hist);
+  badMk.markers[3].route = 'nope';
+  rejects(badMk, /route 引用了不存在的路线 nope/);
+
+  // 材质纹理 pattern / 新线形 stitch·cordon·slash·river-glow / spark·storm / jaggedLine·stitchTicks
+  const fxStory = clone(hist);
+  fxStory.regions[0].states[0].pattern = 'frost';
+  fxStory.routes.push(
+    { id: 'r-st', role: 'background', style: 'stitch', via: ['lz', 'yc'], draw: [0, 5], hold: 10 },
+    { id: 'r-cd', role: 'background', style: 'cordon', via: ['lz', 'yc'], draw: [2, 6], hold: 10 },
+    { id: 'r-sl', role: 'background', style: 'slash', jitter: 0.2, via: ['lz', 'yc'], draw: [3, 6], hold: 10 },
+    { id: 'r-rg', role: 'background', style: 'river-glow', via: ['lz', 'yc'], draw: [4, 7], hold: 10 },
+  );
+  fxStory.markers.push(
+    { id: 'm-sp', kind: 'spark', route: 'r2', t0: 2, t1: 8, color: '#f59e0b' },
+    { id: 'm-stm', kind: 'storm', dir: 'left', t0: 10, t1: 16 },
+    { id: 'm-fac', kind: 'sprite', icon: 'factory', lngLat: [106.2, 38.4], t0: 1, t1: 5 },
+  );
+  assert.deepEqual(schemaErrors(fxStory), [], 'map FX extensions match schema');
+  assert.equal(M.validateStory(fxStory).ok, true);
+
+  const jag = M.jaggedLine([[100, 30], [100, 40]], 0.2, 10);
+  assert.equal(jag.length, 11);
+  assert.deepEqual(jag[0], [100, 30]);
+  assert.deepEqual(jag[10], [100, 40]);
+  assert.ok(jag.slice(1, 10).some((p) => Math.abs(p[0] - 100) > 0.05), 'jaggedLine perturbs interior');
+
+  const ticks = M.stitchTicks([[100, 30], [100, 40]], 8, 0.2);
+  assert.equal(ticks.length, 7);
+  assert.ok(Math.abs(ticks[0][0][0] - ticks[0][1][0]) > 0.35, 'stitch ticks are perpendicular');
+
+  const badPat = clone(fxStory);
+  badPat.regions[0].states[0].pattern = 'lava';
+  rejects(badPat, /pattern 不认识/);
+
+  // 21 种内置高精 64×64 图标 + 按主题定制 story.icons / markers[].svg
+  assert.ok(Array.isArray(M.SPRITE_ICONS) && M.SPRITE_ICONS.length >= 21, 'has 21+ built-in sprite icons');
+  const customIconStory = clone(fxStory);
+  customIconStory.icons = { rocket: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="#d97706"/></svg>' };
+  customIconStory.markers.push({ id: 'm-rkt', kind: 'sprite', icon: 'rocket', lngLat: [106.2, 38.4], t0: 2, t1: 6 });
+  assert.deepEqual(schemaErrors(customIconStory), [], 'custom story.icons matches schema');
+  assert.equal(M.validateStory(customIconStory).ok, true, 'custom story.icons passes validateStory');
+
+  // 全部 7 个对标竖屏示例 story.json（含完整 8 章节西伯利亚）全部通过 schema 与 validateStory
+  for (const name of [
+    'story-ningxia-history.json',
+    'story-siberian-rail.json',
+    'story-siberian-rail-full.json',
+    'story-east-slavs.json',
+    'story-transnistria.json',
+    'story-belarus-ukraine.json',
+    'story-kyiv-capital.json',
+  ]) {
+    const demo = JSON.parse(readFileSync(join(here, '..', '..', 'site', 'examples', name), 'utf8'));
+    assert.deepEqual(schemaErrors(demo), [], name + ' matches schema');
+    assert.equal(M.validateStory(demo).ok, true, name + ' passes validateStory');
+  }
+}
+
 console.log('mapstage-story.test ok');

@@ -93,6 +93,7 @@
 
 ### P3 · 表现力
 
+- [x] 历史疆域多边形与时代叙事层（2026-12-21）：`regions[]`（内置 381 省市/外部 GeoJSON/双色阶/古今虚线套叠）、`eras[]`（时代状态机与古今城名同步）、`routes` 新样式（`rail` 铁轨 / `ruler` 测距标尺 / `flow` 发光飞线 / `cut` 切割线）、`markers[]`（`dot-cloud` / `pulse` / `cross` / `sprite`）、`tier: "geo"|"region"` 与竖屏安全区、离线 Shapely 拼装工具 `runtime/build-regions.py`、`shoot.mjs` `--times`/`--sheet`/`--pipe`，以及 30 秒竖屏样片 `story-ningxia-history`
 - [ ] 三维窗协议：叠暗过渡、雾色一致、机位规划兜底
 - [ ] 会师、包围、切尾等战役模板
 - [ ] 季节皮肤（海拔 / 坡度 / 水体烘焙 + 日期关键帧）

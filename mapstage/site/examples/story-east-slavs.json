@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "id": "east-slavs-vertical",
+  "duration": 30,
+  "fps": 30,
+  "limits": { "primary": 4, "reaction": 3, "active": 6, "names": 2 },
+  "look": { "basemap": "paper", "terrain": 0.8, "attribution": false },
+  "sites": [
+    { "id": "moscow", "name": "莫斯科", "lngLat": [37.62, 55.75], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "minsk", "name": "明斯克", "lngLat": [27.57, 53.90], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "kyiv", "name": "基辅", "lngLat": [30.52, 50.45], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "novgorod", "name": "诺夫哥罗德", "lngLat": [31.27, 58.52], "tier": "medium", "style": "pill", "minZoom": 3.4, "confidence": "A", "source": "OSM" },
+    { "id": "vilnius", "name": "维尔纽斯", "lngLat": [25.28, 54.69], "tier": "medium", "style": "pill", "minZoom": 3.6, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "warsaw", "name": "华沙", "lngLat": [21.01, 52.23], "tier": "medium", "style": "pill", "minZoom": 3.6, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "lviv", "name": "利沃夫", "lngLat": [24.03, 49.84], "tier": "medium", "style": "pill", "minZoom": 4.0, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "belovezh", "name": "别洛韦日森林", "lngLat": [23.85, 52.70], "tier": "medium", "style": "pill", "minZoom": 4.6, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "istanbul", "name": "君士坦丁堡", "lngLat": [28.98, 41.01], "tier": "large", "style": "pill", "maxZoom": 4.5, "confidence": "A", "source": "OSM" },
+    { "id": "dnieper-lbl", "name": "第聂伯河", "lngLat": [32.4, 47.2], "tier": "geo", "minZoom": 3.7, "confidence": "A", "source": "OSM" },
+    { "id": "volga-lbl", "name": "伏尔加河", "lngLat": [44.2, 55.8], "tier": "geo", "minZoom": 3.4, "confidence": "A", "source": "OSM" },
+    { "id": "blacksea-lbl", "name": "黑海", "lngLat": [34.0, 43.2], "tier": "geo", "confidence": "A", "source": "OSM" },
+    { "id": "baltic-lbl", "name": "波罗的海", "lngLat": [19.8, 57.5], "tier": "geo", "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "rus-mod",
+      "geojson": "geo/easteurope/russia-west.geojson",
+      "labelLngLat": [40.5, 57.5],
+      "states": [
+        { "t0": 0, "t1": 5.0, "fill": "#b54b3e", "opacity": 0.56, "stroke": "#6e1f16", "strokeWidth": 1.8, "label": "俄罗斯", "labelSize": 20 },
+        { "t0": 16.0, "t1": 21.0, "fill": "#b54b3e", "opacity": 0.52, "stroke": "#6e1f16", "strokeWidth": 1.8, "label": "沙皇俄国", "labelSize": 18 },
+        { "t0": 27.0, "t1": 30, "fill": "#b54b3e", "opacity": 0.58, "stroke": "#6e1f16", "strokeWidth": 1.8, "label": "俄罗斯", "labelSize": 20 }
+      ]
+    },
+    {
+      "id": "blr-mod",
+      "geojson": "geo/easteurope/belarus.geojson",
+      "labelLngLat": [27.9, 52.75],
+      "states": [
+        { "t0": 0, "t1": 5.0, "fill": "#538a62", "opacity": 0.62, "stroke": "#244d30", "strokeWidth": 2.0, "label": "白俄罗斯", "labelSize": 15 },
+        { "t0": 27.0, "t1": 30, "fill": "#538a62", "opacity": 0.62, "stroke": "#244d30", "strokeWidth": 2.0, "label": "白俄罗斯", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "ukr-mod",
+      "geojson": "geo/easteurope/ukraine.geojson",
+      "labelLngLat": [31.2, 48.8],
+      "states": [
+        { "t0": 0, "t1": 5.0, "fill": "#4d7aa3", "opacity": 0.60, "stroke": "#20405e", "strokeWidth": 2.0, "label": "乌克兰", "labelSize": 18 },
+        { "t0": 27.0, "t1": 30, "fill": "#4d7aa3", "opacity": 0.60, "stroke": "#20405e", "strokeWidth": 2.0, "label": "乌克兰", "labelSize": 18 }
+      ]
+    },
+    {
+      "id": "kievan-rus",
+      "geojson": "geo/easteurope/kievan-rus.geojson",
+      "labelLngLat": [32.5, 53.8],
+      "states": [
+        { "t0": 5.0, "t1": 10.2, "fill": "#d49b3d", "opacity": 0.52, "stroke": "#7d5312", "strokeWidth": 2.2, "label": "基辅罗斯", "labelColor": "#3b2308", "labelSize": 22 },
+        { "t0": 10.2, "t1": 13.0, "fill": "#c48d39", "opacity": 0.34, "stroke": "#7d5312", "strokeWidth": 1.6, "strokeDash": [3, 2], "label": "诸小公国", "labelColor": "#3b2308", "labelSize": 18, "labelLngLat": [33.5, 54.8] }
+      ]
+    },
+    {
+      "id": "plc",
+      "geojson": "geo/easteurope/plc.geojson",
+      "labelLngLat": [23.2, 50.6],
+      "states": [
+        { "t0": 16.0, "t1": 21.0, "fill": "#8a5a8c", "opacity": 0.50, "stroke": "#4b264d", "strokeWidth": 2.0, "label": "波兰-立陶宛联邦", "labelSize": 16 }
+      ]
+    },
+    {
+      "id": "gdl",
+      "geojson": "geo/easteurope/gdl.geojson",
+      "labelLngLat": [28.4, 55.2],
+      "states": [
+        { "t0": 18.2, "t1": 21.0, "fill": "#538a62", "opacity": 0.56, "stroke": "#244d30", "strokeWidth": 2.0, "label": "白罗斯（归立陶宛）", "labelSize": 14 }
+      ]
+    },
+    {
+      "id": "ussr-w",
+      "geojson": "geo/easteurope/ussr-west.geojson",
+      "labelLngLat": [38.0, 57.5],
+      "states": [
+        { "t0": 21.0, "t1": 25.0, "fill": "#b54b3e", "opacity": 0.42, "stroke": "#6e1f16", "strokeWidth": 1.6, "label": "苏联", "labelSize": 22 }
+      ]
+    },
+    {
+      "id": "ukr-1922",
+      "geojson": "geo/easteurope/ukraine-soviet-1922.geojson",
+      "labelLngLat": [33.0, 48.6],
+      "states": [
+        { "t0": 21.0, "t1": 25.0, "fill": "#4d7aa3", "opacity": 0.58, "stroke": "#20405e", "strokeWidth": 2.0, "label": "乌克兰苏维埃", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "ukr-1939-add",
+      "geojson": "geo/easteurope/ukraine-west.geojson",
+      "labelLngLat": [24.8, 48.6],
+      "states": [
+        { "t0": 22.8, "t1": 25.0, "fill": "#2f6699", "opacity": 0.72, "stroke": "#fff8ec", "strokeWidth": 2.0, "label": "1939并入", "labelSize": 13 }
+      ]
+    },
+    {
+      "id": "blr-1939-add",
+      "geojson": "geo/easteurope/belarus-west.geojson",
+      "labelLngLat": [25.2, 53.3],
+      "states": [
+        { "t0": 22.8, "t1": 25.0, "fill": "#3d8250", "opacity": 0.72, "stroke": "#fff8ec", "strokeWidth": 2.0, "label": "1939并入", "labelSize": 13 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 5.0, "label": "今天", "hideSites": ["istanbul", "novgorod", "belovezh"] },
+    { "t0": 5.0, "t1": 10.2, "label": "9–10世纪 · 基辅罗斯", "hideSites": ["moscow", "minsk", "warsaw", "vilnius", "lviv", "belovezh"] },
+    { "t0": 10.2, "t1": 16.0, "label": "1237–1240 · 蒙古西征", "hideSites": ["istanbul", "belovezh", "minsk", "vilnius", "warsaw"] },
+    { "t0": 16.0, "t1": 21.0, "label": "1569年 · 一分为二", "hideSites": ["istanbul", "novgorod", "belovezh", "dnieper-lbl"] },
+    { "t0": 21.0, "t1": 25.0, "label": "1922–1939 · 苏联", "hideSites": ["istanbul", "novgorod", "belovezh"] },
+    { "t0": 25.0, "t1": 30, "label": "1991年12月 · 解体", "hideSites": ["istanbul", "novgorod"] }
+  ],
+  "routes": [
+    {
+      "id": "varangian-trade", "role": "primary", "style": "flow", "color": "#f59e0b",
+      "coords": [[31.27, 58.52], [32.0, 54.8], [30.52, 50.45], [33.4, 46.6], [28.98, 41.01]],
+      "curve": "none", "draw": [5.4, 7.6], "hold": 10.0, "width": 3.0
+    },
+    {
+      "id": "baptism-arc", "role": "background", "style": "flow", "color": "#38bdf8", "bend": 0.22,
+      "via": ["istanbul", "kyiv"], "draw": [7.8, 9.6], "hold": 10.2, "width": 3.2
+    },
+    {
+      "id": "mongol-west", "role": "primary", "style": "march", "color": "#b91c1c",
+      "coords": [[45.5, 53.5], [39.7, 54.6], [37.62, 55.75], [30.52, 50.45], [24.03, 49.84]],
+      "curve": "none", "draw": [10.6, 13.4], "hold": 15.8, "width": 4.2
+    },
+    {
+      "id": "great-rift", "role": "background", "style": "slash", "color": "#f59e0b", "jitter": 0.30,
+      "coords": [[33.2, 58.0], [33.8, 52.8], [35.0, 46.8]],
+      "curve": "none", "draw": [13.5, 14.8], "hold": 16.0, "width": 3.8
+    },
+    {
+      "id": "lublin-cut", "role": "background", "style": "cut", "color": "#c0272d",
+      "coords": [[23.2, 51.9], [28.0, 51.7], [32.8, 51.3]],
+      "curve": "none", "draw": [17.4, 18.8], "hold": 21.0, "width": 3.2
+    }
+  ],
+  "markers": [
+    { "id": "ship-trade", "kind": "sprite", "icon": "ship", "route": "varangian-trade", "t0": 5.4, "t1": 7.6, "color": "#d97706", "size": 30 },
+    { "id": "storm-mongol", "kind": "storm", "dir": "right", "color": "28, 18, 14", "t0": 10.4, "t1": 15.4, "reveal": 1.4 },
+    { "id": "cav-mongol", "kind": "sprite", "icon": "cavalry", "route": "mongol-west", "t0": 10.6, "t1": 13.4, "color": "#991b1b", "size": 34 },
+    { "id": "spark-kyiv", "kind": "spark", "lngLat": [30.52, 50.45], "t0": 12.6, "t1": 14.4, "color": "#e53e3e", "size": 64, "text": "1240 基辅陷落" },
+    { "id": "tree-blr1", "kind": "sprite", "icon": "tree", "lngLat": [26.5, 53.8], "t0": 18.4, "t1": 21.0, "color": "#2f855a", "size": 28 },
+    { "id": "tree-blr2", "kind": "sprite", "icon": "tree", "lngLat": [29.4, 53.2], "t0": 18.6, "t1": 21.0, "color": "#2f855a", "size": 28 },
+    { "id": "camp-cossack", "kind": "sprite", "icon": "camp", "lngLat": [34.8, 47.8], "t0": 18.8, "t1": 21.0, "color": "#2b6cb0", "size": 32, "text": "扎波罗热营地" },
+    { "id": "tree-belo", "kind": "sprite", "icon": "tree", "lngLat": [23.85, 52.70], "t0": 25.0, "t1": 27.0, "color": "#2f855a", "size": 38, "text": "别洛韦日协定" }
+  ],
+  "beats": [
+    { "t": 0, "active": ["moscow", "kyiv"] },
+    { "t": 5.0, "active": ["kyiv"] },
+    { "t": 10.2, "active": ["kyiv"] },
+    { "t": 16.0, "active": ["minsk", "kyiv"] },
+    { "t": 21.0, "active": ["moscow", "lviv"] },
+    { "t": 25.0, "active": ["belovezh"] },
+    { "t": 27.0, "active": ["moscow", "kyiv"] }
+  ],
+  "shots": [
+    { "t": 0,    "center": [31.5, 53.0], "zoom": 3.55, "pitch": 10 },
+    { "t": 5.0,  "center": [31.5, 50.5], "zoom": 3.65, "pitch": 10, "move": 2.2 },
+    { "t": 10.2, "center": [34.5, 52.5], "zoom": 3.60, "pitch": 10, "move": 2.2 },
+    { "t": 16.0, "center": [29.5, 52.5], "zoom": 3.85, "pitch": 10, "move": 2.2 },
+    { "t": 21.0, "center": [31.0, 52.2], "zoom": 3.70, "pitch": 10, "move": 2.2 },
+    { "t": 25.0, "center": [24.8, 52.8], "zoom": 5.20, "pitch": 16, "move": 2.2 },
+    { "t": 27.4, "center": [31.5, 53.0], "zoom": 3.55, "pitch": 10, "move": 2.2 }
+  ],
+  "cards": [
+    { "t0": 0.4,  "t1": 4.4,  "kind": "place", "text": "东斯拉夫三国", "sub": "八百年分家史（9—20世纪）" },
+    { "t0": 8.0,  "t1": 10.0, "kind": "stamp", "text": "文化共同体" },
+    { "t0": 18.2, "t1": 20.8, "kind": "stamp", "text": "就是这一刀" },
+    { "t0": 27.6, "t1": 30.0, "kind": "stamp", "text": "苏联解体" }
+  ],
+  "compliance": { "profile": "cn-video", "regionFills": true }
+}

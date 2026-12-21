@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "id": "kyiv-capital-vertical",
+  "duration": 30,
+  "fps": 30,
+  "limits": { "primary": 4, "reaction": 2, "active": 6, "names": 2 },
+  "look": { "basemap": "paper", "terrain": 0.8, "attribution": false },
+  "sites": [
+    { "id": "kyiv", "name": "基辅", "lngLat": [30.52, 50.45], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "kharkiv", "name": "哈尔科夫", "lngLat": [36.23, 49.99], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "moscow", "name": "莫斯科", "lngLat": [37.62, 55.75], "tier": "large", "style": "pill", "maxZoom": 4.8, "confidence": "A", "source": "OSM" },
+    { "id": "lviv", "name": "利沃夫", "lngLat": [24.03, 49.84], "tier": "medium", "style": "pill", "minZoom": 4.2, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "west-border", "name": "西部国境", "lngLat": [26.5, 51.1], "tier": "geo", "minZoom": 4.0, "confidence": "A", "source": "OSM" },
+    { "id": "dnieper", "name": "第聂伯河", "lngLat": [34.2, 47.9], "tier": "geo", "minZoom": 4.2, "confidence": "A", "source": "OSM" },
+    { "id": "blacksea", "name": "黑海", "lngLat": [33.0, 44.0], "tier": "geo", "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "poland-bg",
+      "geojson": "geo/easteurope/poland.geojson",
+      "labelLngLat": [20.5, 51.8],
+      "states": [
+        { "t0": 5.2, "t1": 26.2, "fill": "#89a384", "opacity": 0.30, "stroke": "#4b6346", "strokeWidth": 1.2, "label": "波兰", "labelColor": "#2a3b26", "labelSize": 16 }
+      ]
+    },
+    {
+      "id": "ukr-1917-blue",
+      "geojson": "geo/easteurope/ukraine-1917-peoples.geojson",
+      "labelLngLat": [30.2, 49.2],
+      "states": [
+        { "t0": 5.2, "t1": 11.2, "fill": "#46688f", "opacity": 0.64, "stroke": "#1e3754", "strokeWidth": 2.0, "label": "乌克兰人民共和国", "labelSize": 14 }
+      ]
+    },
+    {
+      "id": "ukr-1917-red",
+      "geojson": "geo/easteurope/ukraine-1917-ne.geojson",
+      "labelLngLat": [36.4, 49.2],
+      "states": [
+        { "t0": 5.2, "t1": 11.2, "fill": "#9e241d", "opacity": 0.70, "stroke": "#4d0f0b", "strokeWidth": 2.2, "label": "苏维埃乌克兰", "labelSize": 13 }
+      ]
+    },
+    {
+      "id": "ukr-soviet-hist",
+      "geojson": "geo/easteurope/ukraine-soviet-1922.geojson",
+      "labelLngLat": [32.5, 49.0],
+      "states": [
+        { "t0": 11.2, "t1": 17.2, "fill": "#4d271c", "opacity": 0.72, "stroke": "#2b120b", "strokeWidth": 2.2, "pattern": "mud", "patternOpacity": 0.65, "label": "1932—1933 大饥荒与清洗", "labelSize": 15, "labelLngLat": [31.6, 48.5] },
+        { "t0": 17.2, "t1": 26.2, "fill": "#c4573d", "opacity": 0.62, "stroke": "#6b2314", "strokeWidth": 2.2, "label": "乌克兰苏维埃共和国", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "ukr-modern",
+      "geojson": "geo/easteurope/ukraine.geojson",
+      "labelLngLat": [31.5, 48.9],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#d9a441", "opacity": 0.56, "stroke": "#7d5510", "strokeWidth": 2.2, "label": "乌克兰", "labelColor": "#3b2408", "labelSize": 18 },
+        { "t0": 26.2, "t1": 30, "fill": "#d9a441", "opacity": 0.58, "stroke": "#7d5510", "strokeWidth": 2.2, "label": "现代乌克兰（1991独立）", "labelColor": "#3b2408", "labelSize": 16 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 5.2, "label": "1934年", "hideSites": ["west-border"] },
+    { "t0": 5.2, "t1": 11.2, "label": "1917年12月 · 东北立足", "hideSites": ["west-border"] },
+    { "t0": 11.2, "t1": 17.2, "label": "1932—1933 · 大饥荒与铁拳", "hideSites": ["west-border", "dnieper"] },
+    { "t0": 17.2, "t1": 24.2, "label": "1934年1月 · 迁回基辅", "hideSites": ["moscow"] },
+    { "t0": 24.2, "t1": 26.2, "label": "1935年 · 一西一东", "hideSites": ["west-border", "moscow"] },
+    { "t0": 26.2, "t1": 30, "label": "1991年 — 今天", "hideSites": ["west-border"] }
+  ],
+  "routes": [
+    {
+      "id": "move-preview", "role": "primary", "style": "flow", "color": "#f59e0b", "bend": 0.22,
+      "via": ["kharkiv", "kyiv"], "draw": [0.6, 2.8], "hold": 5.0, "width": 3.6
+    },
+    {
+      "id": "moscow-kharkiv-rail", "role": "primary", "style": "rail",
+      "coords": [[37.62, 55.75], [36.07, 52.97], [36.19, 51.73], [36.23, 49.99]],
+      "curve": "none", "draw": [6.0, 9.2], "hold": 11.2, "width": 3.4
+    },
+    {
+      "id": "grain-drain", "role": "primary", "style": "march", "color": "#c0272d", "bend": -0.15,
+      "via": ["kyiv", "moscow"], "draw": [11.6, 13.8], "hold": 17.0, "width": 3.6
+    },
+    {
+      "id": "move-1934", "role": "primary", "style": "flow", "color": "#c0272d", "bend": 0.24,
+      "via": ["kharkiv", "kyiv"], "draw": [17.4, 19.0], "hold": 26.0, "width": 3.8
+    },
+    {
+      "id": "ruler-650", "role": "background", "style": "ruler", "color": "#8f1d16",
+      "coords": [[36.23, 49.55], [27.0, 49.65]], "curve": "none", "draw": [18.6, 19.8], "hold": 21.4,
+      "width": 2.8, "label": { "text": "auto", "mode": "visible" }
+    },
+    {
+      "id": "ruler-200", "role": "background", "style": "ruler", "color": "#1d4ed8",
+      "coords": [[30.52, 50.45], [27.0, 50.3]], "curve": "none", "draw": [21.6, 22.8], "hold": 24.4,
+      "width": 2.8, "label": { "text": "auto", "mode": "visible" }
+    }
+  ],
+  "markers": [
+    { "id": "train-aid", "kind": "sprite", "icon": "train", "route": "moscow-kharkiv-rail", "t0": 6.0, "t1": 9.2, "color": "#b91c1c", "size": 32 },
+    { "id": "cross-p1", "kind": "cross", "lngLat": [28.8, 49.6], "t0": 14.0, "t1": 17.0, "color": "#e53e3e", "size": 34 },
+    { "id": "cross-p2", "kind": "cross", "lngLat": [35.2, 49.0], "t0": 14.4, "t1": 17.0, "color": "#e53e3e", "size": 34 },
+    { "id": "shield-kyiv", "kind": "sprite", "icon": "shield", "lngLat": [29.7, 49.65], "t0": 24.4, "t1": 26.2, "color": "#b91c1c", "size": 32, "text": "坐镇心脏" },
+    { "id": "fac-kharkiv", "kind": "sprite", "icon": "factory", "lngLat": [36.6, 49.15], "t0": 24.4, "t1": 26.2, "color": "#d97706", "size": 32, "text": "专心造工业" }
+  ],
+  "beats": [
+    { "t": 0, "active": ["kharkiv", "kyiv"] },
+    { "t": 5.2, "active": ["kharkiv"] },
+    { "t": 11.2, "active": ["kharkiv", "kyiv"] },
+    { "t": 17.2, "active": ["kyiv"] },
+    { "t": 24.2, "active": ["kyiv", "kharkiv"] },
+    { "t": 26.2, "active": ["kyiv"] }
+  ],
+  "shots": [
+    { "t": 0,    "center": [31.5, 49.2], "zoom": 4.45, "pitch": 10 },
+    { "t": 5.2,  "center": [34.5, 51.5], "zoom": 4.35, "pitch": 12, "move": 2.2 },
+    { "t": 11.2, "center": [33.5, 50.5], "zoom": 4.35, "pitch": 12, "move": 2.2 },
+    { "t": 17.2, "center": [31.5, 49.6], "zoom": 4.75, "pitch": 12, "move": 2.2 },
+    { "t": 24.2, "center": [33.2, 49.8], "zoom": 4.85, "pitch": 14, "move": 2.2 },
+    { "t": 26.6, "center": [31.5, 49.0], "zoom": 4.45, "pitch": 10, "move": 2.2 }
+  ],
+  "cards": [
+    { "t0": 0.4,  "t1": 4.4,  "kind": "pair",  "text": "15年", "sub": "哈尔科夫曾当过 15 年首都" },
+    { "t0": 14.5, "t1": 17.0, "kind": "stamp", "text": "彻底按住" },
+    { "t0": 27.0, "t1": 30.0, "kind": "stamp", "text": "攥进手心" }
+  ],
+  "compliance": { "profile": "cn-video", "regionFills": true }
+}

@@ -54,7 +54,7 @@
         presetText = await (await fetch(new URL(story.preset, storyUrl))).text();
         preset = JSON.parse(presetText);
       }
-      var stage = await MapStage.mount(document.getElementById('stage'), { preset: preset, story: story, preserve: true });
+      var stage = await MapStage.mount(document.getElementById('stage'), { preset: preset, story: story, storyBase: storyUrl.href, preserve: true });
       window.stage = stage;
       // 把 story 里出现过的全部文字预载进 webfont，否则首次出现的字会先用回退字体
       var allText = '';
@@ -62,7 +62,7 @@
         if (typeof v === 'string') allText += v;
         else if (Array.isArray(v)) v.forEach(walk);
         else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { walk(v[k]); });
-      })([story.sites, story.cards, story.beats]);
+      })([story.sites, story.regions, story.eras, story.routes, story.markers, story.cards, story.beats]);
       await Promise.all(['400', '600', '700', '900'].map(function (w) {
         return document.fonts.load(w + ' 20px "Noto Serif SC"', allText).catch(function () {});
       }));

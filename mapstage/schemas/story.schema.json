@@ -13,10 +13,29 @@
     "fps": { "type": "number", "exclusiveMinimum": 0 },
     "preset": { "type": "string" },
     "sites": { "type": "array", "items": { "$ref": "#/$defs/site" } },
+    "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } },
+    "eras": { "type": "array", "items": { "$ref": "#/$defs/era" } },
     "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
+    "icons": {
+      "type": "object",
+      "description": "按主题定制的 64×64 地图图标字典：key 为自定义图标名，value 为内联 SVG 源码或相对 .svg/.png 路径（免改引擎源码无限扩展）。",
+      "additionalProperties": { "type": "string" }
+    },
+    "markers": { "type": "array", "items": { "$ref": "#/$defs/marker" } },
     "beats": { "type": "array", "items": { "$ref": "#/$defs/beat" } },
     "shots": { "type": "array", "items": { "$ref": "#/$defs/shot" } },
     "cards": { "type": "array", "items": { "$ref": "#/$defs/card" } },
+    "safeArea": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 4, "maxItems": 4 },
+    "eraBadge": { "type": "boolean" },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "primary": { "type": "number", "minimum": 0 },
+        "reaction": { "type": "number", "minimum": 0 },
+        "active": { "type": "number", "minimum": 0 },
+        "names": { "type": "number", "minimum": 0 }
+      }
+    },
     "compliance": { "$ref": "#/$defs/compliance" },
     "look": {
       "type": "object",
@@ -25,6 +44,7 @@
         "basemap": { "enum": ["natural", "atlas", "paper", "ink", "qinglv", "nightlights", "dusk"] },
         "skin": { "type": "string" },
         "terrain": { "oneOf": [{ "type": "number" }, { "const": false }] },
+        "attribution": { "type": "boolean" },
         "nightLights": { "type": "object", "description": "Night-lights source, same shape as map-tiles.config nightLights (image + bounds | image | tiles)." }
       }
     }
@@ -39,11 +59,59 @@
         "id": { "type": "string" },
         "name": { "type": "string" },
         "lngLat": { "$ref": "#/$defs/lngLat" },
-        "tier": { "enum": ["capital", "large", "medium", "small", "pass", "station", "ordos"] },
+        "tier": { "enum": ["capital", "large", "medium", "small", "pass", "station", "ordos", "geo", "region"] },
+        "style": { "enum": ["ink", "pill"] },
+        "minZoom": { "type": "number" },
+        "maxZoom": { "type": "number" },
         "approx": { "type": "boolean" },
         "confidence": { "enum": ["A", "B", "C"] },
         "label": { "type": "object", "properties": { "side": { "enum": ["left", "right"] } } },
         "source": { "type": "string" }
+      }
+    },
+    "regionState": {
+      "type": "object",
+      "required": ["t0", "t1"],
+      "properties": {
+        "t0": { "type": "number", "minimum": 0 },
+        "t1": { "type": "number", "minimum": 0 },
+        "fill": { "type": "string" },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "stroke": { "type": "string" },
+        "strokeWidth": { "type": "number", "minimum": 0 },
+        "strokeOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "strokeDash": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 2 },
+        "pattern": { "enum": ["hatch", "frost", "wetland", "mud"] },
+        "patternOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "label": { "type": "string" },
+        "labelColor": { "type": "string" },
+        "labelSize": { "type": "number", "exclusiveMinimum": 0 },
+        "labelLngLat": { "$ref": "#/$defs/lngLat" }
+      }
+    },
+    "region": {
+      "type": "object",
+      "required": ["id", "states"],
+      "properties": {
+        "id": { "type": "string" },
+        "builtin": { "type": "string", "description": "内置 region-isolate-data.js 的区域 id（如 ningxia / gansu / c2752743）" },
+        "builtins": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "合并显示的多个内置区域 id 列表" },
+        "geojson": { "type": "string", "description": "外部 GeoJSON 地址（相对 story.json）" },
+        "coords": { "type": "array", "minItems": 1, "description": "内联 Polygon 环坐标 [[[lng, lat], ...]]" },
+        "labelLngLat": { "$ref": "#/$defs/lngLat" },
+        "states": { "type": "array", "items": { "$ref": "#/$defs/regionState" }, "minItems": 1 }
+      }
+    },
+    "era": {
+      "type": "object",
+      "required": ["t0", "t1", "label"],
+      "properties": {
+        "t0": { "type": "number", "minimum": 0 },
+        "t1": { "type": "number", "minimum": 0 },
+        "label": { "type": "string" },
+        "renames": { "type": "object" },
+        "showSites": { "type": "array", "items": { "type": "string" } },
+        "hideSites": { "type": "array", "items": { "type": "string" } }
       }
     },
     "route": {
@@ -53,6 +121,12 @@
         "id": { "type": "string" },
         "side": { "enum": ["red", "enemy", "ally", "neutral"] },
         "role": { "enum": ["primary", "reaction", "background", "residual", "callout"] },
+        "style": { "enum": ["march", "rail", "ruler", "flow", "cut", "stitch", "cordon", "slash", "river-glow"] },
+        "color": { "type": "string" },
+        "bend": { "type": "number" },
+        "jitter": { "type": "number", "minimum": 0 },
+        "stitchCount": { "type": "number", "exclusiveMinimum": 0 },
+        "stitchSize": { "type": "number", "exclusiveMinimum": 0 },
         "via": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
         "coords": { "type": "array", "items": { "$ref": "#/$defs/lngLat" }, "minItems": 2 },
         "curve": { "enum": ["auto", "none"] },
@@ -65,6 +139,28 @@
           "properties": { "text": { "type": "string" }, "mode": { "enum": ["visible", "calloutOnly", "hidden"] } }
         },
         "confidence": { "enum": ["A", "B", "C"] }
+      }
+    },
+    "marker": {
+      "type": "object",
+      "required": ["id", "kind", "t0", "t1"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["dot-cloud", "pulse", "cross", "sprite", "spark", "storm"] },
+        "t0": { "type": "number", "minimum": 0 },
+        "t1": { "type": "number", "minimum": 0 },
+        "lngLat": { "$ref": "#/$defs/lngLat" },
+        "route": { "type": "string", "description": "sprite / spark 沿指定路线 id 行进" },
+        "points": { "type": "array", "items": { "$ref": "#/$defs/lngLat" }, "minItems": 1 },
+        "color": { "type": "string" },
+        "size": { "type": "number", "exclusiveMinimum": 0 },
+        "period": { "type": "number", "exclusiveMinimum": 0 },
+        "reveal": { "type": "number", "minimum": 0 },
+        "dir": { "enum": ["right", "left", "top"] },
+        "icon": { "type": "string", "description": "内置 21 种 64×64 通用图标名（pin/flag/lock/train/star/shield/server/camp/cavalry/factory/mine/tree/cannon/ship/wheat/tank/plane/town/tunnel/bridge/fort）或 story.icons 中的自定义图标名" },
+        "svg": { "type": "string", "description": "直接内联该标点专属的 64×64 SVG 源码" },
+        "src": { "type": "string", "description": "该标点专属的外部 .svg/.png 图标地址（相对 story.json）" },
+        "text": { "type": "string" }
       }
     },
     "beat": {
@@ -120,7 +216,8 @@
       "properties": {
         "profile": { "type": "string" },
         "full": { "type": "array", "items": { "$ref": "#/$defs/timeWindow" } },
-        "tenDash": { "type": "boolean", "description": "全图时段画南海十段线，默认 true；写 false 需自担审核风险" }
+        "tenDash": { "type": "boolean", "description": "全图时段画南海十段线，默认 true；写 false 需自担审核风险" },
+        "regionFills": { "type": "boolean", "description": "允许通过 regions[] 渲染声明式历史/示意政区多边形，默认 true" }
       }
     }
   }

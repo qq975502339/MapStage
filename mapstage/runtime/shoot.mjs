@@ -13,6 +13,9 @@
  *   --layers full|map,hud|map|hud
  *                      full：一张完整画面 f#####；map,hud：地图层 m#####.jpg + 字卡层 h#####.png（透明底）
  *   --i0 N --i1 N      只拍 [i0, i1) 这段帧并覆盖已有文件，用来局部重拍
+ *   --times "0,5,12"   只拍指定的秒数列表（快速抽帧验收，跳过全片序列）
+ *   --sheet <jpg>      与 --times 配合，把抽帧自动拼成接触表（需 ffmpeg）
+ *   --pipe <mp4>       把 full / map 帧通过 stdin 直灌 ffmpeg 编码 MP4（跳过落盘碎图）
  *   --force            忽略已有帧和旧清单，全部重拍
  *   --no-precache      跳过预缓存（冷缓存帧不保证可复现，只调试用）
  *   --swiftshader      CPU 软件光栅（逐像素可复现；默认用 ANGLE + 关 GPU 光栅化）
@@ -21,8 +24,9 @@
  * 清单 shoot.json 记录 story+preset 指纹、fps、尺寸、图层、格式；与已有帧不一致时拒绝续拍，
  * 免得新旧画面混在一个序列里（要么删旧帧，要么加 --force）。
  */
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, GL_ARGS } from './lib/pw.mjs';
 
@@ -64,6 +68,9 @@ export function resolveOptions(raw) {
     layers: parseLayers(raw.layers),
     i0: raw.i0 != null ? Number(raw.i0) : null,
     i1: raw.i1 != null ? Number(raw.i1) : null,
+    times: raw.times ? String(raw.times).split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x >= 0) : null,
+    sheet: raw.sheet ? resolve(raw.sheet) : null,
+    pipe: raw.pipe ? resolve(raw.pipe) : null,
     force: !!raw.force,
     precache: raw.precache !== false,
     swiftshader: !!raw.swiftshader,
@@ -110,11 +117,89 @@ export async function shoot(raw) {
     const info = await page.evaluate(() => window.__mapstageInfo);
 
     const total = Math.round(info.duration * o.fps);
+
+    // ── 快速抽帧验收模式（--times "0,5,12,20"）──────────────────
+    if (o.times && o.times.length) {
+      // 冷启动先预热目标时刻机位，避免远景海洋瓦片少一角
+      if (o.precache) {
+        for (let idx = 0; idx < o.times.length; idx++) {
+          const sec = Math.max(0, Math.min(info.duration, o.times[idx]));
+          await page.evaluate((t) => window.__mapstageSeek(t), sec);
+        }
+      }
+      const filesOut = [];
+      for (let idx = 0; idx < o.times.length; idx++) {
+        const sec = Math.max(0, Math.min(info.duration, o.times[idx]));
+        await page.evaluate((t) => window.__mapstageSeek(t), sec);
+        const buf = await page.screenshot(o.ext === 'png' ? { type: 'png' } : { type: 'jpeg', quality: o.quality });
+        const fname = 't' + String(idx).padStart(3, '0') + '_' + sec.toFixed(1).replace('.', 'p') + 's.' + o.ext;
+        const p = join(o.out, fname);
+        atomicWrite(p, buf);
+        filesOut.push(p);
+      }
+      if (o.sheet) {
+        const ff = process.env.FFMPEG_BIN || 'ffmpeg';
+        const cols = Math.min(4, filesOut.length);
+        const rows = Math.ceil(filesOut.length / cols);
+        const listPath = join(o.out, '_sheet_concat.txt');
+        writeFileSync(listPath, filesOut.map((p) => "file '" + p.replace(/\\/g, '/') + "'").join('\n') + '\n', 'utf8');
+        mkdirSync(dirname(o.sheet), { recursive: true });
+        const r = spawnSync(ff, [
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'concat', '-safe', '0', '-i', listPath,
+          '-vf', `scale=360:-1,tile=${cols}x${rows}:padding=4:margin=4:color=black`,
+          '-frames:v', '1', '-q:v', '3', o.sheet,
+        ], { encoding: 'utf8' });
+        if (r.status !== 0) console.error('接触表拼接失败：' + (r.stderr || r.error?.message || ''));
+      }
+      return {
+        out: o.out, times: o.times, files: filesOut, sheet: o.sheet || null,
+        size: [o.width, o.height], slowSeeks: slow.length,
+        seconds: Math.round((Date.now() - t0) / 100) / 10,
+      };
+    }
+
     const ranged = o.i0 != null || o.i1 != null;
     const i0 = o.i0 != null ? o.i0 : 0;
     const i1 = o.i1 != null ? o.i1 : total;
     if (!Number.isInteger(i0) || !Number.isInteger(i1) || i0 < 0 || i1 > total || i0 >= i1) {
       throw new Error('帧区间不合法：[' + i0 + ', ' + i1 + ')，全片共 ' + total + ' 帧（0..' + (total - 1) + '）');
+    }
+
+    // ── 管道直灌模式（--pipe out.mp4，跳过磁盘碎图）──────────────
+    if (o.pipe) {
+      if (o.layers.length !== 1) throw new Error('--pipe 只支持单个图层（full 或 map）');
+      const layer = o.layers[0];
+      if (o.precache) await page.evaluate(() => window.stage.precache());
+      mkdirSync(dirname(o.pipe), { recursive: true });
+      const ff = process.env.FFMPEG_BIN || 'ffmpeg';
+      const codec = o.ext === 'png' ? 'png' : 'mjpeg';
+      const proc = spawn(ff, [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'image2pipe', '-vcodec', codec, '-framerate', String(o.fps), '-i', '-',
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', o.mode === 'final' ? '18' : '22',
+        '-preset', o.mode === 'final' ? 'medium' : 'veryfast', '-movflags', '+faststart', o.pipe,
+      ], { stdio: ['pipe', 'ignore', 'pipe'] });
+      let ffErr = '';
+      proc.stderr.on('data', (d) => { ffErr += d.toString(); });
+      if (layer !== 'full') {
+        await page.evaluate((l) => { document.documentElement.classList.add('ms-layer-' + l); }, layer);
+      }
+      const frames = i1 - i0;
+      for (let f = i0; f < i1; f++) {
+        await page.evaluate((t) => window.__mapstageSeek(t), f / o.fps);
+        const buf = await page.screenshot(o.ext === 'png' ? { type: 'png' } : { type: 'jpeg', quality: o.quality });
+        if (!proc.stdin.write(buf)) await new Promise((res) => proc.stdin.once('drain', res));
+        if (o.onProgress) o.onProgress({ done: f - i0 + 1, frames, frame: f });
+      }
+      proc.stdin.end();
+      const code = await new Promise((res) => proc.on('close', res));
+      if (code !== 0) throw new Error('ffmpeg 管道编码失败：\n' + ffErr);
+      return {
+        out: o.out, pipe: o.pipe, total, range: [i0, i1], shot: frames, skipped: 0,
+        layers: o.layers, size: [o.width, o.height], fps: o.fps, hash: info.hash,
+        slowSeeks: slow.length, seconds: Math.round((Date.now() - t0) / 100) / 10,
+      };
     }
 
     const manifest = {

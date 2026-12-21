@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""
+MapStage + MapStagePack 确定性视频导出器（Python Playwright + FFmpeg）。
+
+支持两种模式：
+  1. 纯地图出片：
+     python mapstage/runtime/render-video.py --story examples/story-ningxia-history.json --out out/ningxia-map.mp4
+  2. 地图 + 前景包装一体成品出片：
+     python mapstage/runtime/render-video.py --story examples/story-ningxia-history.json --pack examples/pack-ningxia-history.json --out out/ningxia-final.mp4
+
+可选参数：
+  --width 720 --height 960 --fps 24 --crf 18
+  --pip 0|1              是否显示口播画中画槽位
+  --audio bgm.mp3        可选混入音频轨道（循环/裁切至视频等长）
+  --contact sheet.jpg    同时输出 8 帧关键节点拼图便于目检
+  --from 0 --to 30       只渲染指定片段（秒）
+"""
+import argparse
+import base64
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_PORT = 8770
+
+
+def find_ffmpeg():
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    winget = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
+    if winget.exists():
+        for p in winget.rglob("ffmpeg.exe"):
+            return str(p)
+    raise FileNotFoundError("未找到 ffmpeg，请将其加入 PATH 或安装 Gyan.FFmpeg")
+
+
+def server_alive(base_url):
+    try:
+        with urllib.request.urlopen(f"{base_url}/host.html", timeout=2) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def ensure_server(port):
+    base_url = f"http://127.0.0.1:{port}"
+    if server_alive(base_url):
+        return base_url, None
+    proc = subprocess.Popen(
+        ["node", str(REPO / "mapstage" / "site" / "serve.mjs")],
+        cwd=str(REPO),
+        env={**os.environ, "PORT": str(port)},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(40):
+        if server_alive(base_url):
+            return base_url, proc
+        time.sleep(0.25)
+    proc.terminate()
+    raise RuntimeError(f"serve.mjs 在端口 {port} 启动失败")
+
+
+def stitch_contact(ffmpeg, frame_paths, times, out_jpg):
+    cmd = [ffmpeg, "-y"]
+    for p in frame_paths:
+        cmd += ["-i", str(p)]
+    font_opt = "fontfile='C\\:/Windows/Fonts/arial.ttf':" if os.name == "nt" else ""
+    filters = []
+    for idx, t in enumerate(times):
+        lbl = f"t={t:.1f}s".replace(":", r"\:")
+        filters.append(
+            f"[{idx}:v]scale=360:480,"
+            f"drawbox=x=0:y=0:w=108:h=26:color=black@0.65:t=fill,"
+            f"drawtext={font_opt}text='{lbl}':x=10:y=6:fontsize=16:fontcolor=white[v{idx}]"
+        )
+    cols = 4
+    rows = (len(times) + cols - 1) // cols
+    row_exprs = []
+    for r in range(rows):
+        chunk = [f"[v{i}]" for i in range(r * cols, min((r + 1) * cols, len(times)))]
+        row_exprs.append("".join(chunk) + f"hstack=inputs={len(chunk)}[r{r}]")
+    stack = "".join(f"[r{r}]" for r in range(rows)) + f"vstack=inputs={rows}[out]" if rows > 1 else "[r0]copy[out]"
+    cmd += ["-filter_complex", ";".join(filters + row_exprs + [stack]), "-map", "[out]", "-q:v", "3", str(out_jpg)]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"ffmpeg 拼图失败: {res.stderr[-400:]}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="MapStage / MapStagePack 确定性视频渲染器")
+    ap.add_argument("--story", required=True, help="story.json 相对站点根路径，如 examples/story-ningxia-history.json")
+    ap.add_argument("--pack", default="", help="可选 pack.json 相对站点根路径，如 examples/pack-ningxia-history.json")
+    ap.add_argument("--out", required=True, help="输出 MP4 路径")
+    ap.add_argument("--width", type=int, default=720)
+    ap.add_argument("--height", type=int, default=960)
+    ap.add_argument("--fps", type=int, default=24)
+    ap.add_argument("--crf", type=int, default=18)
+    ap.add_argument("--pip", choices=["0", "1"], default=None)
+    ap.add_argument("--layout", choices=["full", "split"], default=None, help="覆盖 pack.json 中的 full/split 版式")
+    ap.add_argument("--audio", default="", help="可选音频文件路径（MP3/WAV/M4A）")
+    ap.add_argument("--auto-audio", action="store_true", help="自动调用 build-audio.py 生成配音(TTS) + SFX + 自动闪避 BGM 并混入成品")
+    ap.add_argument("--voice", default="zh-CN-YunxiNeural", help="配合 --auto-audio 使用的 Edge Neural 语音名")
+    ap.add_argument("--rate", default="+22%", help="配合 --auto-audio 使用的 TTS 语速")
+    ap.add_argument("--bgm", default="", help="配合 --auto-audio 使用的自定义 BGM 音频文件")
+    ap.add_argument("--contact", default="", help="可选输出抽样拼图路径（短片8帧，长片16帧）")
+    ap.add_argument("--fast", action="store_true", help="开启长片极速渲染（seekFast + MJPEG管道，速度提升3~5倍）")
+    ap.add_argument("--from", dest="t_from", type=float, default=0.0)
+    ap.add_argument("--to", dest="t_to", type=float, default=None)
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    args = ap.parse_args()
+
+    ffmpeg = find_ffmpeg()
+    out_mp4 = Path(args.out).resolve()
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+
+    # 若指定 --auto-audio，先一键合成配音 + 音效 + 自动闪避 BGM
+    audio_file = args.audio
+    if args.auto_audio:
+        if not args.pack:
+            raise ValueError("--auto-audio 需要同时指定 --pack")
+        auto_m4a = out_mp4.with_suffix(".m4a")
+        site_dir = REPO / "mapstage" / "site"
+        cmd_a = [
+            sys.executable, str(REPO / "mapstage" / "runtime" / "build-audio.py"),
+            "--pack", str(site_dir / args.pack),
+            "--story", str(site_dir / args.story),
+            "--voice", args.voice,
+            "--rate", args.rate,
+            "--srt", str(out_mp4.with_suffix(".srt")),
+            "--out", str(auto_m4a),
+        ]
+        if args.bgm:
+            cmd_a += ["--bgm", args.bgm]
+        res_a = subprocess.run(cmd_a)
+        if res_a.returncode != 0:
+            raise RuntimeError("build-audio.py 音频合成失败")
+        audio_file = str(auto_m4a)
+
+    base_url, server_proc = ensure_server(args.port)
+    if args.pack:
+        url = f"{base_url}/pack.html?story={args.story}&pack={args.pack}"
+        if args.pip is not None:
+            url += f"&pip={args.pip}"
+        if args.layout is not None:
+            url += f"&layout={args.layout}"
+    else:
+        url = f"{base_url}/host.html?story={args.story}"
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                channel="chrome",
+                headless=True,
+                args=["--disable-gpu-rasterization", "--enable-webgl", "--ignore-gpu-blocklist"],
+            )
+            ctx = browser.new_context(viewport={"width": args.width, "height": args.height}, device_scale_factor=1)
+            page = ctx.new_page()
+            errs = []
+            page.on("pageerror", lambda e: errs.append(str(e)))
+
+            print(f"[load] {url} ({args.width}x{args.height} @ {args.fps}fps)", flush=True)
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_function("() => window.__mapstageReady === true || !!window.__mapstageError", timeout=90000)
+            boot_err = page.evaluate("() => window.__mapstageError || ''")
+            if boot_err:
+                raise RuntimeError(f"页面启动失败: {boot_err}")
+
+            duration = float(page.evaluate("() => window.__mapstageDuration || 30"))
+            t_start = max(0.0, args.t_from)
+            t_end = duration if args.t_to is None else min(duration, args.t_to)
+            total_frames = max(1, int(round((t_end - t_start) * args.fps)) + 1)
+
+            # 预热所有关键机位瓦片（短片每2秒、长片每4秒 + 镜头节点扫一遍，避免远景海面冷启动缺瓦片）
+            warm_step = 4.0 if (t_end - t_start) > 90 else 2.0
+            warm_set = {round(min(t_end, t_start + k * warm_step), 2) for k in range(int((t_end - t_start) / warm_step) + 2)} | {t_start, t_end}
+            shot_ts = page.evaluate("() => (window.stage && window.stage.shots ? window.stage.shots.map(s => s.t) : [])") or []
+            for st in shot_ts:
+                if t_start <= float(st) <= t_end:
+                    warm_set.add(round(float(st), 2))
+            warm_ts = sorted(warm_set)
+            print(f"[warm] pre-warming {len(warm_ts)} timestamps...", flush=True)
+            for wt in warm_ts:
+                page.evaluate(f"async () => {{ await window.__mapstageSeek({wt}); }}")
+            page.wait_for_timeout(350)
+
+            # 启动 FFmpeg image2pipe 接收帧流，避免落盘临时大图
+            use_fast = bool(args.fast)
+            cdp = ctx.new_cdp_session(page) if use_fast else None
+            vcodec_in = "mjpeg" if use_fast else "png"
+            ff_cmd = [
+                ffmpeg, "-y",
+                "-f", "image2pipe", "-vcodec", vcodec_in, "-framerate", str(args.fps), "-i", "-",
+            ]
+            if audio_file:
+                ff_cmd += [
+                    "-i", str(Path(audio_file).resolve()),
+                    "-map", "0:v:0", "-map", "1:a:0",
+                    "-shortest",
+                    "-c:a", "aac", "-profile:a", "aac_low", "-ar", "44100", "-ac", "2", "-b:a", "192k",
+                ]
+            ff_cmd += [
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(args.crf),
+                "-movflags", "+faststart", str(out_mp4),
+            ]
+            ff_log_path = out_mp4.with_suffix(".ffmpeg.log")
+            ff_log_fp = open(ff_log_path, "wb")
+            ff_proc = subprocess.Popen(ff_cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=ff_log_fp)
+
+            contact_indices = set()
+            contact_tmp = None
+            contact_files = []
+            contact_times = []
+            if args.contact:
+                contact_tmp = out_mp4.parent / f"_contact_{out_mp4.stem}"
+                contact_tmp.mkdir(parents=True, exist_ok=True)
+                n_contact = 16 if (t_end - t_start) > 90 else 8
+                for k in range(n_contact):
+                    idx = min(total_frames - 1, int(round((k + 0.5) * total_frames / float(n_contact))))
+                    contact_indices.add(idx)
+
+            seek_fn = "__mapstageSeekFast" if use_fast else "__mapstageSeek"
+            t0_wall = time.time()
+            print(f"[render] {total_frames} frames ({t_start:.2f}s -> {t_end:.2f}s, mode={'fast' if use_fast else 'full'})...", flush=True)
+            for i in range(total_frames):
+                t = min(t_end, t_start + i / args.fps)
+                # 极速模式下每 10 秒或首尾帧做一次完整 seek 兜底防漂移
+                fn = "__mapstageSeek" if (not use_fast or i == 0 or i == total_frames - 1 or (i % max(1, args.fps * 10) == 0)) else seek_fn
+                page.evaluate(f"async () => {{ await window.{fn}({t:.4f}); }}")
+                if use_fast:
+                    res_s = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 93})
+                    frame_bytes = base64.b64decode(res_s["data"])
+                else:
+                    frame_bytes = page.screenshot(type="png")
+                ff_proc.stdin.write(frame_bytes)
+                if i in contact_indices:
+                    ext = "jpg" if use_fast else "png"
+                    fp = contact_tmp / f"c{len(contact_files):02d}.{ext}"
+                    fp.write_bytes(frame_bytes)
+                    contact_files.append(fp)
+                    contact_times.append(t)
+                if (i + 1) % max(1, args.fps * 10) == 0 or i == total_frames - 1:
+                    el = time.time() - t0_wall
+                    eta = (total_frames - (i + 1)) / max(0.01, (i + 1) / max(0.01, el))
+                    print(f"  frame {i + 1:4d}/{total_frames} (t={t:6.2f}s) | {el:5.1f}s | {(i + 1) / max(0.01, el):.1f} fps | ETA {eta:5.0f}s", flush=True)
+
+            ff_proc.stdin.close()
+            ff_proc.wait()
+            ff_log_fp.close()
+            if ff_proc.returncode != 0:
+                err_txt = ff_log_path.read_text(encoding="utf-8", errors="ignore")[-500:]
+                raise RuntimeError(f"ffmpeg 编码失败: {err_txt}")
+            ff_log_path.unlink(missing_ok=True)
+
+            if errs:
+                raise RuntimeError(f"页面 JS 报错: {errs}")
+
+            ctx.close()
+            browser.close()
+
+        if args.contact and contact_files:
+            stitch_contact(ffmpeg, contact_files, contact_times, Path(args.contact).resolve())
+            shutil.rmtree(contact_tmp, ignore_errors=True)
+            print(f"[contact] {Path(args.contact).resolve()}", flush=True)
+
+        mb = out_mp4.stat().st_size / (1024 * 1024)
+        print(f"[done] {out_mp4} ({mb:.2f} MB, {total_frames} frames @ {args.fps}fps)", flush=True)
+    finally:
+        if server_proc is not None:
+            server_proc.terminate()
+            try:
+                server_proc.wait(timeout=5)
+            except Exception:
+                server_proc.kill()
+
+
+if __name__ == "__main__":
+    main()

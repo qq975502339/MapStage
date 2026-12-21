@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "id": "ningxia-history-vertical",
+  "duration": 30,
+  "fps": 30,
+  "limits": { "primary": 5, "reaction": 2, "active": 6, "names": 2 },
+  "look": { "basemap": "paper", "terrain": 1.1, "attribution": false },
+  "sites": [
+    { "id": "yinchuan", "name": "银川", "lngLat": [106.27, 38.47], "tier": "capital", "style": "pill", "minZoom": 4.0, "confidence": "A", "source": "OSM" },
+    { "id": "wuzhong", "name": "吴忠", "lngLat": [106.20, 37.99], "tier": "medium", "style": "pill", "minZoom": 5.0, "confidence": "A", "source": "OSM" },
+    { "id": "zhongwei", "name": "中卫", "lngLat": [105.20, 37.51], "tier": "large", "style": "pill", "minZoom": 4.0, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "guyuan", "name": "固原", "lngLat": [106.24, 36.01], "tier": "medium", "style": "pill", "minZoom": 5.0, "confidence": "A", "source": "OSM" },
+    { "id": "pingliang", "name": "平凉", "lngLat": [106.67, 35.54], "tier": "medium", "style": "pill", "minZoom": 5.4, "confidence": "A", "source": "OSM" },
+    { "id": "lanzhou", "name": "兰州", "lngLat": [103.83, 36.06], "tier": "large", "style": "pill", "minZoom": 4.2, "label": { "side": "right" }, "confidence": "A", "source": "OSM" },
+    { "id": "xining", "name": "西宁", "lngLat": [101.78, 36.62], "tier": "medium", "style": "pill", "minZoom": 4.2, "maxZoom": 5.6, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+
+    { "id": "beijing", "name": "京津冀", "lngLat": [116.40, 39.90], "tier": "large", "style": "pill", "maxZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "shanghai", "name": "长三角", "lngLat": [121.47, 31.23], "tier": "large", "style": "pill", "maxZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "guangzhou", "name": "粤港澳", "lngLat": [113.26, 23.13], "tier": "large", "style": "pill", "maxZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "chengdu", "name": "成渝", "lngLat": [104.07, 30.67], "tier": "large", "style": "pill", "maxZoom": 3.8, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+
+    { "id": "helanshan", "name": "贺兰山", "lngLat": [105.92, 38.85], "tier": "geo", "minZoom": 4.6, "confidence": "A", "source": "OSM" },
+    { "id": "liupanshan", "name": "六盘山", "lngLat": [106.22, 35.62], "tier": "geo", "minZoom": 5.3, "confidence": "A", "source": "OSM" },
+    { "id": "tenggeli", "name": "腾格里沙漠", "lngLat": [104.35, 38.45], "tier": "geo", "minZoom": 4.4, "confidence": "A", "source": "OSM" },
+    { "id": "huangtu", "name": "黄土高原", "lngLat": [108.15, 36.75], "tier": "geo", "minZoom": 4.6, "confidence": "A", "source": "OSM" },
+
+    { "id": "reg-nmg", "name": "内蒙古", "lngLat": [109.2, 40.3], "tier": "region", "minZoom": 4.2, "confidence": "A", "source": "OSM" },
+    { "id": "reg-shaanxi", "name": "陕西", "lngLat": [108.9, 35.2], "tier": "region", "minZoom": 4.6, "confidence": "A", "source": "OSM" },
+    { "id": "reg-qinghai", "name": "青海", "lngLat": [99.8, 35.8], "tier": "region", "minZoom": 4.2, "maxZoom": 5.6, "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "gansu",
+      "builtin": "gansu",
+      "labelLngLat": [103.5, 36.9],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#d9a441", "opacity": 0.42, "stroke": "#8a6116", "strokeWidth": 1.6, "label": "甘肃", "labelColor": "#3a2412", "labelSize": 18 },
+        { "t0": 5.2, "t1": 11.2, "fill": "#d9a441", "opacity": 0.30, "stroke": "#8a6116", "strokeWidth": 1.4, "label": "甘肃", "labelColor": "#3a2412", "labelSize": 17 },
+        { "t0": 11.2, "t1": 17.2, "fill": "#d9a441", "opacity": 0.46, "stroke": "#8a6116", "strokeWidth": 1.8, "label": "甘肃省（并入宁夏河东）", "labelColor": "#3a2412", "labelSize": 16, "labelLngLat": [104.3, 36.85] },
+        { "t0": 17.2, "t1": 24.2, "fill": "#d9a441", "opacity": 0.24, "stroke": "#8a6116", "strokeWidth": 1.2 },
+        { "t0": 24.2, "t1": 27.0, "fill": "#d9a441", "opacity": 0.22, "stroke": "#8a6116", "strokeWidth": 1.2 }
+      ]
+    },
+    {
+      "id": "ningxia-hedong",
+      "builtins": ["c3307138", "c3307098", "c3307137", "c2793622"],
+      "labelLngLat": [106.1, 37.8],
+      "states": [
+        { "t0": 5.2, "t1": 11.2, "fill": "#9e241d", "opacity": 0.66, "stroke": "#4d0f0b", "strokeWidth": 2.2, "label": "河东实控", "labelSize": 16, "labelLngLat": [106.25, 37.95] },
+        { "t0": 11.2, "t1": 17.2, "fill": "#e0a23b", "opacity": 0.56, "stroke": "#8f241c", "strokeWidth": 2.0, "strokeDash": [3, 2] },
+        { "t0": 17.2, "t1": 24.2, "fill": "#2f855a", "opacity": 0.60, "stroke": "#1c4f35", "strokeWidth": 2.2, "label": "方案A · 河东", "labelSize": 16, "labelLngLat": [106.45, 37.15] }
+      ]
+    },
+    {
+      "id": "alashan",
+      "builtin": "c2752743",
+      "labelLngLat": [102.6, 39.9],
+      "states": [
+        { "t0": 5.2, "t1": 11.2, "fill": "#e5826e", "opacity": 0.44, "stroke": "#8f241c", "strokeWidth": 1.8, "label": "阿拉善·额济纳（名义管辖）", "labelColor": "#4d0f0b", "labelSize": 15 },
+        { "t0": 11.2, "t1": 17.2, "fill": "#4f8f66", "opacity": 0.48, "stroke": "#265236", "strokeWidth": 1.8, "label": "划入内蒙古", "labelSize": 16 },
+        { "t0": 24.2, "t1": 27.0, "fill": "transparent", "opacity": 0, "stroke": "#8f241c", "strokeWidth": 2.4, "strokeDash": [4, 3], "label": "民国大宁夏旧界（未划回）", "labelColor": "#6e1b14", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "guyuan",
+      "builtin": "c2793583",
+      "labelLngLat": [105.62, 36.35],
+      "states": [
+        { "t0": 18.6, "t1": 24.2, "fill": "#38a169", "opacity": 0.68, "stroke": "#1c4f35", "strokeWidth": 2.2, "label": "+ 固原", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "pingliang",
+      "builtin": "c2696771",
+      "labelLngLat": [107.15, 35.12],
+      "states": [
+        { "t0": 20.6, "t1": 23.6, "fill": "#dd6b20", "opacity": 0.56, "stroke": "#7b341e", "strokeWidth": 2.0, "strokeDash": [3, 2], "label": "方案B · +平凉", "labelSize": 14 }
+      ]
+    },
+    {
+      "id": "ningxia-today",
+      "builtin": "ningxia",
+      "labelLngLat": [106.05, 37.35],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#9e241d", "opacity": 0.68, "stroke": "#4d0f0b", "strokeWidth": 2.6, "label": "宁夏", "labelSize": 22 },
+        { "t0": 24.2, "t1": 27.0, "fill": "#9e241d", "opacity": 0.64, "stroke": "#4d0f0b", "strokeWidth": 2.4, "label": "宁夏回族自治区", "labelSize": 17 },
+        { "t0": 27.0, "t1": 30, "fill": "#9e241d", "opacity": 0.64, "stroke": "#4d0f0b", "strokeWidth": 1.8 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 5.2, "label": "今天", "renames": { "yinchuan": "银川" } },
+    { "t0": 5.2, "t1": 11.2, "label": "1929年 · 建省", "renames": { "yinchuan": "宁夏县（省会）" }, "hideSites": ["zhongwei"] },
+    { "t0": 11.2, "t1": 17.2, "label": "1954年 · 撤省", "renames": { "yinchuan": "银川专区" }, "hideSites": ["zhongwei", "wuzhong"] },
+    { "t0": 17.2, "t1": 24.2, "label": "1957年 · 方案", "renames": { "yinchuan": "银川" }, "hideSites": ["reg-nmg"] },
+    { "t0": 24.2, "t1": 27.0, "label": "1958年 · 正式成立", "renames": { "yinchuan": "银川（首府）" }, "hideSites": ["zhongwei", "beijing", "shanghai", "guangzhou", "chengdu"] },
+    { "t0": 27.0, "t1": 30, "label": "今天 · 东数西算", "renames": { "yinchuan": "银川（首府）" }, "hideSites": ["zhongwei"] }
+  ],
+  "routes": [
+    {
+      "id": "cut-helanshan", "role": "background", "style": "cut", "color": "#7a1414",
+      "coords": [[105.72, 37.82], [105.92, 38.45], [106.28, 39.28]],
+      "curve": "none", "draw": [5.8, 7.2], "hold": 11.0, "width": 3.0
+    },
+    {
+      "id": "ruler-lz-xn", "role": "background", "style": "ruler", "color": "#8f1d16",
+      "via": ["lanzhou", "xining"], "curve": "none", "draw": [6.5, 8.2], "hold": 11.0,
+      "width": 2.6, "label": { "text": "auto", "mode": "visible" }
+    },
+    {
+      "id": "ruler-lz-yc", "role": "background", "style": "ruler", "color": "#8f1d16",
+      "via": ["lanzhou", "yinchuan"], "curve": "none", "draw": [7.5, 9.2], "hold": 11.0,
+      "width": 2.6, "label": { "text": "auto", "mode": "visible" }
+    },
+    {
+      "id": "flow-bj", "role": "primary", "style": "flow", "color": "#0ea5e9", "bend": -0.18,
+      "via": ["beijing", "zhongwei"], "draw": [27.2, 29.0], "hold": 30, "width": 3.0
+    },
+    {
+      "id": "flow-sh", "role": "primary", "style": "flow", "color": "#0ea5e9", "bend": 0.16,
+      "via": ["shanghai", "zhongwei"], "draw": [27.4, 29.2], "hold": 30, "width": 3.0
+    },
+    {
+      "id": "flow-gz", "role": "primary", "style": "flow", "color": "#0ea5e9", "bend": -0.15,
+      "via": ["guangzhou", "zhongwei"], "draw": [27.6, 29.4], "hold": 30, "width": 3.0
+    },
+    {
+      "id": "flow-cd", "role": "primary", "style": "flow", "color": "#0ea5e9", "bend": -0.18,
+      "via": ["chengdu", "zhongwei"], "draw": [27.8, 29.6], "hold": 30, "width": 3.0
+    }
+  ],
+  "markers": [
+    { "id": "pulse-nx", "kind": "pulse", "lngLat": [106.27, 38.47], "t0": 0.4, "t1": 4.8, "color": "#f0c451", "size": 76, "period": 1.6 },
+    { "id": "cross-1954", "kind": "cross", "lngLat": [106.27, 38.47], "t0": 12.2, "t1": 16.6, "color": "#c0272d", "size": 38, "text": "撤销宁夏省" },
+    {
+      "id": "dots-hui", "kind": "dot-cloud", "t0": 17.6, "t1": 24.0, "color": "#2ea043", "size": 5, "reveal": 2.2,
+      "points": [
+        [106.28, 38.48], [106.40, 38.75], [106.05, 38.22], [106.35, 38.15],
+        [106.20, 37.98], [106.52, 37.85], [105.92, 37.72], [106.10, 37.45],
+        [105.85, 37.18], [106.32, 37.12], [105.65, 36.85], [106.05, 36.68],
+        [106.25, 36.42], [105.92, 36.28], [106.24, 36.01], [106.48, 35.92],
+        [106.10, 35.72], [106.34, 35.58], [105.75, 35.85], [103.21, 35.60],
+        [103.52, 35.42], [103.85, 35.95]
+      ]
+    },
+    { "id": "srv-zw", "kind": "sprite", "icon": "server", "lngLat": [105.20, 37.51], "t0": 27.4, "t1": 30, "color": "#0284c7", "size": 34, "text": "东数西算 · 中卫枢纽" }
+  ],
+  "beats": [
+    { "t": 0, "active": ["yinchuan"] },
+    { "t": 5.2, "active": ["yinchuan", "lanzhou"] },
+    { "t": 11.2, "active": ["yinchuan"] },
+    { "t": 17.2, "active": ["yinchuan", "guyuan"] },
+    { "t": 20.6, "active": ["guyuan", "pingliang"] },
+    { "t": 24.2, "active": ["yinchuan"] },
+    { "t": 27.2, "active": ["zhongwei"] }
+  ],
+  "shots": [
+    { "t": 0,    "center": [105.3, 37.4], "zoom": 5.35, "pitch": 16 },
+    { "t": 5.2,  "center": [102.9, 38.6], "zoom": 4.75, "pitch": 10, "move": 2.2 },
+    { "t": 11.2, "center": [104.0, 38.3], "zoom": 4.95, "pitch": 10, "move": 2.2 },
+    { "t": 17.2, "center": [105.8, 36.9], "zoom": 6.00, "pitch": 18, "move": 2.2 },
+    { "t": 24.2, "center": [103.6, 38.4], "zoom": 4.85, "pitch": 10, "move": 2.2 },
+    { "t": 27.2, "center": [107.0, 29.0], "zoom": 2.85, "pitch": 0,  "move": 2.2 }
+  ],
+  "cards": [
+    { "t0": 0.4,  "t1": 4.6,  "kind": "place", "text": "宁夏", "sub": "6.64 万平方公里 · 嵌在甘肃里" },
+    { "t0": 5.6,  "t1": 10.6, "kind": "pair",  "text": "27.49万", "sub": "1929 民国“大宁夏”（今4倍多）" },
+    { "t0": 12.2, "t1": 16.6, "kind": "stamp", "text": "并入甘肃" },
+    { "t0": 21.0, "t1": 23.8, "kind": "stamp", "text": "采用方案A" },
+    { "t0": 24.6, "t1": 27.0, "kind": "stamp", "text": "正式成立" }
+  ],
+  "compliance": { "profile": "cn-video", "regionFills": true, "full": [[27.4, 30]] }
+}

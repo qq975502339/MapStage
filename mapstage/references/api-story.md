@@ -30,6 +30,8 @@
 | `opts.verifyCompliance` | `boolean` | 默认 `true`：`compliance.full` 时段逐秒自检，不过就 reject（`StoryComplianceError`） |
 | `opts.timeoutMs` | `number` | `seek` 等 idle 的超时，默认 12000 |
 | `opts.assetBase` | `string` | 运行时附带数据（极地冰、夜光图、`tuner-vector.js`）的基准地址，缺省取 tuner 根目录（脚本的上一级） |
+| `opts.storyBase` | `string` | `regions[].geojson` 相对地址的基准 URL，缺省取当前页 |
+| `opts.attribution` | `boolean` | 默认 `true`；纯视频录制传 `false`（或写 `story.look.attribution: false`）隐藏右下角署名条 |
 | `opts.nightLights` | `object` \| `false` | 夜景的夜光数据源，写法同 `map-tiles.config.js` 的 `nightLights`；优先于 `story.look.nightLights` 与页面上的 `MAP_TILE_CONFIG.nightLights`。`false` = 只留矢量灯光 |
 
 **返回** `Promise<stage>`。reject 时 `error.errors` 是可读的错误清单。
@@ -82,6 +84,7 @@ for (let f = 0; f < stage.duration * 30; f++) {
 | `story` | 校验过的 story |
 | `look` | 实际生效的底图外观，见 [resolveLook](#mapstage-resolvelook) |
 | `shots` | 解析后的镜头（`fit` 已换算成 `center` / `zoom`） |
+| `eraAt(t)` | 返回 `t` 时刻命中的 `eras[]` 对象（或 `null`） |
 | `labels` | `{ 地点 id: 元素 }`，交互页可以直接改 `data-state` |
 
 ## 校验

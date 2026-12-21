@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "id": "siberian-rail-vertical",
+  "duration": 30,
+  "fps": 30,
+  "limits": { "primary": 5, "reaction": 3, "active": 6, "names": 2 },
+  "look": { "basemap": "paper", "terrain": 0.9, "attribution": false },
+  "sites": [
+    { "id": "moscow", "name": "莫斯科", "lngLat": [37.62, 55.75], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "chelyabinsk", "name": "车里雅宾斯克", "lngLat": [61.40, 55.16], "tier": "medium", "style": "pill", "minZoom": 3.0, "confidence": "A", "source": "OSM" },
+    { "id": "omsk", "name": "鄂木斯克", "lngLat": [73.37, 54.99], "tier": "medium", "style": "pill", "minZoom": 3.4, "confidence": "A", "source": "OSM" },
+    { "id": "novosibirsk", "name": "新西伯利亚", "lngLat": [82.93, 55.01], "tier": "large", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "irkutsk", "name": "伊尔库茨克", "lngLat": [104.28, 52.29], "tier": "large", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "chita", "name": "赤塔", "lngLat": [113.50, 52.05], "tier": "medium", "style": "pill", "minZoom": 3.4, "confidence": "A", "source": "OSM" },
+    { "id": "manzhouli", "name": "满洲里", "lngLat": [117.38, 49.59], "tier": "medium", "style": "pill", "minZoom": 4.2, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "harbin", "name": "哈尔滨", "lngLat": [126.64, 45.75], "tier": "large", "style": "pill", "minZoom": 3.6, "confidence": "A", "source": "OSM" },
+    { "id": "lushun", "name": "旅顺", "lngLat": [121.26, 38.81], "tier": "medium", "style": "pill", "minZoom": 4.2, "confidence": "A", "source": "OSM" },
+    { "id": "khabarovsk", "name": "伯力", "lngLat": [135.08, 48.48], "tier": "medium", "style": "pill", "minZoom": 4.0, "confidence": "A", "source": "OSM" },
+    { "id": "vladivostok", "name": "海参崴", "lngLat": [131.89, 43.12], "tier": "large", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "tynda", "name": "滕达", "lngLat": [124.73, 55.16], "tier": "medium", "style": "pill", "minZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "sovgavan", "name": "苏维埃港", "lngLat": [140.29, 48.97], "tier": "medium", "style": "pill", "minZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "baikal", "name": "贝加尔湖", "lngLat": [107.6, 53.5], "tier": "geo", "minZoom": 3.2, "confidence": "A", "source": "OSM" },
+    { "id": "ob-lbl", "name": "鄂毕河", "lngLat": [75.5, 61.5], "tier": "geo", "minZoom": 3.4, "confidence": "A", "source": "OSM" },
+    { "id": "yenisei-lbl", "name": "叶尼塞河", "lngLat": [89.0, 62.5], "tier": "geo", "minZoom": 3.4, "confidence": "A", "source": "OSM" },
+    { "id": "lena-lbl", "name": "勒拿河", "lngLat": [124.0, 63.0], "tier": "geo", "minZoom": 3.4, "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "russia",
+      "geojson": "geo/siberian/russia-eurasia.geojson",
+      "labelLngLat": [88.0, 61.0],
+      "states": [
+        { "t0": 0, "t1": 6.2, "fill": "#b55246", "opacity": 0.28, "stroke": "#7a2c22", "strokeWidth": 1.4, "label": "沙皇俄国", "labelColor": "#4d1a14", "labelSize": 20 },
+        { "t0": 6.2, "t1": 12.0, "fill": "#b55246", "opacity": 0.24, "stroke": "#7a2c22", "strokeWidth": 1.2 },
+        { "t0": 12.0, "t1": 18.2, "fill": "#b55246", "opacity": 0.28, "stroke": "#7a2c22", "strokeWidth": 1.4, "label": "沙皇俄国", "labelColor": "#4d1a14", "labelSize": 20 },
+        { "t0": 27.0, "t1": 30, "fill": "#b55246", "opacity": 0.30, "stroke": "#7a2c22", "strokeWidth": 1.4, "label": "俄罗斯", "labelColor": "#4d1a14", "labelSize": 20 }
+      ]
+    },
+    {
+      "id": "ussr",
+      "geojson": "geo/siberian/ussr-eurasia.geojson",
+      "labelLngLat": [86.0, 60.0],
+      "states": [
+        { "t0": 18.2, "t1": 27.0, "fill": "#a8332a", "opacity": 0.32, "stroke": "#691913", "strokeWidth": 1.6, "label": "苏联", "labelColor": "#4d120d", "labelSize": 22 }
+      ]
+    },
+    {
+      "id": "mongolia",
+      "geojson": "geo/siberian/mongolia.geojson",
+      "labelLngLat": [103.5, 46.8],
+      "states": [
+        { "t0": 0, "t1": 18.2, "fill": "#d9a441", "opacity": 0.36, "stroke": "#9c7224", "strokeWidth": 1.2, "label": "外蒙古（大清）", "labelColor": "#4d3610", "labelSize": 14 },
+        { "t0": 18.2, "t1": 30, "fill": "#9db089", "opacity": 0.36, "stroke": "#556944", "strokeWidth": 1.2, "label": "蒙古", "labelColor": "#2d3b22", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "dongbei",
+      "geojson": "geo/siberian/dongbei.geojson",
+      "labelLngLat": [125.8, 45.2],
+      "states": [
+        { "t0": 12.0, "t1": 14.8, "fill": "#d9a441", "opacity": 0.38, "stroke": "#8a6116", "strokeWidth": 1.6, "label": "中国东北", "labelColor": "#3a2412", "labelSize": 17 },
+        { "t0": 14.8, "t1": 18.2, "fill": "#9e241d", "opacity": 0.44, "stroke": "#5c1410", "strokeWidth": 2.0, "pattern": "hatch", "patternOpacity": 0.72, "label": "沙俄东北势力范围", "labelColor": "#fff8ec", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "permafrost",
+      "coords": [[[64, 60], [82, 59], [102, 57], [122, 56], [138, 56], [140, 70], [110, 72], [75, 71], [64, 67], [64, 60]]],
+      "labelLngLat": [96.0, 64.5],
+      "states": [
+        { "t0": 6.2, "t1": 9.2, "fill": "#5b9bd5", "opacity": 0.38, "stroke": "#286090", "strokeWidth": 1.8, "pattern": "frost", "patternOpacity": 0.85, "label": "永久冻土带（-50℃）", "labelColor": "#0f2e4d", "labelSize": 16 },
+        { "t0": 9.2, "t1": 12.0, "fill": "#7a5838", "opacity": 0.42, "stroke": "#4a321a", "strokeWidth": 1.6, "pattern": "mud", "patternOpacity": 0.85, "label": "夏季融冻烂泥", "labelColor": "#fff6e5", "labelSize": 16 },
+        { "t0": 18.2, "t1": 23.8, "fill": "#5b9bd5", "opacity": 0.30, "stroke": "#286090", "strokeWidth": 1.4, "strokeDash": [3, 2], "pattern": "frost", "patternOpacity": 0.65, "label": "冻土断层带", "labelColor": "#163b5c", "labelSize": 14, "labelLngLat": [117.0, 58.2] }
+      ]
+    },
+    {
+      "id": "vasyugan",
+      "coords": [[[75.5, 56.8], [82.5, 56.6], [83.5, 58.8], [76.5, 59.2], [75.5, 56.8]]],
+      "labelLngLat": [79.2, 57.9],
+      "states": [
+        { "t0": 6.6, "t1": 9.8, "fill": "#3d7a5c", "opacity": 0.52, "stroke": "#1e4d35", "strokeWidth": 1.8, "pattern": "wetland", "patternOpacity": 0.9, "label": "瓦休甘大沼泽", "labelColor": "#fff8ec", "labelSize": 14 }
+      ]
+    },
+    {
+      "id": "south-corridor",
+      "coords": [[[60, 53.5], [74, 53.2], [85, 53.4], [105, 51.4], [106, 53.8], [85, 56.2], [74, 56.0], [60, 56.4], [60, 53.5]]],
+      "labelLngLat": [92.0, 52.5],
+      "states": [
+        { "t0": 9.5, "t1": 12.0, "fill": "#2f9e44", "opacity": 0.45, "stroke": "#1b5e20", "strokeWidth": 2.0, "label": "南部宜居走廊（八成人口）", "labelColor": "#fff8ec", "labelSize": 15 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 6.2, "label": "1891年 · 沙俄" },
+    { "t0": 6.2, "t1": 12.0, "label": "1890年代 · 天险" },
+    { "t0": 12.0, "t1": 18.2, "label": "1896—1904 · 借道东北" },
+    { "t0": 18.2, "t1": 24.0, "label": "1974年 · 苏联贝阿铁路", "hideSites": ["vladivostok"] },
+    { "t0": 24.0, "t1": 27.0, "label": "1941年 · 工业东迁" },
+    { "t0": 27.0, "t1": 30, "label": "今天 · 俄罗斯" }
+  ],
+  "routes": [
+    {
+      "id": "trans-sib-main", "role": "primary", "style": "rail",
+      "via": ["moscow", "chelyabinsk", "omsk", "novosibirsk", "irkutsk", "chita"],
+      "curve": "none", "draw": [0.4, 3.8], "hold": 30, "width": 3.4, "ghost": true
+    },
+    {
+      "id": "baikal-slash", "role": "background", "style": "slash", "color": "#f59e0b", "jitter": 0.28,
+      "coords": [[106.2, 46.5], [106.5, 52.0], [107.2, 57.5]],
+      "curve": "none", "draw": [3.6, 4.6], "hold": 6.1, "width": 3.4
+    },
+    {
+      "id": "river-ob", "role": "background", "style": "river-glow", "color": "#0ea5e9",
+      "coords": [[83.0, 55.0], [80.0, 59.0], [74.0, 61.2], [68.5, 62.8], [66.5, 66.5]],
+      "curve": "none", "draw": [7.2, 8.6], "hold": 11.8, "width": 2.8
+    },
+    {
+      "id": "river-yenisei", "role": "background", "style": "river-glow", "color": "#0ea5e9",
+      "coords": [[92.8, 56.0], [90.2, 60.0], [88.0, 64.5], [86.5, 69.5]],
+      "curve": "none", "draw": [7.5, 8.9], "hold": 11.8, "width": 2.8
+    },
+    {
+      "id": "river-lena", "role": "background", "style": "river-glow", "color": "#0ea5e9",
+      "coords": [[112.0, 59.5], [129.7, 62.0], [126.5, 66.0], [127.0, 71.5]],
+      "curve": "none", "draw": [7.8, 9.2], "hold": 11.8, "width": 2.8
+    },
+    {
+      "id": "cer-rail", "role": "primary", "style": "rail",
+      "via": ["chita", "manzhouli", "harbin", "vladivostok"],
+      "curve": "none", "draw": [12.4, 14.4], "hold": 18.2, "width": 3.6
+    },
+    {
+      "id": "smr-rail", "role": "primary", "style": "rail",
+      "via": ["harbin", "lushun"],
+      "curve": "none", "draw": [14.0, 15.6], "hold": 18.2, "width": 3.2
+    },
+    {
+      "id": "amur-detour", "role": "background", "style": "ruler", "color": "#8f1d16",
+      "coords": [[113.5, 52.05], [120.5, 53.6], [127.5, 50.3], [135.08, 48.48], [131.89, 43.12]],
+      "curve": "none", "draw": [12.2, 13.8], "hold": 18.0, "width": 2.6,
+      "label": { "text": "绕黑龙江北岸 · 多修约550公里", "mode": "visible" }
+    },
+    {
+      "id": "amur-rail", "role": "primary", "style": "rail",
+      "coords": [[113.5, 52.05], [120.5, 53.6], [127.5, 50.3], [135.08, 48.48], [131.89, 43.12]],
+      "curve": "none", "draw": [18.4, 19.8], "hold": 30, "width": 3.2
+    },
+    {
+      "id": "border-cordon", "role": "background", "style": "cordon", "color": "#e53e3e",
+      "coords": [[117.4, 49.6], [122.0, 53.3], [127.6, 50.2], [135.0, 48.4], [133.5, 45.0]],
+      "curve": "none", "draw": [18.5, 20.0], "hold": 23.8, "width": 3.0
+    },
+    {
+      "id": "bam-rail", "role": "primary", "style": "rail",
+      "coords": [[98.0, 55.95], [109.3, 55.6], [116.5, 56.2], [124.73, 55.16], [137.0, 50.55], [140.29, 48.97]],
+      "curve": "none", "draw": [19.6, 22.8], "hold": 30, "width": 3.6
+    },
+    {
+      "id": "east-evac", "role": "primary", "style": "flow", "color": "#f59e0b", "bend": 0.14,
+      "via": ["moscow", "novosibirsk"],
+      "draw": [24.4, 26.6], "hold": 27.0, "width": 3.6
+    }
+  ],
+  "markers": [
+    { "id": "train-main", "kind": "sprite", "icon": "train", "route": "trans-sib-main", "t0": 0.4, "t1": 3.8, "color": "#c0272d", "size": 32 },
+    { "id": "cross-baikal", "kind": "cross", "lngLat": [106.8, 51.6], "t0": 4.2, "t1": 6.1, "color": "#c0272d", "size": 38, "text": "拦腰斩断风险" },
+    { "id": "spark-lushun", "kind": "spark", "lngLat": [121.26, 38.81], "t0": 15.8, "t1": 18.2, "color": "#e53e3e", "size": 68, "text": "1904 日俄战争" },
+    { "id": "spark-bam", "kind": "spark", "route": "bam-rail", "t0": 19.6, "t1": 22.8, "color": "#f59e0b", "size": 52 },
+    { "id": "storm-1941", "kind": "storm", "dir": "left", "color": "30, 18, 16", "t0": 24.0, "t1": 26.8, "reveal": 1.2 },
+    { "id": "fac-nsk", "kind": "sprite", "icon": "factory", "lngLat": [82.93, 55.01], "t0": 25.0, "t1": 27.0, "color": "#d97706", "size": 36, "text": "1500家工厂东迁" }
+  ],
+  "beats": [
+    { "t": 0, "active": ["moscow", "vladivostok"] },
+    { "t": 6.2, "active": ["novosibirsk", "irkutsk"] },
+    { "t": 12.0, "active": ["harbin", "vladivostok"] },
+    { "t": 18.2, "active": ["tynda", "sovgavan"] },
+    { "t": 24.0, "active": ["moscow", "novosibirsk"] },
+    { "t": 27.0, "active": ["novosibirsk", "vladivostok"] }
+  ],
+  "shots": [
+    { "t": 0,    "center": [88.0, 54.0], "zoom": 2.45, "pitch": 8 },
+    { "t": 6.2,  "center": [86.0, 59.0], "zoom": 3.40, "pitch": 10, "move": 2.2 },
+    { "t": 12.0, "center": [124.5, 47.0], "zoom": 4.25, "pitch": 12, "move": 2.2 },
+    { "t": 18.2, "center": [120.0, 53.5], "zoom": 3.85, "pitch": 10, "move": 2.2 },
+    { "t": 24.0, "center": [64.0, 55.5], "zoom": 3.30, "pitch": 12, "move": 2.2 },
+    { "t": 27.2, "center": [95.0, 54.5], "zoom": 2.38, "pitch": 8,  "move": 2.2 }
+  ],
+  "cards": [
+    { "t0": 0.4,  "t1": 3.4,  "kind": "place", "text": "西伯利亚大铁路", "sub": "全长约 9300 公里 · 贴边铺设" },
+    { "t0": 15.6, "t1": 18.0, "kind": "stamp", "text": "一举两得" },
+    { "t0": 20.8, "t1": 23.6, "kind": "pair",  "text": "26年", "sub": "北穆亚隧道 15 公里工期" },
+    { "t0": 27.6, "t1": 30.0, "kind": "stamp", "text": "百年国运" }
+  ],
+  "compliance": { "profile": "cn-video", "regionFills": true }
+}

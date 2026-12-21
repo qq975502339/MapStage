@@ -1,0 +1,2555 @@
+{
+  "version": 1,
+  "id": "siberian-rail-complete",
+  "duration": 388.21,
+  "fps": 24,
+  "limits": {
+    "primary": 6,
+    "reaction": 4,
+    "active": 8,
+    "names": 3
+  },
+  "look": {
+    "basemap": "paper",
+    "terrain": 0.9,
+    "attribution": false
+  },
+  "sites": [
+    {
+      "id": "spb",
+      "name": "圣彼得堡",
+      "lngLat": [
+        30.34,
+        59.93
+      ],
+      "tier": "capital",
+      "style": "pill",
+      "minZoom": 2.1,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "moscow",
+      "name": "莫斯科",
+      "lngLat": [
+        37.62,
+        55.75
+      ],
+      "tier": "capital",
+      "style": "pill",
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "yekat",
+      "name": "叶卡捷琳堡",
+      "lngLat": [
+        60.6,
+        56.84
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.4,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "chelyabinsk",
+      "name": "车里雅宾斯克",
+      "lngLat": [
+        61.4,
+        55.16
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.0,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "omsk",
+      "name": "鄂木斯克",
+      "lngLat": [
+        73.37,
+        54.99
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.3,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "novosibirsk",
+      "name": "新西伯利亚",
+      "lngLat": [
+        82.93,
+        55.01
+      ],
+      "tier": "large",
+      "style": "pill",
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "krasnoyarsk",
+      "name": "克拉斯诺亚尔斯克",
+      "lngLat": [
+        92.85,
+        56.01
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.5,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "irkutsk",
+      "name": "伊尔库茨克",
+      "lngLat": [
+        104.28,
+        52.29
+      ],
+      "tier": "large",
+      "style": "pill",
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "urga",
+      "name": "库伦（乌兰巴托）",
+      "lngLat": [
+        106.92,
+        47.92
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.5,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "chita",
+      "name": "赤塔",
+      "lngLat": [
+        113.5,
+        52.05
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.2,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "manzhouli",
+      "name": "满洲里",
+      "lngLat": [
+        117.38,
+        49.59
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.9,
+      "label": {
+        "side": "left"
+      },
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "harbin",
+      "name": "哈尔滨",
+      "lngLat": [
+        126.64,
+        45.75
+      ],
+      "tier": "large",
+      "style": "pill",
+      "minZoom": 3.4,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "changchun",
+      "name": "长春",
+      "lngLat": [
+        125.32,
+        43.82
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 4.2,
+      "label": {
+        "side": "left"
+      },
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "shenyang",
+      "name": "沈阳",
+      "lngLat": [
+        123.43,
+        41.8
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 4.2,
+      "label": {
+        "side": "left"
+      },
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "lushun",
+      "name": "旅顺·大连",
+      "lngLat": [
+        121.42,
+        38.88
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 4.0,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "suifenhe",
+      "name": "绥芬河",
+      "lngLat": [
+        131.15,
+        44.39
+      ],
+      "tier": "small",
+      "style": "pill",
+      "minZoom": 4.3,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "khabarovsk",
+      "name": "伯力（哈巴罗夫斯克）",
+      "lngLat": [
+        135.08,
+        48.48
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.7,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "vladivostok",
+      "name": "海参崴",
+      "lngLat": [
+        131.89,
+        43.12
+      ],
+      "tier": "large",
+      "style": "pill",
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "taishet",
+      "name": "泰舍特",
+      "lngLat": [
+        98.0,
+        55.95
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.9,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "severobaikalsk",
+      "name": "北贝加尔斯克",
+      "lngLat": [
+        109.32,
+        55.64
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 4.0,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "tynda",
+      "name": "滕达",
+      "lngLat": [
+        124.73,
+        55.16
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.8,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "komsomolsk",
+      "name": "共青城",
+      "lngLat": [
+        137.01,
+        50.55
+      ],
+      "tier": "small",
+      "style": "pill",
+      "minZoom": 4.0,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "sovgavan",
+      "name": "苏维埃港",
+      "lngLat": [
+        140.29,
+        48.97
+      ],
+      "tier": "medium",
+      "style": "pill",
+      "minZoom": 3.7,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "baikal",
+      "name": "贝加尔湖",
+      "lngLat": [
+        107.6,
+        53.5
+      ],
+      "tier": "geo",
+      "minZoom": 3.2,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "ural",
+      "name": "乌拉尔山脉",
+      "lngLat": [
+        59.8,
+        60.2
+      ],
+      "tier": "geo",
+      "minZoom": 2.4,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "ob-lbl",
+      "name": "鄂毕河",
+      "lngLat": [
+        74.0,
+        61.5
+      ],
+      "tier": "geo",
+      "minZoom": 3.1,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "yenisei-lbl",
+      "name": "叶尼塞河",
+      "lngLat": [
+        89.0,
+        62.8
+      ],
+      "tier": "geo",
+      "minZoom": 3.1,
+      "confidence": "A",
+      "source": "OSM"
+    },
+    {
+      "id": "lena-lbl",
+      "name": "勒拿河",
+      "lngLat": [
+        125.0,
+        63.0
+      ],
+      "tier": "geo",
+      "minZoom": 3.1,
+      "confidence": "A",
+      "source": "OSM"
+    }
+  ],
+  "regions": [
+    {
+      "id": "russia",
+      "geojson": "geo/siberian/russia-eurasia.geojson",
+      "labelLngLat": [
+        88.0,
+        61.5
+      ],
+      "states": [
+        {
+          "t0": 0.0,
+          "t1": 62.98,
+          "fill": "#b55246",
+          "opacity": 0.28,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.4,
+          "label": "沙皇俄国",
+          "labelColor": "#4d1a14",
+          "labelSize": 20
+        },
+        {
+          "t0": 62.98,
+          "t1": 104.8,
+          "fill": "#b55246",
+          "opacity": 0.22,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.2
+        },
+        {
+          "t0": 104.8,
+          "t1": 249.32,
+          "fill": "#b55246",
+          "opacity": 0.27,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.4,
+          "label": "沙皇俄国",
+          "labelColor": "#4d1a14",
+          "labelSize": 20
+        },
+        {
+          "t0": 287.25,
+          "t1": 321.53,
+          "fill": "#b55246",
+          "opacity": 0.28,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.4,
+          "label": "俄罗斯",
+          "labelColor": "#4d1a14",
+          "labelSize": 20
+        },
+        {
+          "t0": 321.53,
+          "t1": 337.76,
+          "fill": "#b55246",
+          "opacity": 0.26,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.4,
+          "label": "沙皇俄国",
+          "labelColor": "#4d1a14",
+          "labelSize": 20
+        },
+        {
+          "t0": 337.76,
+          "t1": 344.0,
+          "fill": "#b55246",
+          "opacity": 0.28,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.4,
+          "label": "俄罗斯",
+          "labelColor": "#4d1a14",
+          "labelSize": 20
+        },
+        {
+          "t0": 375.45,
+          "t1": 388.21,
+          "fill": "#b55246",
+          "opacity": 0.3,
+          "stroke": "#7a2c22",
+          "strokeWidth": 1.5,
+          "label": "俄罗斯",
+          "labelColor": "#4d1a14",
+          "labelSize": 20
+        }
+      ]
+    },
+    {
+      "id": "ussr",
+      "geojson": "geo/siberian/ussr-eurasia.geojson",
+      "labelLngLat": [
+        86.0,
+        60.5
+      ],
+      "states": [
+        {
+          "t0": 249.32,
+          "t1": 287.25,
+          "fill": "#a8332a",
+          "opacity": 0.31,
+          "stroke": "#691913",
+          "strokeWidth": 1.6,
+          "label": "苏联",
+          "labelColor": "#4d120d",
+          "labelSize": 22
+        },
+        {
+          "t0": 344.0,
+          "t1": 375.45,
+          "fill": "#a8332a",
+          "opacity": 0.33,
+          "stroke": "#691913",
+          "strokeWidth": 1.6,
+          "label": "苏联",
+          "labelColor": "#4d120d",
+          "labelSize": 22,
+          "labelLngLat": [
+            66.0,
+            59.5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mongolia",
+      "geojson": "geo/siberian/mongolia.geojson",
+      "labelLngLat": [
+        103.5,
+        46.5
+      ],
+      "states": [
+        {
+          "t0": 0.0,
+          "t1": 249.32,
+          "fill": "#d9a441",
+          "opacity": 0.36,
+          "stroke": "#9c7224",
+          "strokeWidth": 1.2,
+          "label": "外蒙古（当时属中国）",
+          "labelColor": "#4d3610",
+          "labelSize": 13
+        },
+        {
+          "t0": 249.32,
+          "t1": 321.53,
+          "fill": "#9db089",
+          "opacity": 0.35,
+          "stroke": "#556944",
+          "strokeWidth": 1.2,
+          "label": "蒙古",
+          "labelColor": "#2d3b22",
+          "labelSize": 15
+        },
+        {
+          "t0": 321.53,
+          "t1": 337.76,
+          "fill": "#d9a441",
+          "opacity": 0.36,
+          "stroke": "#9c7224",
+          "strokeWidth": 1.2,
+          "label": "外蒙古（当时属中国）",
+          "labelColor": "#4d3610",
+          "labelSize": 13
+        },
+        {
+          "t0": 337.76,
+          "t1": 388.21,
+          "fill": "#9db089",
+          "opacity": 0.35,
+          "stroke": "#556944",
+          "strokeWidth": 1.2,
+          "label": "蒙古",
+          "labelColor": "#2d3b22",
+          "labelSize": 15
+        }
+      ]
+    },
+    {
+      "id": "dongbei",
+      "geojson": "geo/siberian/dongbei.geojson",
+      "labelLngLat": [
+        125.6,
+        46.2
+      ],
+      "states": [
+        {
+          "t0": 142.96,
+          "t1": 185.45,
+          "fill": "#d9a441",
+          "opacity": 0.36,
+          "stroke": "#8a6116",
+          "strokeWidth": 1.6,
+          "label": "中国东北",
+          "labelColor": "#3a2412",
+          "labelSize": 16
+        },
+        {
+          "t0": 185.45,
+          "t1": 211.63,
+          "fill": "#9e241d",
+          "opacity": 0.42,
+          "stroke": "#5c1410",
+          "strokeWidth": 2.0,
+          "pattern": "hatch",
+          "patternOpacity": 0.68,
+          "label": "沙俄势力范围",
+          "labelColor": "#fff8ec",
+          "labelSize": 15
+        },
+        {
+          "t0": 211.63,
+          "t1": 224.96,
+          "fill": "#9e241d",
+          "opacity": 0.24,
+          "stroke": "#5c1410",
+          "strokeWidth": 1.4
+        }
+      ]
+    },
+    {
+      "id": "south-manchuria",
+      "geojson": "geo/siberian/south-manchuria.geojson",
+      "labelLngLat": [
+        124.2,
+        41.5
+      ],
+      "states": [
+        {
+          "t0": 211.63,
+          "t1": 224.96,
+          "fill": "#c9581a",
+          "opacity": 0.56,
+          "stroke": "#7c2d08",
+          "strokeWidth": 2.2,
+          "pattern": "hatch",
+          "patternOpacity": 0.78,
+          "label": "长春以南→日本",
+          "labelColor": "#fff8ec",
+          "labelSize": 14
+        }
+      ]
+    },
+    {
+      "id": "japan",
+      "geojson": "geo/siberian/japan.geojson",
+      "labelLngLat": [
+        138.2,
+        36.2
+      ],
+      "states": [
+        {
+          "t0": 152.7,
+          "t1": 163.38,
+          "fill": "#c9581a",
+          "opacity": 0.48,
+          "stroke": "#7c2d08",
+          "strokeWidth": 1.6,
+          "label": "日本",
+          "labelColor": "#fff8ec",
+          "labelSize": 15
+        },
+        {
+          "t0": 200.12,
+          "t1": 224.96,
+          "fill": "#c9581a",
+          "opacity": 0.52,
+          "stroke": "#7c2d08",
+          "strokeWidth": 1.8,
+          "label": "日本",
+          "labelColor": "#fff8ec",
+          "labelSize": 15
+        }
+      ]
+    },
+    {
+      "id": "permafrost",
+      "coords": [
+        [
+          [
+            64,
+            60
+          ],
+          [
+            82,
+            59
+          ],
+          [
+            102,
+            57
+          ],
+          [
+            122,
+            56
+          ],
+          [
+            138,
+            56
+          ],
+          [
+            140,
+            70
+          ],
+          [
+            110,
+            72
+          ],
+          [
+            75,
+            71
+          ],
+          [
+            64,
+            67
+          ],
+          [
+            64,
+            60
+          ]
+        ]
+      ],
+      "labelLngLat": [
+        96.0,
+        65.0
+      ],
+      "states": [
+        {
+          "t0": 74.79,
+          "t1": 83.08,
+          "fill": "#5b9bd5",
+          "opacity": 0.42,
+          "stroke": "#286090",
+          "strokeWidth": 1.8,
+          "pattern": "frost",
+          "patternOpacity": 0.85,
+          "label": "永久冻土带（-50~-60℃）",
+          "labelColor": "#0f2e4d",
+          "labelSize": 15
+        },
+        {
+          "t0": 83.08,
+          "t1": 90.53,
+          "fill": "#7a5838",
+          "opacity": 0.45,
+          "stroke": "#4a321a",
+          "strokeWidth": 1.6,
+          "pattern": "mud",
+          "patternOpacity": 0.88,
+          "label": "夏季融冻稀烂泥汤",
+          "labelColor": "#fff6e5",
+          "labelSize": 15
+        },
+        {
+          "t0": 90.53,
+          "t1": 104.8,
+          "fill": "#5b9bd5",
+          "opacity": 0.28,
+          "stroke": "#286090",
+          "strokeWidth": 1.3,
+          "pattern": "frost",
+          "patternOpacity": 0.55
+        },
+        {
+          "t0": 259.67,
+          "t1": 300.5,
+          "fill": "#5b9bd5",
+          "opacity": 0.32,
+          "stroke": "#286090",
+          "strokeWidth": 1.5,
+          "strokeDash": [
+            3,
+            2
+          ],
+          "pattern": "frost",
+          "patternOpacity": 0.68,
+          "label": "永久冻土+地震断层带",
+          "labelColor": "#103252",
+          "labelSize": 14,
+          "labelLngLat": [
+            117.5,
+            58.6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vasyugan",
+      "coords": [
+        [
+          [
+            75.5,
+            56.8
+          ],
+          [
+            82.5,
+            56.6
+          ],
+          [
+            83.5,
+            58.8
+          ],
+          [
+            76.5,
+            59.2
+          ],
+          [
+            75.5,
+            56.8
+          ]
+        ]
+      ],
+      "labelLngLat": [
+        79.4,
+        57.9
+      ],
+      "states": [
+        {
+          "t0": 90.53,
+          "t1": 104.8,
+          "fill": "#2f7a57",
+          "opacity": 0.58,
+          "stroke": "#184d33",
+          "strokeWidth": 2.0,
+          "pattern": "wetland",
+          "patternOpacity": 0.92,
+          "label": "瓦休甘大沼泽",
+          "labelColor": "#fff8ec",
+          "labelSize": 14
+        }
+      ]
+    },
+    {
+      "id": "south-corridor",
+      "coords": [
+        [
+          [
+            60,
+            53.4
+          ],
+          [
+            74,
+            53.1
+          ],
+          [
+            85,
+            53.3
+          ],
+          [
+            105,
+            51.3
+          ],
+          [
+            106,
+            53.9
+          ],
+          [
+            85,
+            56.3
+          ],
+          [
+            74,
+            56.1
+          ],
+          [
+            60,
+            56.5
+          ],
+          [
+            60,
+            53.4
+          ]
+        ]
+      ],
+      "labelLngLat": [
+        84.0,
+        52.3
+      ],
+      "states": [
+        {
+          "t0": 104.94,
+          "t1": 123.14,
+          "fill": "#2f9e44",
+          "opacity": 0.45,
+          "stroke": "#1b5e20",
+          "strokeWidth": 2.0,
+          "label": "南部宜居走廊（八成人口）",
+          "labelColor": "#fff8ec",
+          "labelSize": 14
+        },
+        {
+          "t0": 314.45,
+          "t1": 344.0,
+          "fill": "#2f9e44",
+          "opacity": 0.34,
+          "stroke": "#1b5e20",
+          "strokeWidth": 1.6,
+          "label": "西伯利亚经济带",
+          "labelColor": "#fff8ec",
+          "labelSize": 15
+        }
+      ]
+    }
+  ],
+  "eras": [
+    {
+      "t0": 0.0,
+      "t1": 52.94,
+      "label": "19世纪末 · 沙皇俄国",
+      "hideSites": [
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 52.94,
+      "t1": 62.98,
+      "label": "1891年 · 沙皇俄国",
+      "hideSites": [
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 62.98,
+      "t1": 152.7,
+      "label": "1890年代 · 沙皇俄国",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 152.7,
+      "t1": 163.38,
+      "label": "1895年 · 沙皇俄国",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 163.38,
+      "t1": 185.45,
+      "label": "1896年 · 沙皇俄国",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 185.45,
+      "t1": 200.12,
+      "label": "1903年 · 沙皇俄国",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 200.12,
+      "t1": 211.63,
+      "label": "1904年 · 日俄战争",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 211.63,
+      "t1": 224.96,
+      "label": "1905年 · 沙皇俄国",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 224.96,
+      "t1": 249.32,
+      "label": "1908—1916 · 沙皇俄国",
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 249.32,
+      "t1": 256.27,
+      "label": "1960年代末 · 苏联",
+      "hideSites": [
+        "spb",
+        "urga",
+        "lushun",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 256.27,
+      "t1": 287.25,
+      "label": "1970年代 · 苏联",
+      "hideSites": [
+        "spb",
+        "urga",
+        "lushun",
+        "yekat",
+        "changchun",
+        "shenyang"
+      ]
+    },
+    {
+      "t0": 287.25,
+      "t1": 300.5,
+      "label": "2003年 · 俄罗斯联邦",
+      "hideSites": [
+        "spb",
+        "urga",
+        "lushun",
+        "yekat",
+        "changchun",
+        "shenyang"
+      ]
+    },
+    {
+      "t0": 300.5,
+      "t1": 321.53,
+      "label": "今天 · 俄罗斯",
+      "hideSites": [
+        "spb",
+        "urga",
+        "taishet",
+        "severobaikalsk",
+        "komsomolsk",
+        "suifenhe"
+      ]
+    },
+    {
+      "t0": 321.53,
+      "t1": 337.76,
+      "label": "1893年 · 沙皇俄国",
+      "renames": {
+        "novosibirsk": "新尼古拉耶夫斯克"
+      },
+      "hideSites": [
+        "spb",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "yekat"
+      ]
+    },
+    {
+      "t0": 337.76,
+      "t1": 344.0,
+      "label": "今天 · 俄罗斯",
+      "hideSites": [
+        "spb",
+        "urga",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan"
+      ]
+    },
+    {
+      "t0": 344.0,
+      "t1": 375.45,
+      "label": "1941年 · 苏联",
+      "hideSites": [
+        "spb",
+        "urga",
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "komsomolsk",
+        "sovgavan",
+        "manzhouli",
+        "suifenhe"
+      ]
+    },
+    {
+      "t0": 375.45,
+      "t1": 388.21,
+      "label": "今天 · 俄罗斯",
+      "hideSites": [
+        "spb",
+        "urga",
+        "taishet",
+        "severobaikalsk",
+        "komsomolsk",
+        "suifenhe",
+        "yekat"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "id": "hook-rail",
+      "role": "primary",
+      "style": "rail",
+      "via": [
+        "moscow",
+        "chelyabinsk",
+        "omsk",
+        "novosibirsk",
+        "irkutsk",
+        "chita",
+        "khabarovsk",
+        "vladivostok"
+      ],
+      "curve": "none",
+      "draw": [
+        0.35,
+        12.17
+      ],
+      "hold": 26.85,
+      "width": 3.4,
+      "ghost": true
+    },
+    {
+      "id": "hook-central-try",
+      "role": "background",
+      "style": "ruler",
+      "color": "#c0272d",
+      "coords": [
+        [
+          61.4,
+          55.16
+        ],
+        [
+          78.0,
+          62.5
+        ],
+        [
+          98.0,
+          63.0
+        ],
+        [
+          118.0,
+          61.0
+        ],
+        [
+          135.08,
+          48.48
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        0.35,
+        5.67
+      ],
+      "hold": 8.34,
+      "width": 2.6,
+      "label": {
+        "text": "中部路线？（天险阻断）",
+        "mode": "visible"
+      }
+    },
+    {
+      "id": "mongolia-push",
+      "role": "reaction",
+      "style": "flow",
+      "color": "#c0272d",
+      "bend": 0.08,
+      "coords": [
+        [
+          106.9,
+          47.9
+        ],
+        [
+          106.5,
+          51.8
+        ]
+      ],
+      "draw": [
+        18.52,
+        23.88
+      ],
+      "hold": 26.85,
+      "width": 3.8
+    },
+    {
+      "id": "baikal-slash",
+      "role": "background",
+      "style": "slash",
+      "color": "#f59e0b",
+      "jitter": 0.22,
+      "coords": [
+        [
+          106.2,
+          46.2
+        ],
+        [
+          106.4,
+          52.0
+        ],
+        [
+          106.8,
+          58.2
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        21.5,
+        26.53
+      ],
+      "hold": 26.85,
+      "width": 3.6
+    },
+    {
+      "id": "land-caravan",
+      "role": "background",
+      "style": "flow",
+      "color": "#8a5a2b",
+      "bend": 0.08,
+      "coords": [
+        [
+          37.6,
+          55.75
+        ],
+        [
+          61.4,
+          55.16
+        ],
+        [
+          82.9,
+          55.0
+        ],
+        [
+          104.3,
+          52.3
+        ],
+        [
+          126.0,
+          50.0
+        ],
+        [
+          131.89,
+          43.12
+        ]
+      ],
+      "draw": [
+        40.52,
+        46.52
+      ],
+      "hold": 49.84,
+      "width": 3.0
+    },
+    {
+      "id": "sea-detour",
+      "role": "reaction",
+      "style": "flow",
+      "color": "#0284c7",
+      "bend": -0.25,
+      "coords": [
+        [
+          31.0,
+          46.0
+        ],
+        [
+          42.0,
+          26.0
+        ],
+        [
+          72.0,
+          12.0
+        ],
+        [
+          106.0,
+          10.0
+        ],
+        [
+          125.0,
+          28.0
+        ],
+        [
+          131.89,
+          43.12
+        ]
+      ],
+      "draw": [
+        46.66,
+        50.0
+      ],
+      "hold": 52.94,
+      "width": 3.4
+    },
+    {
+      "id": "west-start-rail",
+      "role": "primary",
+      "style": "rail",
+      "via": [
+        "chelyabinsk",
+        "omsk",
+        "novosibirsk"
+      ],
+      "curve": "none",
+      "draw": [
+        56.14,
+        62.66
+      ],
+      "hold": 62.98,
+      "width": 3.6
+    },
+    {
+      "id": "east-start-rail",
+      "role": "primary",
+      "style": "rail",
+      "coords": [
+        [
+          131.89,
+          43.12
+        ],
+        [
+          134.0,
+          46.2
+        ],
+        [
+          135.08,
+          48.48
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        56.14,
+        62.66
+      ],
+      "hold": 62.98,
+      "width": 3.6
+    },
+    {
+      "id": "central-survey",
+      "role": "background",
+      "style": "ruler",
+      "color": "#c0272d",
+      "coords": [
+        [
+          61.4,
+          55.16
+        ],
+        [
+          79.0,
+          62.2
+        ],
+        [
+          99.0,
+          62.6
+        ],
+        [
+          116.0,
+          60.5
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        63.12,
+        68.63
+      ],
+      "hold": 74.79,
+      "width": 2.8,
+      "label": {
+        "text": "中部勘测方案",
+        "mode": "visible"
+      }
+    },
+    {
+      "id": "river-ob",
+      "role": "background",
+      "style": "river-glow",
+      "color": "#0ea5e9",
+      "coords": [
+        [
+          83.0,
+          55.0
+        ],
+        [
+          80.0,
+          59.0
+        ],
+        [
+          74.0,
+          61.2
+        ],
+        [
+          68.5,
+          62.8
+        ],
+        [
+          66.5,
+          66.5
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        97.11,
+        98.51
+      ],
+      "hold": 104.8,
+      "width": 3.0
+    },
+    {
+      "id": "river-yenisei",
+      "role": "background",
+      "style": "river-glow",
+      "color": "#0ea5e9",
+      "coords": [
+        [
+          92.8,
+          56.0
+        ],
+        [
+          90.2,
+          60.0
+        ],
+        [
+          88.0,
+          64.5
+        ],
+        [
+          86.5,
+          69.5
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        97.41,
+        98.81
+      ],
+      "hold": 104.8,
+      "width": 3.0
+    },
+    {
+      "id": "river-lena",
+      "role": "background",
+      "style": "river-glow",
+      "color": "#0ea5e9",
+      "coords": [
+        [
+          112.0,
+          59.5
+        ],
+        [
+          129.7,
+          62.0
+        ],
+        [
+          126.5,
+          66.0
+        ],
+        [
+          127.0,
+          71.5
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        97.71,
+        99.11
+      ],
+      "hold": 104.8,
+      "width": 3.0
+    },
+    {
+      "id": "trans-sib-west",
+      "role": "primary",
+      "style": "rail",
+      "via": [
+        "moscow",
+        "chelyabinsk",
+        "omsk",
+        "novosibirsk",
+        "krasnoyarsk",
+        "irkutsk",
+        "chita"
+      ],
+      "curve": "none",
+      "draw": [
+        118.74,
+        126.92
+      ],
+      "hold": 388.21,
+      "width": 3.4,
+      "ghost": true
+    },
+    {
+      "id": "amur-detour-ruler",
+      "role": "background",
+      "style": "ruler",
+      "color": "#9e241d",
+      "coords": [
+        [
+          113.5,
+          52.05
+        ],
+        [
+          120.5,
+          53.6
+        ],
+        [
+          127.5,
+          50.3
+        ],
+        [
+          135.08,
+          48.48
+        ],
+        [
+          131.89,
+          43.12
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        133.84,
+        139.31
+      ],
+      "hold": 152.7,
+      "width": 2.8,
+      "label": {
+        "text": "沿黑龙江北岸绕行 · 多修约550公里",
+        "mode": "visible"
+      }
+    },
+    {
+      "id": "shortcut-preview",
+      "role": "reaction",
+      "style": "flow",
+      "color": "#d97706",
+      "bend": 0.0,
+      "via": [
+        "chita",
+        "manzhouli",
+        "harbin",
+        "suifenhe",
+        "vladivostok"
+      ],
+      "draw": [
+        142.96,
+        149.46
+      ],
+      "hold": 169.71,
+      "width": 3.6
+    },
+    {
+      "id": "cer-rail",
+      "role": "primary",
+      "style": "rail",
+      "via": [
+        "chita",
+        "manzhouli",
+        "harbin",
+        "suifenhe",
+        "vladivostok"
+      ],
+      "curve": "none",
+      "draw": [
+        169.71,
+        175.96
+      ],
+      "hold": 224.96,
+      "width": 3.8
+    },
+    {
+      "id": "smr-rail",
+      "role": "primary",
+      "style": "rail",
+      "via": [
+        "harbin",
+        "changchun",
+        "shenyang",
+        "lushun"
+      ],
+      "curve": "none",
+      "draw": [
+        176.1,
+        185.31
+      ],
+      "hold": 224.96,
+      "width": 3.4
+    },
+    {
+      "id": "amur-rail",
+      "role": "primary",
+      "style": "rail",
+      "coords": [
+        [
+          113.5,
+          52.05
+        ],
+        [
+          120.5,
+          53.6
+        ],
+        [
+          127.5,
+          50.3
+        ],
+        [
+          135.08,
+          48.48
+        ],
+        [
+          131.89,
+          43.12
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        224.96,
+        236.01
+      ],
+      "hold": 388.21,
+      "width": 3.4
+    },
+    {
+      "id": "border-cordon",
+      "role": "background",
+      "style": "cordon",
+      "color": "#e53e3e",
+      "coords": [
+        [
+          117.4,
+          49.6
+        ],
+        [
+          122.0,
+          53.3
+        ],
+        [
+          127.6,
+          50.2
+        ],
+        [
+          135.0,
+          48.4
+        ],
+        [
+          133.5,
+          45.0
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        242.48,
+        248.86
+      ],
+      "hold": 260.27,
+      "width": 3.2
+    },
+    {
+      "id": "bam-rail",
+      "role": "primary",
+      "style": "rail",
+      "coords": [
+        [
+          98.0,
+          55.95
+        ],
+        [
+          109.32,
+          55.64
+        ],
+        [
+          116.5,
+          56.2
+        ],
+        [
+          124.73,
+          55.16
+        ],
+        [
+          137.01,
+          50.55
+        ],
+        [
+          140.29,
+          48.97
+        ]
+      ],
+      "curve": "none",
+      "draw": [
+        259.67,
+        268.78
+      ],
+      "hold": 388.21,
+      "width": 3.6
+    },
+    {
+      "id": "german-advance",
+      "role": "reaction",
+      "style": "flow",
+      "color": "#c0272d",
+      "bend": 0.08,
+      "coords": [
+        [
+          24.0,
+          54.0
+        ],
+        [
+          31.5,
+          55.0
+        ],
+        [
+          36.4,
+          55.6
+        ]
+      ],
+      "draw": [
+        347.88,
+        355.08
+      ],
+      "hold": 359.66,
+      "width": 4.0
+    },
+    {
+      "id": "east-evac",
+      "role": "primary",
+      "style": "flow",
+      "color": "#f59e0b",
+      "bend": 0.14,
+      "via": [
+        "moscow",
+        "yekat",
+        "omsk",
+        "novosibirsk"
+      ],
+      "draw": [
+        355.22,
+        362.84
+      ],
+      "hold": 375.45,
+      "width": 3.8
+    },
+    {
+      "id": "west-counter",
+      "role": "reaction",
+      "style": "flow",
+      "color": "#ef4444",
+      "bend": -0.14,
+      "via": [
+        "novosibirsk",
+        "chelyabinsk",
+        "moscow"
+      ],
+      "draw": [
+        367.72,
+        375.31
+      ],
+      "hold": 375.45,
+      "width": 3.6
+    }
+  ],
+  "markers": [
+    {
+      "id": "x-hook",
+      "kind": "cross",
+      "lngLat": [
+        96.0,
+        62.5
+      ],
+      "t0": 3.39,
+      "t1": 8.34,
+      "color": "#c0272d",
+      "size": 44
+    },
+    {
+      "id": "train-hook",
+      "kind": "sprite",
+      "icon": "train",
+      "route": "hook-rail",
+      "t0": 0.35,
+      "t1": 12.17,
+      "color": "#c0272d",
+      "size": 30
+    },
+    {
+      "id": "x-baikal",
+      "kind": "cross",
+      "lngLat": [
+        106.5,
+        51.8
+      ],
+      "t0": 21.5,
+      "t1": 26.85,
+      "color": "#c0272d",
+      "size": 42,
+      "text": "拦腰斩断"
+    },
+    {
+      "id": "cav-land",
+      "kind": "sprite",
+      "icon": "cavalry",
+      "route": "land-caravan",
+      "t0": 40.52,
+      "t1": 46.52,
+      "color": "#7c4a1d",
+      "size": 32
+    },
+    {
+      "id": "ship-sea",
+      "kind": "sprite",
+      "icon": "ship",
+      "route": "sea-detour",
+      "t0": 46.66,
+      "t1": 50.0,
+      "color": "#0369a1",
+      "size": 32
+    },
+    {
+      "id": "pulse-vladi",
+      "kind": "pulse",
+      "lngLat": [
+        131.89,
+        43.12
+      ],
+      "t0": 49.84,
+      "t1": 52.94,
+      "color": "#e53e3e",
+      "size": 68,
+      "text": "远东告急"
+    },
+    {
+      "id": "train-w",
+      "kind": "sprite",
+      "icon": "train",
+      "route": "west-start-rail",
+      "t0": 56.14,
+      "t1": 62.66,
+      "color": "#c0272d",
+      "size": 28
+    },
+    {
+      "id": "train-e",
+      "kind": "sprite",
+      "icon": "train",
+      "route": "east-start-rail",
+      "t0": 56.14,
+      "t1": 62.66,
+      "color": "#c0272d",
+      "size": 28
+    },
+    {
+      "id": "x-survey",
+      "kind": "cross",
+      "lngLat": [
+        92.0,
+        62.5
+      ],
+      "t0": 68.77,
+      "t1": 74.79,
+      "color": "#c0272d",
+      "size": 46,
+      "text": "勘测死心"
+    },
+    {
+      "id": "storm-frost",
+      "kind": "storm",
+      "dir": "top",
+      "color": "32, 72, 118",
+      "t0": 77.97,
+      "t1": 83.08,
+      "reveal": 0.9
+    },
+    {
+      "id": "wheat-s1",
+      "kind": "sprite",
+      "icon": "wheat",
+      "lngLat": [
+        73.37,
+        54.4
+      ],
+      "t0": 107.8,
+      "t1": 123.14,
+      "color": "#16a34a",
+      "size": 28
+    },
+    {
+      "id": "wheat-s2",
+      "kind": "sprite",
+      "icon": "wheat",
+      "lngLat": [
+        84.0,
+        54.4
+      ],
+      "t0": 107.8,
+      "t1": 123.14,
+      "color": "#16a34a",
+      "size": 28
+    },
+    {
+      "id": "train-cer",
+      "kind": "sprite",
+      "icon": "train",
+      "route": "cer-rail",
+      "t0": 169.71,
+      "t1": 175.96,
+      "color": "#c0272d",
+      "size": 30
+    },
+    {
+      "id": "pulse-warn",
+      "kind": "pulse",
+      "lngLat": [
+        126.64,
+        45.75
+      ],
+      "t0": 195.67,
+      "t1": 200.12,
+      "color": "#e53e3e",
+      "size": 66,
+      "text": "致命隐患"
+    },
+    {
+      "id": "spark-lushun",
+      "kind": "spark",
+      "lngLat": [
+        121.42,
+        38.88
+      ],
+      "t0": 200.12,
+      "t1": 211.63,
+      "color": "#e53e3e",
+      "size": 72,
+      "text": "日军夜袭旅顺"
+    },
+    {
+      "id": "train-amur",
+      "kind": "sprite",
+      "icon": "train",
+      "route": "amur-rail",
+      "t0": 224.96,
+      "t1": 236.01,
+      "color": "#c0272d",
+      "size": 30
+    },
+    {
+      "id": "pulse-border",
+      "kind": "pulse",
+      "lngLat": [
+        133.8,
+        46.5
+      ],
+      "t0": 249.32,
+      "t1": 256.27,
+      "color": "#e53e3e",
+      "size": 68,
+      "text": "珍宝岛·陈兵百万"
+    },
+    {
+      "id": "spark-bam",
+      "kind": "spark",
+      "route": "bam-rail",
+      "t0": 259.67,
+      "t1": 268.78,
+      "color": "#f59e0b",
+      "size": 52
+    },
+    {
+      "id": "spark-tunnel",
+      "kind": "spark",
+      "lngLat": [
+        115.2,
+        56.25
+      ],
+      "t0": 279.15,
+      "t1": 287.25,
+      "color": "#f59e0b",
+      "size": 64
+    },
+    {
+      "id": "pulse-nsk",
+      "kind": "pulse",
+      "lngLat": [
+        82.93,
+        55.01
+      ],
+      "t0": 317.98,
+      "t1": 344.0,
+      "color": "#f59e0b",
+      "size": 60
+    },
+    {
+      "id": "storm-1941",
+      "kind": "storm",
+      "dir": "left",
+      "color": "30, 18, 16",
+      "t0": 347.88,
+      "t1": 359.66,
+      "reveal": 1.1
+    },
+    {
+      "id": "spark-moscow",
+      "kind": "spark",
+      "lngLat": [
+        37.62,
+        55.75
+      ],
+      "t0": 347.88,
+      "t1": 355.22,
+      "color": "#e53e3e",
+      "size": 68,
+      "text": "莫斯科保卫战"
+    },
+    {
+      "id": "fac-yekat",
+      "kind": "sprite",
+      "icon": "factory",
+      "lngLat": [
+        60.6,
+        56.84
+      ],
+      "t0": 359.66,
+      "t1": 375.45,
+      "color": "#d97706",
+      "size": 34
+    },
+    {
+      "id": "fac-nsk",
+      "kind": "sprite",
+      "icon": "factory",
+      "lngLat": [
+        82.93,
+        55.01
+      ],
+      "t0": 359.66,
+      "t1": 375.45,
+      "color": "#d97706",
+      "size": 36,
+      "text": "1500家工厂落地"
+    },
+    {
+      "id": "cannon-front",
+      "kind": "sprite",
+      "icon": "cannon",
+      "lngLat": [
+        42.0,
+        54.5
+      ],
+      "t0": 367.72,
+      "t1": 375.45,
+      "color": "#c0272d",
+      "size": 34
+    },
+    {
+      "id": "town-s1",
+      "kind": "sprite",
+      "icon": "town",
+      "lngLat": [
+        78.5,
+        55.6
+      ],
+      "t0": 107.8,
+      "t1": 123.14,
+      "color": "#a83228",
+      "size": 44
+    },
+    {
+      "id": "town-s2",
+      "kind": "sprite",
+      "icon": "town",
+      "lngLat": [
+        96.5,
+        54.6
+      ],
+      "t0": 107.8,
+      "t1": 123.14,
+      "color": "#a83228",
+      "size": 44
+    },
+    {
+      "id": "tunnel-bm",
+      "kind": "sprite",
+      "icon": "tunnel",
+      "lngLat": [
+        113.5,
+        56.18
+      ],
+      "t0": 279.15,
+      "t1": 290.25,
+      "color": "#5c5346",
+      "size": 52,
+      "text": "北穆亚隧道 15km"
+    },
+    {
+      "id": "bridge-ob",
+      "kind": "sprite",
+      "icon": "bridge",
+      "lngLat": [
+        82.93,
+        55.01
+      ],
+      "t0": 321.53,
+      "t1": 337.76,
+      "color": "#334155",
+      "size": 50,
+      "text": "鄂毕河铁路大桥"
+    },
+    {
+      "id": "town-nsk",
+      "kind": "sprite",
+      "icon": "town",
+      "lngLat": [
+        86.0,
+        55.3
+      ],
+      "t0": 324.03,
+      "t1": 343.76,
+      "color": "#a83228",
+      "size": 46
+    },
+    {
+      "id": "plane-1941",
+      "kind": "sprite",
+      "icon": "plane",
+      "lngLat": [
+        31.5,
+        56.2
+      ],
+      "t0": 347.88,
+      "t1": 355.22,
+      "color": "#c0272d",
+      "size": 46
+    },
+    {
+      "id": "tank-counter",
+      "kind": "sprite",
+      "icon": "tank",
+      "lngLat": [
+        51.0,
+        55.4
+      ],
+      "t0": 367.72,
+      "t1": 375.45,
+      "color": "#d62828",
+      "size": 48
+    }
+  ],
+  "beats": [
+    {
+      "t": 0.0,
+      "active": [
+        "moscow",
+        "vladivostok"
+      ]
+    },
+    {
+      "t": 15.6,
+      "active": [
+        "irkutsk",
+        "urga",
+        "chita"
+      ]
+    },
+    {
+      "t": 33.61,
+      "active": [
+        "spb",
+        "vladivostok"
+      ]
+    },
+    {
+      "t": 52.94,
+      "active": [
+        "chelyabinsk",
+        "vladivostok"
+      ]
+    },
+    {
+      "t": 62.98,
+      "active": [
+        "chelyabinsk",
+        "irkutsk"
+      ]
+    },
+    {
+      "t": 104.8,
+      "active": [
+        "omsk",
+        "novosibirsk",
+        "krasnoyarsk",
+        "irkutsk"
+      ]
+    },
+    {
+      "t": 123.14,
+      "active": [
+        "irkutsk",
+        "chita"
+      ]
+    },
+    {
+      "t": 130.3,
+      "active": [
+        "chita",
+        "harbin",
+        "vladivostok"
+      ]
+    },
+    {
+      "t": 176.1,
+      "active": [
+        "harbin",
+        "changchun",
+        "shenyang",
+        "lushun"
+      ]
+    },
+    {
+      "t": 200.12,
+      "active": [
+        "lushun",
+        "harbin"
+      ]
+    },
+    {
+      "t": 224.96,
+      "active": [
+        "chita",
+        "khabarovsk",
+        "vladivostok"
+      ]
+    },
+    {
+      "t": 256.27,
+      "active": [
+        "taishet",
+        "severobaikalsk",
+        "tynda",
+        "sovgavan"
+      ]
+    },
+    {
+      "t": 317.98,
+      "active": [
+        "novosibirsk"
+      ]
+    },
+    {
+      "t": 344.0,
+      "active": [
+        "moscow",
+        "yekat",
+        "novosibirsk"
+      ]
+    },
+    {
+      "t": 375.45,
+      "active": [
+        "moscow",
+        "novosibirsk",
+        "vladivostok"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "t": 0.0,
+      "center": [
+        92.0,
+        53.5
+      ],
+      "zoom": 2.5,
+      "pitch": 8
+    },
+    {
+      "t": 15.6,
+      "center": [
+        107.0,
+        51.0
+      ],
+      "zoom": 4.2,
+      "pitch": 12,
+      "move": 2.0
+    },
+    {
+      "t": 33.61,
+      "center": [
+        82.0,
+        55.0
+      ],
+      "zoom": 2.35,
+      "pitch": 8,
+      "move": 2.2
+    },
+    {
+      "t": 46.66,
+      "center": [
+        86.0,
+        38.0
+      ],
+      "zoom": 2.05,
+      "pitch": 6,
+      "move": 2.0
+    },
+    {
+      "t": 49.84,
+      "center": [
+        129.0,
+        44.5
+      ],
+      "zoom": 4.3,
+      "pitch": 12,
+      "move": 1.8
+    },
+    {
+      "t": 52.94,
+      "center": [
+        95.0,
+        53.5
+      ],
+      "zoom": 2.5,
+      "pitch": 8,
+      "move": 2.0
+    },
+    {
+      "t": 62.98,
+      "center": [
+        88.0,
+        59.5
+      ],
+      "zoom": 3.3,
+      "pitch": 10,
+      "move": 2.0
+    },
+    {
+      "t": 90.53,
+      "center": [
+        80.0,
+        58.2
+      ],
+      "zoom": 4.45,
+      "pitch": 14,
+      "move": 1.8
+    },
+    {
+      "t": 97.11,
+      "center": [
+        94.0,
+        60.5
+      ],
+      "zoom": 3.1,
+      "pitch": 10,
+      "move": 2.0
+    },
+    {
+      "t": 104.8,
+      "center": [
+        84.0,
+        54.0
+      ],
+      "zoom": 3.55,
+      "pitch": 10,
+      "move": 2.0
+    },
+    {
+      "t": 123.14,
+      "center": [
+        111.0,
+        52.0
+      ],
+      "zoom": 4.55,
+      "pitch": 14,
+      "move": 1.8
+    },
+    {
+      "t": 130.3,
+      "center": [
+        124.5,
+        48.0
+      ],
+      "zoom": 4.1,
+      "pitch": 12,
+      "move": 2.0
+    },
+    {
+      "t": 152.7,
+      "center": [
+        125.0,
+        41.5
+      ],
+      "zoom": 3.85,
+      "pitch": 10,
+      "move": 2.0
+    },
+    {
+      "t": 169.71,
+      "center": [
+        124.5,
+        46.5
+      ],
+      "zoom": 4.25,
+      "pitch": 12,
+      "move": 1.8
+    },
+    {
+      "t": 176.1,
+      "center": [
+        124.5,
+        43.2
+      ],
+      "zoom": 4.5,
+      "pitch": 14,
+      "move": 1.8
+    },
+    {
+      "t": 200.12,
+      "center": [
+        123.5,
+        40.5
+      ],
+      "zoom": 4.7,
+      "pitch": 14,
+      "move": 1.8
+    },
+    {
+      "t": 224.96,
+      "center": [
+        125.0,
+        49.0
+      ],
+      "zoom": 4.1,
+      "pitch": 12,
+      "move": 2.0
+    },
+    {
+      "t": 249.32,
+      "center": [
+        124.0,
+        49.5
+      ],
+      "zoom": 3.95,
+      "pitch": 12,
+      "move": 1.8
+    },
+    {
+      "t": 256.27,
+      "center": [
+        120.0,
+        54.0
+      ],
+      "zoom": 3.75,
+      "pitch": 10,
+      "move": 2.0
+    },
+    {
+      "t": 279.15,
+      "center": [
+        113.5,
+        56.2
+      ],
+      "zoom": 5.3,
+      "pitch": 16,
+      "move": 2.0
+    },
+    {
+      "t": 290.88,
+      "center": [
+        120.0,
+        54.0
+      ],
+      "zoom": 3.85,
+      "pitch": 10,
+      "move": 2.0
+    },
+    {
+      "t": 300.5,
+      "center": [
+        95.0,
+        52.5
+      ],
+      "zoom": 2.45,
+      "pitch": 8,
+      "move": 2.2
+    },
+    {
+      "t": 317.98,
+      "center": [
+        83.0,
+        55.2
+      ],
+      "zoom": 4.8,
+      "pitch": 14,
+      "move": 2.0
+    },
+    {
+      "t": 329.01,
+      "center": [
+        85.0,
+        55.2
+      ],
+      "zoom": 3.55,
+      "pitch": 10,
+      "move": 1.8
+    },
+    {
+      "t": 337.76,
+      "center": [
+        83.0,
+        55.2
+      ],
+      "zoom": 4.65,
+      "pitch": 14,
+      "move": 1.8
+    },
+    {
+      "t": 344.0,
+      "center": [
+        56.0,
+        55.5
+      ],
+      "zoom": 3.3,
+      "pitch": 12,
+      "move": 2.2
+    },
+    {
+      "t": 375.45,
+      "center": [
+        94.0,
+        53.0
+      ],
+      "zoom": 2.45,
+      "pitch": 8,
+      "move": 2.2
+    }
+  ],
+  "cards": [],
+  "compliance": {
+    "profile": "cn-video",
+    "regionFills": true
+  }
+}

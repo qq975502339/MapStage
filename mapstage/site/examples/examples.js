@@ -128,6 +128,24 @@
     { id: 'story-hexi', group: 'stage', title: '一份 story.json 出整段',
       blurb: '武威 → 敦煌：地点、路线、地名节拍、镜头、字卡全在 story.json 里，页面没有一行手写机位。',
       api: ['MapStage.mount', 'stage.precache', 'stage.seek'], spec: 'story', thumb: 8 },
+    { id: 'story-ningxia-history', group: 'stage', title: '宁夏区划演变（竖屏历史疆域）',
+      blurb: '30 秒竖屏演示 regions[] 多边形演化、eras[] 时代城名切换、测距标尺、散点云、东数西算飞线与全图合规自检。',
+      api: ['story.regions', 'story.eras', 'story.markers', 'MapStage.mount'], spec: 'story#regions', thumb: 8 },
+    { id: 'story-siberian-rail', group: 'stage', title: '西伯利亚大铁路（铁轨 · 冻土 · 外部 GeoJSON）',
+      blurb: '30 秒竖屏演示外部历史多边形、冻土/沼泽/斜线材质、黑白铁轨、裂谷劈开、警戒封锁线、发光水系、火花与烟尘风暴。',
+      api: ['story.regions', 'story.routes', 'story.markers', 'MapStage.mount'], spec: 'story#regions', thumb: 14 },
+    { id: 'story-east-slavs', group: 'stage', title: '东斯拉夫三国分家史（800 年疆域演进）',
+      blurb: '基辅罗斯商路受洗、蒙古西征风暴与大裂谷、波立一刀切、1922–1939 拼块与别洛韦日解体。',
+      api: ['story.regions', 'story.eras', 'story.markers', 'MapStage.mount'], spec: 'story#regions', thumb: 13 },
+    { id: 'story-transnistria', group: 'stage', title: '德左地缘演变（发光河道 · 缝合 · 冰霜 · 封锁）',
+      blurb: '德涅斯特河发光高亮、1940 切出海口与沿河缝合、1992 冰霜冻结、2022 警戒封锁与 2025 俄气断供。',
+      api: ['story.regions', 'story.routes', 'story.markers', 'MapStage.mount'], spec: 'story#regions', thumb: 14 },
+    { id: 'story-belarus-ukraine', group: 'stage', title: '白俄铁板与乌克兰撕裂（古今虚线 · 焊合火花）',
+      blurb: '波立联邦叠现代白虚线、1921 里加一刀两半、二战边界电焊火花与地理/观念断层对照。',
+      api: ['story.regions', 'story.routes', 'story.markers', 'MapStage.mount'], spec: 'story#regions', thumb: 19 },
+    { id: 'story-kyiv-capital', group: 'stage', title: '斯大林迁都基辅（情绪变色 · 严整疆界 · 测距对比）',
+      blurb: '1917 蓝红割据、莫斯科—哈尔科夫铁轨、1932 焦褐饥荒、1934 回暖迁都与 650km vs 200km 测距对照。',
+      api: ['story.regions', 'story.eras', 'story.routes', 'MapStage.mount'], spec: 'story#regions', thumb: 20 },
 
     // ── 游戏 ──
     { id: 'board-basic', group: 'play', title: '游戏地图最小用法',
@@ -163,7 +181,7 @@
     MapStageBoard: 'api-board', board: 'api-board',
     AntiqueVectorPaint: 'api-look', AntiqueMapFx: 'api-look',
   };
-  var STORY_ANCHOR = { look: 'look', sites: 'sites', routes: 'routes', beats: 'labels', shots: 'shots', cards: 'cards', compliance: 'compliance' };
+  var STORY_ANCHOR = { look: 'look', sites: 'sites', regions: 'regions', eras: 'eras', routes: 'routes', markers: 'markers', beats: 'labels', shots: 'shots', cards: 'cards', compliance: 'compliance' };
   function apiHref(name) {
     var head = name.split('.')[0];
     var page = API_PAGE[head] || 'api';

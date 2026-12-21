@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MapStage Pack Host</title>
+  <!-- 一体化渲染/预览宿主页：支持 full（满屏地图）与 split（上 64% 地图 + 下 36% 口播区）两种竖屏版式。
+       用法：pack.html?story=examples/story-ningxia-history.json&pack=examples/pack-ningxia-history.json
+       可选参数：?layout=full|split、?pip=0|1、?precache=1 -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; }
+    #stage { position: fixed; inset: 0; }
+    #map-box { position: absolute; left: 0; right: 0; top: 0; height: 100%; }
+    #stage[data-layout="split"] #map-box { height: 64%; }
+    #bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+    #err { position: fixed; left: 12px; bottom: 12px; right: 12px; z-index: 99; color: #f66; font: 13px/1.5 monospace; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="map-box">
+      <video id="bg-video" muted playsinline preload="auto"></video>
+    </div>
+  </div>
+  <div id="err" role="alert"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <script src="studio/assets/vector-paint.js"></script>
+  <script src="studio/assets/map-fx.js"></script>
+  <script src="studio/assets/mapstage-story.js"></script>
+  <script src="studio/assets/mapstage-pack.js"></script>
+  <script>
+    (async function boot() {
+      var q = new URLSearchParams(location.search);
+      var stageEl = document.getElementById('stage');
+      var mapBox = document.getElementById('map-box');
+      var storyParam = q.get('story');
+      var videoParam = q.get('video');
+      var packParam = q.get('pack');
+
+      var allText = '';
+      function collectText(v) {
+        if (typeof v === 'string') allText += v;
+        else if (Array.isArray(v)) v.forEach(collectText);
+        else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { collectText(v[k]); });
+      }
+
+      // 先读 pack，确定版式（full / split）后再挂载 MapStage，让地图容器尺寸一步到位
+      var pack = null;
+      var packUrl = null;
+      if (packParam) {
+        packUrl = new URL(packParam, location.href);
+        pack = await (await fetch(packUrl)).json();
+        collectText(pack);
+      }
+      var layout = q.get('layout') || (pack && pack.layout) || 'full';
+      stageEl.setAttribute('data-layout', layout);
+
+      var stage = null;
+      var bgVideo = null;
+      if (storyParam) {
+        var storyUrl = new URL(storyParam, location.href);
+        var story = await (await fetch(storyUrl)).json();
+        // split 版式地图区高度为 64%，对手动 zoom 镜头自动微调焦距确保完整构图与合规全图
+        if (layout === 'split' && Array.isArray(story.shots)) {
+          var dz = (pack && pack.splitZoomDelta != null) ? pack.splitZoomDelta : -0.45;
+          story = JSON.parse(JSON.stringify(story));
+          story.shots.forEach(function (s) {
+            if (typeof s.zoom === 'number') s.zoom = Number((s.zoom + dz).toFixed(3));
+          });
+        }
+        var preset = {};
+        if (story.preset) preset = await (await fetch(new URL(story.preset, storyUrl))).json();
+        stage = await MapStage.mount(mapBox, { preset: preset, story: story, storyBase: storyUrl.href, preserve: true, expose: false });
+        window.stage = stage;
+        collectText([story.sites, story.regions, story.eras, story.routes, story.markers, story.cards, story.beats]);
+      } else if (videoParam) {
+        bgVideo = document.getElementById('bg-video');
+        bgVideo.style.display = 'block';
+        bgVideo.src = new URL(videoParam, location.href).href;
+        await new Promise(function (res, rej) {
+          bgVideo.addEventListener('loadedmetadata', res, { once: true });
+          bgVideo.addEventListener('error', function () { rej(new Error('底片视频加载失败：' + videoParam)); }, { once: true });
+        });
+      }
+
+      var packCtrl = null;
+      if (pack) {
+        var pipOpt = q.has('pip') ? (q.get('pip') === '1' || q.get('pip') === 'true') : undefined;
+        packCtrl = MapStagePack.mount(stageEl, { pack: pack, layout: layout, pip: pipOpt, baseUrl: packUrl.href });
+        window.packStage = packCtrl;
+      }
+
+      await Promise.all(['400', '600', '700', '900'].map(function (w) {
+        return document.fonts.load(w + ' 20px "Noto Serif SC"', allText).catch(function () {});
+      }));
+      await document.fonts.ready;
+
+      if (stage && q.get('precache') === '1') await stage.precache();
+      var duration = (stage && stage.duration) || (packCtrl && packCtrl.duration) || (bgVideo && bgVideo.duration) || 30;
+
+      function seekVideo(t) {
+        if (!bgVideo) return Promise.resolve();
+        var target = Math.max(0, Math.min(bgVideo.duration || t, t));
+        if (Math.abs(bgVideo.currentTime - target) <= 0.008) return Promise.resolve();
+        return new Promise(function (res) {
+          var done = function () { bgVideo.removeEventListener('seeked', done); res(); };
+          bgVideo.addEventListener('seeked', done, { once: true });
+          bgVideo.currentTime = target;
+          setTimeout(done, 1500);
+        });
+      }
+
+      window.__mapstageDuration = duration;
+      window.__mapstageSeek = async function (t) {
+        if (stage) await stage.seek(t);
+        if (bgVideo) await seekVideo(t);
+        if (packCtrl) await packCtrl.seek(t);
+        return t;
+      };
+      window.__mapstageSeekFast = async function (t) {
+        if (stage && stage.seekFast) await stage.seekFast(t);
+        else if (stage) await stage.seek(t);
+        if (bgVideo) await seekVideo(t);
+        if (packCtrl) packCtrl.render(t);
+        return t;
+      };
+      window.__mapstageRender = function (t) {
+        if (stage) stage.render(t);
+        if (packCtrl) packCtrl.render(t);
+        return t;
+      };
+      window.__mapstageInfo = { duration: duration, fps: (stage && stage.fps) || 30, layout: layout, width: innerWidth, height: innerHeight };
+      await window.__mapstageSeek(0);
+      window.__mapstageReady = true;
+    })().catch(function (e) {
+      document.getElementById('err').textContent = String(e && e.message || e);
+      window.__mapstageError = String(e && e.message || e);
+    });
+  </script>
+</body>
+</html>

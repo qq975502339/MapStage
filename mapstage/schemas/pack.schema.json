@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hopechen067.github.io/MapStage/schemas/pack.schema.json",
+  "title": "MapStage Pack v2 (Foreground Video Packaging)",
+  "description": "对标头部竖屏历史地理短视频的前景包装脚本：full/split 版式、左上主题胶囊、逐句动态双色金句大字 callouts、通透粗描边字幕、极简细章节进度条、贴边紧凑补充卡与口播槽位。",
+  "type": "object",
+  "required": ["version", "id", "duration"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "duration": { "type": "number", "exclusiveMinimum": 0 },
+    "layout": { "type": "string", "enum": ["full", "split"] },
+    "splitZoomDelta": { "type": "number", "minimum": -2, "maximum": 2 },
+    "topic": { "type": "string" },
+    "hideStoryCards": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["place", "name", "stamp", "pair", "table", "photo", "telegram", "doc"] }
+    },
+    "banner": {
+      "type": "object",
+      "required": ["segments"],
+      "additionalProperties": false,
+      "properties": {
+        "t0": { "type": "number", "minimum": 0 },
+        "t1": { "type": "number", "exclusiveMinimum": 0 },
+        "sub": { "type": "string" },
+        "segments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["text"],
+            "additionalProperties": false,
+            "properties": {
+              "text": { "type": "string" },
+              "accent": { "type": "string", "enum": ["gold", "red", "cyan", "green", "ink"] },
+              "color": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "callouts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t0", "t1"],
+        "additionalProperties": false,
+        "properties": {
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "exclusiveMinimum": 0 },
+          "style": { "type": "string", "enum": ["headline", "pill", "stamp", "timeline"] },
+          "text": { "type": "string" },
+          "sub": { "type": "string" },
+          "tag": { "type": "string" },
+          "tagColor": { "type": "string" },
+          "solid": { "type": "boolean" },
+          "rotate": { "type": "number" },
+          "nodes": { "type": "array", "items": { "type": ["string", "number"] } },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "additionalProperties": false,
+              "properties": {
+                "text": { "type": "string" },
+                "accent": { "type": ["string", "null"], "enum": ["gold", "red", "cyan", "green", "ink", null] },
+                "color": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "captions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t0", "t1"],
+        "additionalProperties": false,
+        "properties": {
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "exclusiveMinimum": 0 },
+          "text": { "type": "string" },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "additionalProperties": false,
+              "properties": {
+                "text": { "type": "string" },
+                "accent": { "type": ["string", "null"], "enum": ["gold", "red", "cyan", "green", "ink", null] },
+                "color": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "t0", "t1"],
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "overlays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "t0", "t1"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["note", "bar-chart", "compare", "fact", "quote", "treaty"] },
+          "slot": { "type": "string", "enum": ["tl", "bl", "tr", "br", "bottom", "center"] },
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "exclusiveMinimum": 0 },
+          "kicker": { "type": "string" },
+          "title": { "type": "string" },
+          "sub": { "type": "string" },
+          "stat": { "type": "string" },
+          "text": { "type": "string" },
+          "unit": { "type": "string" },
+          "max": { "type": "number", "exclusiveMinimum": 0 },
+          "seal": { "type": "string" },
+          "vs": { "type": "string" },
+          "bullets": { "type": "array", "items": { "type": "string" } },
+          "delta": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "integer", "minimum": 0 },
+              "to": { "type": "integer", "minimum": 0 },
+              "label": { "type": "string" }
+            }
+          },
+          "sparkline": {
+            "type": "object",
+            "required": ["values"],
+            "additionalProperties": false,
+            "properties": {
+              "values": { "type": "array", "minItems": 2, "items": { "type": "number" } },
+              "startLabel": { "type": "string" },
+              "endLabel": { "type": "string" }
+            }
+          },
+          "sides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "sub": { "type": "string" },
+                "colors": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["label", "value"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" },
+                "value": { "type": "number", "minimum": 0 },
+                "display": { "type": "string" },
+                "color": { "type": "string" }
+              }
+            }
+          },
+          "left": {
+            "type": "object",
+            "required": ["head"],
+            "additionalProperties": false,
+            "properties": {
+              "head": { "type": "string" },
+              "color": { "type": "string" },
+              "bullets": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "right": {
+            "type": "object",
+            "required": ["head"],
+            "additionalProperties": false,
+            "properties": {
+              "head": { "type": "string" },
+              "color": { "type": "string" },
+              "bullets": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "avatars": {
+      "type": "object",
+      "description": "按主题定制的 110×122 角色头像字典：key 为自定义角色名（供 bubbles[].archetype 引用），value 为内联 SVG 源码或相对 .svg/.png 路径。",
+      "additionalProperties": { "type": "string" }
+    },
+    "bubbles": {
+      "type": "array",
+      "description": "可选趣味人物小气泡贴纸：支持内置 10 种通用角色原型 × 5 种表情，也支持通过 pack.avatars / bubbles[].svg / bubbles[].src 按视频主题定制专属角色。",
+      "items": {
+        "type": "object",
+        "required": ["id", "t0", "t1", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "exclusiveMinimum": 0 },
+          "archetype": { "type": "string" },
+          "mood": { "type": "string", "enum": ["neutral", "happy", "serious", "shock", "smug"] },
+          "accent": { "type": "string" },
+          "slot": { "type": "string", "enum": ["br", "bl", "mr", "ml", "tr", "tl"] },
+          "flip": { "type": "boolean" },
+          "tag": { "type": "string" },
+          "svg": { "type": "string" },
+          "src": { "type": "string" },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "pip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "position": { "type": "string", "enum": ["tr", "br", "bl", "tl"] },
+        "shape": { "type": "string", "enum": ["rounded", "circle"] },
+        "widthPct": { "type": "number", "minimum": 0.12, "maximum": 0.45 },
+        "t0": { "type": "number", "minimum": 0 },
+        "t1": { "type": "number", "exclusiveMinimum": 0 },
+        "src": { "type": "string" },
+        "label": { "type": "string" }
+      }
+    }
+  }
+}

@@ -31,10 +31,12 @@ const required = [
   'assets/tuner-shell.js',
   'assets/tuner-vector.js',
   'assets/mapstage-story.js',
+  'assets/mapstage-pack.js',
   'assets/mapstage-hosts.js',
   'assets/mapstage-play.js',
   'assets/mapstage-board.js',
   '../schemas/story.schema.json',
+  '../schemas/pack.schema.json',
   '../site/examples/story-hexi.json',
   '../site/examples/play-sanguo.json',
 ];
@@ -327,7 +329,7 @@ if (existsSync(join(root, 'vendor', 'maplibre-gl.js'))) {
   }
 }
 
-for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
+for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
   const run = spawnSync(process.execPath, [join(root, 'assets', test)], {
     encoding: 'utf8',
   });
@@ -343,7 +345,7 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
 {
   const site = join(root, '..', 'site');
   const siteRequired = [
-    'index.html', 'serve.mjs', 'docs/index.html', 'examples/index.html', 'examples/examples.js',
+    'index.html', 'serve.mjs', 'host.html', 'pack.html', 'docs/index.html', 'examples/index.html', 'examples/examples.js',
     'assets/site.css', 'assets/site.js', 'assets/md.js', 'assets/stage-kit.js', 'assets/favicon.svg',
   ];
   for (const rel of siteRequired) {

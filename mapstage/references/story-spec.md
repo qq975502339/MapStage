@@ -15,11 +15,15 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
   "preset": "preset.json",
   "look":   { "skin": "parchment" },
   "sites":  [],
+  "regions": [],
+  "eras":   [],
   "routes": [],
+  "markers": [],
   "beats":  [],
   "shots":  [],
   "cards":  [],
-  "compliance": { "profile": "cn-video" }
+  "limits": { "primary": 1, "reaction": 2, "active": 2, "names": 2 },
+  "compliance": { "profile": "cn-video", "regionFills": true }
 }
 ```
 
@@ -61,12 +65,42 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 | 字段 | 说明 |
 |---|---|
 | `lngLat` | WGS84 `[经度, 纬度]`。注意四渡赤水坐标表是「纬度,经度」，导入时要换序 |
-| `tier` | `capital` / `large` / `medium` / `small` / `pass` / `station` / `ordos`，决定字号与图标 |
+| `tier` | `capital` / `large` / `medium` / `small` / `pass` / `station` / `ordos` / `geo`（自然地理裸字，不占 active 上限）/ `region`（大号参照省国名，不占 active 上限） |
+| `style` | `ink`（默认宣纸墨字）/ `pill`（深底白字圆角药丸，适合竖屏高对比地名） |
+| `minZoom` / `maxZoom` | 缩放显隐区间：拉远隐藏二级城名、推近自动显示 |
 | `confidence` | `A` 正史可考 / `B` 互证 / `C` 推测。**C 级不得精确落点**，自动视为 `approx` |
 | `approx` | 位置约，标签加「（约）」。史学有争议的地点（如汉玉门关）必须为 true |
 | `label.side` | `right`（默认）/ `left`，两点太近时用来避让 |
 
 坐标来源优先级：本地坐标表 > OSM / Nominatim（有错，要人工核）> 估算。来源写进 `source`。
+
+## regions 历史疆域多边形 {#regions}
+
+```json
+{
+  "id": "alashan",
+  "builtin": "c2752743",
+  "states": [
+    { "t0": 5, "t1": 11, "fill": "#e5826e", "opacity": 0.44, "stroke": "#8f241c", "label": "阿拉善·额济纳（名义管辖）" },
+    { "t0": 11, "t1": 17, "fill": "#4f8f66", "opacity": 0.48, "stroke": "#265236", "label": "划入内蒙古" },
+    { "t0": 24, "t1": 30, "fill": "transparent", "opacity": 0, "stroke": "#8f241c", "strokeDash": [4, 3], "label": "民国旧界" }
+  ]
+}
+```
+
+- 数据源四选一：`builtin`（单个内置省/市 id，自动按需加载 `region-isolate-data.js` 的 381 个轮廓）、`builtins`（多个内置 id 合并渲染）、`geojson`（外部 GeoJSON 地址，相对 `story.json`，可用 `runtime/build-regions.py` 拼装）、`coords`（内联多边形环）。
+- 渲染层位于山影 `vl-hillshade` 之上、水系与路线之下，保留地形山影肌理；`states[]` 按时间窗切换填色、透明度、实/虚线边框、材质纹理（`pattern`：`hatch` 占领斜线 / `frost` 冰霜冻土 / `wetland` 沼泽湿地 / `mud` 融冻泥泞）与区域大字标注，天然支持双色阶（名义 vs 实控）、情绪变色、古今虚线套叠与逐块拼装。
+
+## eras 时代状态机 {#eras}
+
+```json
+[
+  { "t0": 5, "t1": 11, "label": "1929年 · 建省", "renames": { "yinchuan": "宁夏县（省会）" }, "hideSites": ["zhongwei"] },
+  { "t0": 11, "t1": 17, "label": "1954年 · 撤省", "renames": { "yinchuan": "银川专区" } }
+]
+```
+
+单一时间源同步驱动右上角年代胶囊（`eraBadge: false` 可关）与同坐标古今城名替换、特定年代地点显隐（`showSites` / `hideSites`），避免时空穿越。
 
 ## routes 路线 {#routes}
 
@@ -81,6 +115,8 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 |---|---|
 | `side` | `red` 红军 `#c0272d` · `enemy` 国民党军 / 马家军 `#5f7182` · `ally` 西路军等 `#7a1430` · `neutral`。**颜色表示「谁的行动」**：猜测的红军去向也用红色（虚线），不换色 |
 | `role` | `primary` 主线 · `reaction` 敌方反应 · `background` 背景 · `residual` 残影 · `callout` 只在弹窗里提 |
+| `style` | `march`（默认行进箭头）· `rail`（黑白相间铁轨）· `ruler`（双向测距虚线 + 公里胶囊，`label.text: "auto"` 自动算里程）· `flow`（发光弧线飞线）· `cut`（分割虚线）· `stitch`（垂直针脚缝合线）· `cordon`（红黑封锁警戒线）· `slash`（发光劈开/锯齿裂谷，配 `jitter`）· `river-glow`（水系发光高亮） |
+| `color` / `bend` | 可选自定义色值与贝塞尔弧度覆盖 |
 | `via` / `coords` | 经停点 id 列表，或直接给坐标数组。二选一 |
 | `curve` | `auto`：只有两点或近共线（≤ 0.4°）才加弧；`none`：真实线形（河段、封锁线） |
 | `draw` | `[t0, t1]` 行进窗口。按**里程**匀速推进，窗口外停在起点 / 终点 |
@@ -98,7 +134,16 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 | `residual` | 已走过的残影 |
 | `callout` | 不上地图，只在弹窗里出现 |
 
-**同屏上限**：`primary` ≤ 1、`reaction` ≤ 2、部队名牌 ≤ 2。超出时运行时报错，不静默裁掉。
+**同屏上限**：默认 `primary` ≤ 1、`reaction` ≤ 2、`active` ≤ 2、部队名牌 ≤ 2（可在 `story.limits` 按题材显式覆盖）。超出时运行时报错，不静默裁掉。
+
+## markers 坐标动态符号 {#markers}
+
+```json
+{ "id": "pulse-nx", "kind": "pulse", "lngLat": [106.27, 38.47], "t0": 0.4, "t1": 4.8, "color": "#f0c451" }
+{ "id": "dots-hui", "kind": "dot-cloud", "points": [[106.28, 38.48], [106.20, 37.98]], "t0": 17.6, "t1": 24, "color": "#2ea043", "reveal": 2 }
+```
+
+六种全部由 `t` 纯函数驱动的地理坐标与氛围效果：`dot-cloud`（渐进浮现散点云）、`pulse`（同心脉冲波纹）、`cross`（红叉阻断/撤销标记）、`spark`（电焊/战火放射火花，支持定点或沿 `route` 行进）、`storm`（定向滚入烟尘风暴遮罩）、`sprite`（15 种复古 SVG 图标：`pin`/`flag`/`lock`/`train`/`star`/`shield`/`server`/`camp`/`cavalry`/`factory`/`mine`/`tree`/`cannon`/`ship`/`wheat`，支持定点或沿 `route` 行进）。
 
 番号的可信度另分四级：实 / 互证 / 一说 / 综述。不确定的写「约」或「一说」，不硬标。
 

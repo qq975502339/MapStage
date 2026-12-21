@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "id": "transnistria-vertical",
+  "duration": 30,
+  "fps": 30,
+  "limits": { "primary": 4, "reaction": 2, "active": 6, "names": 2 },
+  "look": { "basemap": "paper", "terrain": 0.9, "attribution": false },
+  "sites": [
+    { "id": "tiraspol", "name": "蒂拉斯波尔", "lngLat": [29.63, 46.84], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "chisinau", "name": "基希讷乌", "lngLat": [28.86, 47.01], "tier": "large", "style": "pill", "minZoom": 4.8, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "cobasna", "name": "科巴斯纳", "lngLat": [29.20, 47.76], "tier": "medium", "style": "pill", "minZoom": 5.8, "confidence": "A", "source": "OSM" },
+    { "id": "odesa", "name": "敖德萨", "lngLat": [30.73, 46.48], "tier": "large", "style": "pill", "minZoom": 4.4, "confidence": "A", "source": "OSM" },
+    { "id": "kyiv", "name": "基辅", "lngLat": [30.52, 50.45], "tier": "large", "style": "pill", "maxZoom": 5.0, "confidence": "A", "source": "OSM" },
+    { "id": "moscow", "name": "莫斯科", "lngLat": [37.62, 55.75], "tier": "capital", "style": "pill", "maxZoom": 4.5, "confidence": "A", "source": "OSM" },
+    { "id": "bucharest", "name": "布加勒斯特", "lngLat": [26.10, 44.43], "tier": "medium", "style": "pill", "maxZoom": 5.2, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "dniester-lbl", "name": "德涅斯特河", "lngLat": [28.75, 47.88], "tier": "geo", "minZoom": 5.4, "confidence": "A", "source": "OSM" },
+    { "id": "blacksea-lbl", "name": "黑海", "lngLat": [31.5, 44.6], "tier": "geo", "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "ukraine-bg",
+      "geojson": "geo/easteurope/ukraine.geojson",
+      "labelLngLat": [32.8, 49.0],
+      "states": [
+        { "t0": 0, "t1": 11.2, "fill": "#d9b468", "opacity": 0.28, "stroke": "#8a6d32", "strokeWidth": 1.4, "label": "乌克兰", "labelColor": "#4a3816", "labelSize": 18 },
+        { "t0": 11.2, "t1": 17.2, "fill": "#d9b468", "opacity": 0.28, "stroke": "#8a6d32", "strokeWidth": 1.4 },
+        { "t0": 17.2, "t1": 30, "fill": "#d9b468", "opacity": 0.28, "stroke": "#8a6d32", "strokeWidth": 1.4, "label": "乌克兰", "labelColor": "#4a3816", "labelSize": 18 }
+      ]
+    },
+    {
+      "id": "romania-bg",
+      "geojson": "geo/easteurope/romania.geojson",
+      "labelLngLat": [25.2, 46.0],
+      "states": [
+        { "t0": 0, "t1": 11.2, "fill": "#6c89a6", "opacity": 0.34, "stroke": "#344e69", "strokeWidth": 1.4, "label": "罗马尼亚", "labelColor": "#203447", "labelSize": 17 },
+        { "t0": 11.2, "t1": 30, "fill": "#6c89a6", "opacity": 0.24, "stroke": "#344e69", "strokeWidth": 1.2, "label": "罗马尼亚", "labelColor": "#203447", "labelSize": 16 }
+      ]
+    },
+    {
+      "id": "bessarabia",
+      "geojson": "geo/easteurope/bessarabia.geojson",
+      "labelLngLat": [27.95, 47.42],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#5d85ad", "opacity": 0.56, "stroke": "#244361", "strokeWidth": 2.0 },
+        { "t0": 5.2, "t1": 11.2, "fill": "#5d85ad", "opacity": 0.56, "stroke": "#244361", "strokeWidth": 2.0, "label": "河西 · 比萨拉比亚", "labelSize": 14 },
+        { "t0": 11.2, "t1": 17.2, "fill": "#a84438", "opacity": 0.54, "stroke": "#5c1b14", "strokeWidth": 2.0, "label": "摩尔达维亚加盟共和国", "labelSize": 14, "labelLngLat": [28.55, 47.55] },
+        { "t0": 17.2, "t1": 19.4, "fill": "#5d85ad", "opacity": 0.48, "stroke": "#244361", "strokeWidth": 1.8, "label": "摩尔多瓦（河西）", "labelSize": 13 },
+        { "t0": 19.4, "t1": 23.2, "fill": "#5d85ad", "opacity": 0.48, "stroke": "#244361", "strokeWidth": 1.8 },
+        { "t0": 23.2, "t1": 26.4, "fill": "#5d85ad", "opacity": 0.48, "stroke": "#244361", "strokeWidth": 1.8, "label": "摩尔多瓦（河西）", "labelSize": 13 },
+        { "t0": 26.4, "t1": 30, "fill": "#5d85ad", "opacity": 0.48, "stroke": "#244361", "strokeWidth": 1.8 }
+      ]
+    },
+    {
+      "id": "transnistria",
+      "geojson": "geo/easteurope/transnistria.geojson",
+      "labelLngLat": [30.15, 47.28],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#c0272d", "opacity": 0.78, "stroke": "#5c0e11", "strokeWidth": 2.4 },
+        { "t0": 5.2, "t1": 11.2, "fill": "#c0272d", "opacity": 0.78, "stroke": "#5c0e11", "strokeWidth": 2.4, "label": "德左", "labelSize": 15, "labelLngLat": [30.00, 47.18] },
+        { "t0": 11.2, "t1": 17.2, "fill": "#a84438", "opacity": 0.68, "stroke": "#5c1b14", "strokeWidth": 2.0 },
+        { "t0": 17.2, "t1": 19.4, "fill": "#4d8ab8", "opacity": 0.72, "stroke": "#1b4363", "strokeWidth": 2.4, "pattern": "frost", "patternOpacity": 0.9, "label": "冻结“国中之国”", "labelSize": 14, "labelLngLat": [30.30, 47.34] },
+        { "t0": 19.4, "t1": 23.2, "fill": "#4d8ab8", "opacity": 0.72, "stroke": "#1b4363", "strokeWidth": 2.4, "pattern": "frost", "patternOpacity": 0.9 },
+        { "t0": 23.2, "t1": 26.4, "fill": "#c0272d", "opacity": 0.72, "stroke": "#5c0e11", "strokeWidth": 2.4, "pattern": "hatch", "patternOpacity": 0.75, "label": "德左困局", "labelSize": 14, "labelLngLat": [30.28, 47.34] },
+        { "t0": 26.4, "t1": 30, "fill": "#c0272d", "opacity": 0.72, "stroke": "#5c0e11", "strokeWidth": 2.4, "pattern": "hatch", "patternOpacity": 0.75 }
+      ]
+    },
+    {
+      "id": "budjak",
+      "geojson": "geo/easteurope/budjak.geojson",
+      "labelLngLat": [29.35, 45.52],
+      "states": [
+        { "t0": 11.2, "t1": 17.2, "fill": "#e0a23b", "opacity": 0.68, "stroke": "#8f1d16", "strokeWidth": 2.2, "strokeDash": [3, 2], "label": "出海口划给乌克兰", "labelColor": "#4a1b0e", "labelSize": 13 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 5.2, "label": "今天" },
+    { "t0": 5.2, "t1": 11.2, "label": "一河两岸" },
+    { "t0": 11.2, "t1": 17.2, "label": "1940年 · 强行拼接" },
+    { "t0": 17.2, "t1": 23.2, "label": "1992—2022 · 冻结与俄气" },
+    { "t0": 23.2, "t1": 30, "label": "2022—2025 · 封锁断供" }
+  ],
+  "routes": [
+    {
+      "id": "dist-moscow", "role": "background", "style": "ruler", "color": "#8f1d16",
+      "via": ["tiraspol", "moscow"], "curve": "none", "draw": [1.0, 3.0], "hold": 5.0, "width": 2.6,
+      "label": { "text": "auto", "mode": "visible" }
+    },
+    {
+      "id": "dniester-river", "role": "background", "style": "river-glow", "color": "#06b6d4",
+      "coords": [[28.3, 48.25], [28.95, 47.92], [29.10, 47.62], [29.14, 47.28], [29.46, 46.96], [29.60, 46.80], [30.15, 46.35]],
+      "curve": "none", "draw": [5.6, 8.2], "hold": 11.2, "width": 3.4
+    },
+    {
+      "id": "dniester-stitch", "role": "background", "style": "stitch", "color": "#7a1414", "stitchCount": 14, "stitchSize": 0.14,
+      "coords": [[28.85, 47.95], [29.10, 47.62], [29.14, 47.28], [29.46, 46.96], [29.68, 46.72]],
+      "curve": "none", "draw": [12.8, 15.2], "hold": 17.2, "width": 2.6
+    },
+    {
+      "id": "gas-pipe", "role": "primary", "style": "flow", "color": "#0ea5e9", "bend": -0.14,
+      "via": ["moscow", "tiraspol"], "draw": [19.8, 22.0], "hold": 30, "width": 3.2
+    },
+    {
+      "id": "east-cordon", "role": "background", "style": "cordon", "color": "#e53e3e",
+      "coords": [[29.15, 48.02], [29.55, 47.55], [29.82, 47.02], [30.02, 46.60]],
+      "curve": "none", "draw": [23.6, 25.4], "hold": 30, "width": 3.0
+    }
+  ],
+  "markers": [
+    { "id": "mine-dz", "kind": "sprite", "icon": "mine", "lngLat": [29.63, 46.84], "t0": 0.4, "t1": 4.8, "color": "#1f1a16", "size": 34 },
+    { "id": "pulse-dz", "kind": "pulse", "lngLat": [29.63, 46.84], "t0": 0.4, "t1": 4.8, "color": "#c0272d", "size": 70 },
+    { "id": "wheat-w", "kind": "sprite", "icon": "wheat", "lngLat": [28.45, 46.85], "t0": 6.8, "t1": 11.0, "color": "#d97706", "size": 30 },
+    { "id": "fac-e", "kind": "sprite", "icon": "factory", "lngLat": [29.45, 47.45], "t0": 7.4, "t1": 11.0, "color": "#991b1b", "size": 30 },
+    { "id": "lock-sea", "kind": "sprite", "icon": "lock", "lngLat": [29.65, 45.95], "t0": 12.2, "t1": 17.0, "color": "#991b1b", "size": 32, "text": "锁在内陆" },
+    { "id": "spark-92", "kind": "spark", "lngLat": [29.48, 46.83], "t0": 17.6, "t1": 19.6, "color": "#e53e3e", "size": 60, "text": "1992 本德尔战火" },
+    { "id": "shield-odesa", "kind": "sprite", "icon": "shield", "lngLat": [30.73, 46.48], "t0": 24.4, "t1": 27.0, "color": "#2563eb", "size": 32, "text": "乌军设防" },
+    { "id": "cross-gas", "kind": "cross", "lngLat": [34.2, 51.6], "t0": 27.4, "t1": 30, "color": "#c0272d", "size": 44, "text": "2025 俄气断供" }
+  ],
+  "beats": [
+    { "t": 0, "active": ["tiraspol"] },
+    { "t": 5.2, "active": ["chisinau", "tiraspol"] },
+    { "t": 11.2, "active": ["tiraspol"] },
+    { "t": 17.2, "active": ["tiraspol", "cobasna"] },
+    { "t": 23.2, "active": ["tiraspol", "odesa"] },
+    { "t": 27.0, "active": ["tiraspol", "moscow"] }
+  ],
+  "shots": [
+    { "t": 0,    "center": [32.5, 50.2], "zoom": 3.85, "pitch": 10 },
+    { "t": 5.2,  "center": [29.1, 47.0], "zoom": 6.15, "pitch": 16, "move": 2.2 },
+    { "t": 11.2, "center": [29.0, 46.9], "zoom": 6.05, "pitch": 16, "move": 2.2 },
+    { "t": 17.2, "center": [29.3, 47.2], "zoom": 6.30, "pitch": 16, "move": 2.2 },
+    { "t": 20.2, "center": [33.0, 50.5], "zoom": 4.00, "pitch": 10, "move": 2.2 },
+    { "t": 23.4, "center": [29.7, 46.9], "zoom": 6.10, "pitch": 16, "move": 2.2 },
+    { "t": 27.2, "center": [33.0, 50.5], "zoom": 4.00, "pitch": 10, "move": 2.2 }
+  ],
+  "cards": [
+    { "t0": 0.4,  "t1": 4.4,  "kind": "place", "text": "德左", "sub": "乌克兰西边的亲俄“国中之国”" },
+    { "t0": 14.5, "t1": 17.0, "kind": "stamp", "text": "硬缝一起" },
+    { "t0": 27.6, "t1": 30.0, "kind": "stamp", "text": "能源断供" }
+  ],
+  "compliance": { "profile": "cn-video", "regionFills": true }
+}

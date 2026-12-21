@@ -27,7 +27,7 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 
 1. **问清三件事**（缺就问，不猜）：起止与经停点、时长或对应口播、用在哪个视频工程 / 宿主。
 2. **坐标**：优先工程里的坐标表，其次 OSM / Nominatim（要人工核）。WGS84 `[lng, lat]`；不确定的点 `confidence: "C"` + `approx: true`，不精确落点。
-3. **写 story.json**：`sites` → `routes`（`side` 定阵营色，`role` 定主次，`draw` 定行进窗口）→ `beats`（地名三态）→ `shots`（用 `fit` 给地点，让运行时按安全区反算，不手写机位）。按 [story-spec.md](references/story-spec.md) 的校验清单自查。
+3. **写 story.json**：`sites`（支持 `geo`/`region` 自然与参照注记、`style: "pill"`、`minZoom`/`maxZoom`）→ `regions`（历史疆域多边形填色/双色阶/虚线套叠，支持内置 381 省市或 `runtime/build-regions.py` 拼装 GeoJSON）→ `eras`（时代状态机，同步年代胶囊与古今城名）→ `routes`（支持 `march`/`rail`/`ruler`/`flow`/`cut` 样式）→ `markers`（`dot-cloud`/`pulse`/`cross`/`sprite`）→ `beats`（地名三态）→ `shots`（用 `fit` 给地点，竖屏自动套用竖屏安全区）。按 [story-spec.md](references/story-spec.md) 的校验清单自查。
 4. **选底图**：默认 `parchment` 皮肤 + 真实地形 1.0（夸张 ≤ 2.0）。要换地面风格用 `story.look.basemap`（`natural` / `atlas` / `paper` / `ink` / `qinglv` / `nightlights` / `dusk`，用途见 [look.md#basemap](references/look.md#basemap)）；夜景的夜光是 GeoNames 模拟的，不能当实测数据讲。要精调就让用户开调参台 `/studio/` 导出 preset v3。
 5. **起预览**：宿主页面走 HTTP（不能 `file://`）。先看端口上是否已有服务，有就复用。本地官网 / 示例：`node site/serve.mjs`（8770）。
 6. **低清预览**：960×540@10 给用户看节奏、构图；跑合规自检。**停在这里等用户确认。**
@@ -57,8 +57,12 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 - 录制前预缓存所有机位（冷缓存第一遍与之后的帧不一致）。
 - `pixelRatio: 1`、`raster-fade-duration: 0`；无头 Chrome 加 `--disable-gpu-rasterization`。
 - 调参台 `/studio/`（`tuner/`）只调参，**永远不做终版渲染宿主**。
-- 出片走 `runtime/render.mjs`：先 `preview`（960×540）给人看，`approve` 之后才 `final`（1080p）；确认后数据改了会拒绝。
+- 出片走 `runtime/render.mjs`（横屏）或 `runtime/render-video.py` + `runtime/build-audio.py`（竖屏成品 + 配音/音效/自动闪避 BGM，长片加 `--fast`）。
 - HyperFrames 不要直接跑活地图（实测黑底），把烘好的视频当 `<video>` 合成；Remotion 用 `templates/remotion/MapStageScene.tsx`。
+
+**高精 SVG 图标、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
+- **通用内置库**：`mapstage-story.js` 内置 21 种 64×64 多层手绘风地图图标（`train/ship/tank/plane/cannon/factory/town/tunnel/bridge/fort/mine/wheat/tree/cavalry/camp/shield/flag/lock/star/server/pin` + 多层爆炸云 `spark`）；`mapstage-pack.js` 内置 10 种 110×122 角色原型（`official/emperor/general/noble/scholar/worker/farmer/merchant/knight/narrator`）以及 `treaty`（羊皮卷轴条约卡）、`bar-chart`（SVG 刻度网格柱状图）、`fact`（支持 `sparkline` 微趋势图）。
+- **按主题定制专属 SVG（免改引擎源码）**：遇到特定题材独有的器物、建筑、载具或历史人物（如漕船、运河闸口、火箭、光伏风电、油井、特定朝代服饰将领），**按同一套粗墨线手绘风规范（`#181410` 2~2.6px 轮廓 + 多层配色阴影）直接为该视频定制专属 SVG**：地图图标放 `story.icons`（或标点 `markers[].svg` / `markers[].src`），角色立绘放 `pack.avatars`（或气泡 `bubbles[].svg` / `bubbles[].src`）。
 
 **地形与瓦片**（见 [look.md](references/look.md)）
 - raster-dem 源必须 `encoding: "terrarium"`（默认 Mapterhorn，备选 AWS Terrarium）。MapLibre ≥ 5 山影与地形共用一个 source id；`terrain.dualSource: true` 恢复两源。

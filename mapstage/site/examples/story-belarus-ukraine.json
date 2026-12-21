@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "id": "belarus-ukraine-vertical",
+  "duration": 30,
+  "fps": 30,
+  "limits": { "primary": 4, "reaction": 2, "active": 6, "names": 2 },
+  "look": { "basemap": "paper", "terrain": 0.8, "attribution": false },
+  "sites": [
+    { "id": "minsk", "name": "明斯克", "lngLat": [27.57, 53.90], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "brest", "name": "布列斯特", "lngLat": [23.69, 52.10], "tier": "medium", "style": "pill", "minZoom": 4.6, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "gomel", "name": "戈梅利", "lngLat": [30.98, 52.43], "tier": "medium", "style": "pill", "minZoom": 4.4, "confidence": "A", "source": "OSM" },
+    { "id": "kyiv", "name": "基辅", "lngLat": [30.52, 50.45], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "lviv", "name": "利沃夫", "lngLat": [24.03, 49.84], "tier": "large", "style": "pill", "minZoom": 3.8, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "donetsk", "name": "顿巴斯", "lngLat": [37.80, 48.02], "tier": "large", "style": "pill", "minZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "warsaw", "name": "华沙", "lngLat": [21.01, 52.23], "tier": "large", "style": "pill", "minZoom": 3.6, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "moscow", "name": "莫斯科", "lngLat": [37.62, 55.75], "tier": "capital", "style": "pill", "maxZoom": 4.5, "confidence": "A", "source": "OSM" },
+    { "id": "blacksea", "name": "黑海", "lngLat": [33.5, 43.8], "tier": "geo", "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "plc-bg",
+      "geojson": "geo/easteurope/plc.geojson",
+      "labelLngLat": [23.8, 53.5],
+      "states": [
+        { "t0": 5.2, "t1": 11.2, "fill": "#d48b9c", "opacity": 0.34, "stroke": "#803b4c", "strokeWidth": 1.6, "label": "波兰-立陶宛联邦", "labelColor": "#4d1a26", "labelSize": 16 }
+      ]
+    },
+    {
+      "id": "austria-bg",
+      "geojson": "geo/easteurope/austria-hungary.geojson",
+      "labelLngLat": [21.5, 48.2],
+      "states": [
+        { "t0": 7.4, "t1": 11.2, "fill": "#6c639c", "opacity": 0.44, "stroke": "#332c5c", "strokeWidth": 1.6, "label": "奥地利（亲欧高地）", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "belarus-solid",
+      "geojson": "geo/easteurope/belarus.geojson",
+      "labelLngLat": [28.0, 52.8],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#3c754d", "opacity": 0.68, "stroke": "#f0c451", "strokeWidth": 2.6, "label": "白俄罗斯（铁板一块）", "labelSize": 15 },
+        { "t0": 5.2, "t1": 11.2, "fill": "transparent", "opacity": 0, "stroke": "#fff8ec", "strokeWidth": 2.0, "strokeDash": [4, 3], "label": "今白俄罗斯", "labelSize": 13, "labelLngLat": [28.3, 52.7] },
+        { "t0": 17.2, "t1": 23.2, "fill": "#362b26", "opacity": 0.66, "stroke": "#f59e0b", "strokeWidth": 2.2, "pattern": "hatch", "patternOpacity": 0.72, "label": "战火焊合", "labelSize": 16, "labelLngLat": [28.8, 53.0] },
+        { "t0": 23.2, "t1": 26.2, "fill": "#3c754d", "opacity": 0.68, "stroke": "#f0c451", "strokeWidth": 2.6 },
+        { "t0": 26.2, "t1": 30, "fill": "#3c754d", "opacity": 0.68, "stroke": "#f0c451", "strokeWidth": 2.6, "label": "白俄：观念断层", "labelSize": 15, "labelLngLat": [28.0, 54.85] }
+      ]
+    },
+    {
+      "id": "belarus-w",
+      "geojson": "geo/easteurope/belarus-west.geojson",
+      "labelLngLat": [25.2, 53.3],
+      "states": [
+        { "t0": 11.2, "t1": 17.2, "fill": "#d97d94", "opacity": 0.58, "stroke": "#782b3e", "strokeWidth": 2.0, "label": "西白俄（波兰）", "labelSize": 13 }
+      ]
+    },
+    {
+      "id": "belarus-e",
+      "geojson": "geo/easteurope/belarus-east.geojson",
+      "labelLngLat": [29.6, 53.6],
+      "states": [
+        { "t0": 11.2, "t1": 17.2, "fill": "#b54438", "opacity": 0.60, "stroke": "#5c1710", "strokeWidth": 2.0, "label": "东白俄（苏联）", "labelSize": 13 }
+      ]
+    },
+    {
+      "id": "ukraine-bg",
+      "geojson": "geo/easteurope/ukraine.geojson",
+      "labelLngLat": [32.2, 47.7],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#d4b26a", "opacity": 0.36, "stroke": "#7d6124", "strokeWidth": 1.6 },
+        { "t0": 5.2, "t1": 11.2, "fill": "transparent", "opacity": 0, "stroke": "#fff8ec", "strokeWidth": 2.0, "strokeDash": [4, 3], "label": "今乌克兰", "labelSize": 14, "labelLngLat": [31.5, 49.0] },
+        { "t0": 23.2, "t1": 30, "fill": "#d4b26a", "opacity": 0.30, "stroke": "#7d6124", "strokeWidth": 1.4, "label": "乌克兰：地理断层", "labelColor": "#3a2412", "labelSize": 15 }
+      ]
+    },
+    {
+      "id": "ukraine-w",
+      "geojson": "geo/easteurope/ukraine-west.geojson",
+      "labelLngLat": [24.6, 48.85],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#4a6fa5", "opacity": 0.66, "stroke": "#1f3a61", "strokeWidth": 2.0, "label": "亲欧西乌", "labelSize": 13 },
+        { "t0": 7.4, "t1": 11.2, "fill": "#5a4d94", "opacity": 0.68, "stroke": "#281e54", "strokeWidth": 2.0, "label": "加利西亚", "labelSize": 13 },
+        { "t0": 26.2, "t1": 30, "fill": "#4a6fa5", "opacity": 0.66, "stroke": "#1f3a61", "strokeWidth": 2.0, "label": "西：奥匈底子", "labelSize": 13 }
+      ]
+    },
+    {
+      "id": "ukraine-e",
+      "geojson": "geo/easteurope/ukraine-donbas.geojson",
+      "labelLngLat": [36.8, 49.25],
+      "states": [
+        { "t0": 0, "t1": 5.2, "fill": "#b54438", "opacity": 0.66, "stroke": "#5c1710", "strokeWidth": 2.0, "label": "亲俄东乌", "labelSize": 13 },
+        { "t0": 8.4, "t1": 11.2, "fill": "#b54438", "opacity": 0.68, "stroke": "#5c1710", "strokeWidth": 2.0, "label": "顿巴斯重工", "labelSize": 13 },
+        { "t0": 26.2, "t1": 30, "fill": "#b54438", "opacity": 0.66, "stroke": "#5c1710", "strokeWidth": 2.0, "label": "东：沙俄遗产", "labelSize": 13 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 5.2, "label": "今天" },
+    { "t0": 5.2, "t1": 11.2, "label": "1772—1795 · 三次瓜分" },
+    { "t0": 11.2, "t1": 17.2, "label": "1921年 · 一刀两半" },
+    { "t0": 17.2, "t1": 23.2, "label": "1941—1944 · 战火焊合" },
+    { "t0": 23.2, "t1": 26.2, "label": "1950—1980s · 总装车间" },
+    { "t0": 26.2, "t1": 30, "label": "今天 · 两种裂痕" }
+  ],
+  "routes": [
+    {
+      "id": "ukr-tear-0", "role": "background", "style": "slash", "color": "#1f1a16", "jitter": 0.24,
+      "coords": [[29.2, 51.4], [30.2, 49.0], [31.5, 46.6]],
+      "curve": "none", "draw": [1.0, 2.4], "hold": 5.2, "width": 3.4
+    },
+    {
+      "id": "riga-slash", "role": "background", "style": "slash", "color": "#f59e0b", "jitter": 0,
+      "coords": [[27.15, 55.8], [27.15, 53.7], [27.15, 51.6]],
+      "curve": "none", "draw": [11.6, 13.0], "hold": 20.5, "width": 3.8
+    },
+    {
+      "id": "oil-supply", "role": "primary", "style": "flow", "color": "#f59e0b", "bend": 0.14,
+      "via": ["moscow", "minsk"], "draw": [23.4, 25.2], "hold": 26.2, "width": 3.4
+    },
+    {
+      "id": "ukr-tear-end", "role": "background", "style": "slash", "color": "#c0272d", "jitter": 0.26,
+      "coords": [[29.2, 51.4], [30.2, 49.0], [31.5, 46.6]],
+      "curve": "none", "draw": [26.6, 28.0], "hold": 30, "width": 3.6
+    }
+  ],
+  "markers": [
+    { "id": "fac-donbas", "kind": "sprite", "icon": "factory", "lngLat": [37.80, 48.02], "t0": 8.6, "t1": 11.2, "color": "#991b1b", "size": 30 },
+    { "id": "weld-spark", "kind": "spark", "route": "riga-slash", "t0": 17.6, "t1": 20.4, "color": "#f59e0b", "size": 68 },
+    { "id": "fac-w1", "kind": "sprite", "icon": "factory", "lngLat": [24.2, 52.4], "t0": 23.6, "t1": 26.2, "color": "#2f855a", "size": 28 },
+    { "id": "fac-c1", "kind": "sprite", "icon": "factory", "lngLat": [27.57, 53.15], "t0": 23.9, "t1": 26.2, "color": "#2f855a", "size": 32, "text": "全苏总装车间" },
+    { "id": "fac-e1", "kind": "sprite", "icon": "factory", "lngLat": [30.8, 52.8], "t0": 24.2, "t1": 26.2, "color": "#2f855a", "size": 28 },
+    { "id": "cross-blr-split", "kind": "cross", "lngLat": [27.8, 52.65], "t0": 27.6, "t1": 30, "color": "#c0272d", "size": 44, "text": "国土切不开" }
+  ],
+  "beats": [
+    { "t": 0, "active": ["minsk", "kyiv"] },
+    { "t": 5.2, "active": ["lviv", "donetsk"] },
+    { "t": 11.2, "active": ["minsk", "brest"] },
+    { "t": 17.2, "active": ["minsk"] },
+    { "t": 23.2, "active": ["minsk", "brest", "gomel"] },
+    { "t": 26.2, "active": ["minsk", "kyiv"] }
+  ],
+  "shots": [
+    { "t": 0,    "center": [29.5, 51.0], "zoom": 4.05, "pitch": 10 },
+    { "t": 5.2,  "center": [28.0, 50.5], "zoom": 3.85, "pitch": 10, "move": 2.2 },
+    { "t": 11.2, "center": [27.5, 53.6], "zoom": 5.05, "pitch": 14, "move": 2.2 },
+    { "t": 17.2, "center": [27.5, 53.6], "zoom": 5.05, "pitch": 14, "move": 2.2 },
+    { "t": 23.2, "center": [29.5, 53.8], "zoom": 4.35, "pitch": 12, "move": 2.2 },
+    { "t": 26.4, "center": [29.5, 51.0], "zoom": 4.05, "pitch": 10, "move": 2.2 }
+  ],
+  "cards": [
+    { "t0": 0.4,  "t1": 4.4,  "kind": "place", "text": "白俄 vs 乌克兰", "sub": "同一条夹缝 · 两种命运" },
+    { "t0": 13.6, "t1": 16.8, "kind": "stamp", "text": "一刀两半" },
+    { "t0": 19.6, "t1": 22.8, "kind": "stamp", "text": "战火焊合" }
+  ],
+  "compliance": { "profile": "cn-video", "regionFills": true }
+}
