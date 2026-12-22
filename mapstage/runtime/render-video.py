@@ -107,9 +107,13 @@ def main():
     ap.add_argument("--layout", choices=["full", "split"], default=None, help="覆盖 pack.json 中的 full/split 版式")
     ap.add_argument("--audio", default="", help="可选音频文件路径（MP3/WAV/M4A）")
     ap.add_argument("--auto-audio", action="store_true", help="自动调用 build-audio.py 生成配音(TTS) + SFX + 自动闪避 BGM 并混入成品")
-    ap.add_argument("--voice", default="zh-CN-YunxiNeural", help="配合 --auto-audio 使用的 Edge Neural 语音名")
-    ap.add_argument("--rate", default="+22%", help="配合 --auto-audio 使用的 TTS 语速")
+    ap.add_argument("--tts-provider", choices=["auto", "edge", "doubao"], default="auto", help="配音引擎：auto / edge / doubao（豆包语音大模型）")
+    ap.add_argument("--tts-resource-id", default="", help="豆包 X-Api-Resource-Id（默认读取 .env.local 或 seed-tts-2.0）")
+    ap.add_argument("--voice", default="", help="配音音色：Edge 如 zh-CN-YunxiNeural；豆包如 doubao-xiaoming")
+    ap.add_argument("--rate", default="+20%", help="配合 --auto-audio 使用的 TTS 语速")
     ap.add_argument("--bgm", default="", help="配合 --auto-audio 使用的自定义 BGM 音频文件")
+    ap.add_argument("--avatar-image", default="", help="可选主讲人形象图（自动调用 Vidu S3 非实时数字人生成口播视频并填入底部口播槽位）")
+    ap.add_argument("--avatar-resolution", choices=["720p", "1080p"], default="720p", help="Vidu S3 数字人输出分辨率")
     ap.add_argument("--contact", default="", help="可选输出抽样拼图路径（短片8帧，长片16帧）")
     ap.add_argument("--fast", action="store_true", help="开启长片极速渲染（seekFast + MJPEG管道，速度提升3~5倍）")
     ap.add_argument("--from", dest="t_from", type=float, default=0.0)
@@ -123,6 +127,7 @@ def main():
 
     # 若指定 --auto-audio，先一键合成配音 + 音效 + 自动闪避 BGM
     audio_file = args.audio
+    voice_only_file = ""
     if args.auto_audio:
         if not args.pack:
             raise ValueError("--auto-audio 需要同时指定 --pack")
@@ -132,17 +137,46 @@ def main():
             sys.executable, str(REPO / "mapstage" / "runtime" / "build-audio.py"),
             "--pack", str(site_dir / args.pack),
             "--story", str(site_dir / args.story),
-            "--voice", args.voice,
+            "--provider", args.tts_provider,
             "--rate", args.rate,
             "--srt", str(out_mp4.with_suffix(".srt")),
             "--out", str(auto_m4a),
         ]
+        if args.voice:
+            cmd_a += ["--voice", args.voice]
+        if args.tts_resource_id:
+            cmd_a += ["--resource-id", args.tts_resource_id]
         if args.bgm:
             cmd_a += ["--bgm", args.bgm]
+        if args.avatar_image:
+            voice_only_p = out_mp4.with_name(out_mp4.stem + "_voice_only.mp3")
+            cmd_a += ["--voice-only", str(voice_only_p)]
+            voice_only_file = str(voice_only_p)
         res_a = subprocess.run(cmd_a)
         if res_a.returncode != 0:
             raise RuntimeError("build-audio.py 音频合成失败")
         audio_file = str(auto_m4a)
+
+    # 若指定 --avatar-image，调用 Vidu S3 非实时数字人生成口播视频并挂入 pack.pip.src
+    if args.avatar_image:
+        if not args.pack:
+            raise ValueError("--avatar-image 需要同时指定 --pack")
+        drive_audio = voice_only_file or audio_file
+        if not drive_audio:
+            raise ValueError("--avatar-image 需要同时指定 --audio 或 --auto-audio 作为驱动音频")
+        avatar_mp4 = out_mp4.with_name(out_mp4.stem + "_avatar.mp4")
+        site_dir = REPO / "mapstage" / "site"
+        cmd_av = [
+            sys.executable, str(REPO / "mapstage" / "runtime" / "build-avatar.py"),
+            "--image", str(Path(args.avatar_image).resolve()),
+            "--audio", str(Path(drive_audio).resolve()),
+            "--resolution", args.avatar_resolution,
+            "--out", str(avatar_mp4),
+            "--write-pack", str(site_dir / args.pack),
+        ]
+        res_av = subprocess.run(cmd_av)
+        if res_av.returncode != 0:
+            raise RuntimeError("build-avatar.py Vidu S3 数字人生成失败")
 
     base_url, server_proc = ensure_server(args.port)
     if args.pack:

@@ -20,6 +20,7 @@ MapStage Phase 3 — 自动化配音（Neural TTS）+ 自动对齐 + 纪录片�
 """
 import argparse
 import asyncio
+import base64
 import json
 import math
 import os
@@ -27,6 +28,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +39,110 @@ import soundfile as sf
 from scipy import signal
 
 SR = 48000
+REPO = Path(__file__).resolve().parents[2]
+
+DOUBAO_TTS3_BASE = "https://voice.cn-beijing.volces.com/api/v3/text-to-speech"
+DOUBAO_VOICE_PRESETS = {
+    "doubao-yichen": "multi_male_ruyayichen_v3_uranus_bigtts",      # 儒雅逸辰 3.0（历史人文解说首选）
+    "doubao-yunzhou": "multi_male_m191_v3_uranus_bigtts",           # 云舟 3.0（沉稳新闻/科普男声）
+    "doubao-boke": "multi_male_shenyeboke_v3_uranus_bigtts",        # 深夜播客 3.0（磁性叙事男声）
+    "doubao-taocheng": "multi_male_taocheng_v3_uranus_bigtts",      # 陶橙 3.0（轻快科普男声）
+    "doubao-tuanzi": "multi_female_tuanzi_v3_uranus_bigtts",        # 团子 3.0（自然女声）
+    "doubao-zhixing": "multi_female_zhixingnv_v3_uranus_bigtts",    # 知性女声 3.0
+}
+
+
+def load_local_env():
+    """从仓库根 .env.local / .env 自动读取私密配置（不覆盖已有环境变量）。"""
+    for fname in (".env.local", ".env"):
+        p = REPO / fname
+        if not p.exists():
+            continue
+        for ln in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            s = ln.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k and k not in os.environ:
+                os.environ[k] = v
+
+
+def rate_str_to_speed_mult(rate_str: str) -> float:
+    """将 '+20%' / '-10%' 语速转为豆包 Seed-TTS 3.0 speed 倍率（范围 [0.5, 2.0]）。"""
+    m = re.match(r"^\s*([+-]?\d+(?:\.\d+)?)\s*%?\s*$", str(rate_str or "0"))
+    if not m:
+        return 1.0
+    val = float(m.group(1))
+    spd = 1.0 + val / 100.0
+    return round(max(0.5, min(2.0, spd)), 3)
+
+
+def synth_doubao_tts(text, out_mp3, speaker, rate, api_key, model_id="doubao-seed-tts-3.0",
+                     instructions=None, session_id=""):
+    """调用火山引擎豆包语音合成大模型 3.0 HTTP 单向流式接口（voice.cn-beijing.volces.com）。"""
+    if not api_key:
+        raise RuntimeError("未配置 VOLC_SPEECH_API_KEY（请在仓库根 .env.local 中填写）")
+    voice_id = DOUBAO_VOICE_PRESETS.get(speaker, speaker)
+    speed = rate_str_to_speed_mult(rate)
+    voice_settings = {
+        "speed": speed,
+        "volume": 1.0,
+        "fidelity_boost": True,
+    }
+    if instructions:
+        voice_settings["instructions"] = [instructions] if isinstance(instructions, str) else list(instructions)
+    payload = {
+        "text": text,
+        "model_id": model_id or "doubao-seed-tts-3.0",
+        "output_format": {
+            "format": "mp3",
+            "sample_rate": 24000,
+            "bit_rate": 160000,
+        },
+        "voice_settings": voice_settings,
+        "enable_subtitle": False,
+    }
+    if session_id:
+        payload["session_id"] = session_id
+
+    base = os.environ.get("VOLC_SPEECH_BASE_URL", DOUBAO_TTS3_BASE).rstrip("/")
+    url = f"{base}/{urllib.parse.quote(voice_id, safe='')}/streaming"
+    headers = {
+        "Content-Type": "application/json",
+        "X-Api-Key": api_key,
+        "X-Request-Id": str(uuid.uuid4()),
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            audio_bytes = bytearray()
+            err_obj = None
+            for raw_ln in resp:
+                ln = raw_ln.decode("utf-8", errors="replace").strip()
+                if not ln:
+                    continue
+                obj = json.loads(ln)
+                ev = obj.get("event")
+                if ev == "audio" and obj.get("audio"):
+                    audio_bytes.extend(base64.b64decode(obj["audio"]))
+                elif ev == "error":
+                    err_obj = obj.get("error") or obj
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"豆包 TTS 3.0 HTTP {e.code}: {detail}")
+
+    if err_obj:
+        raise RuntimeError(f"豆包 TTS 3.0 错误: {err_obj}")
+    if not audio_bytes:
+        raise RuntimeError("豆包 TTS 3.0 未返回音频数据")
+    Path(out_mp3).write_bytes(bytes(audio_bytes))
 
 
 def find_ffmpeg():
@@ -310,19 +419,43 @@ def mix_into(stereo_buf, mono_or_stereo, t_sec, gain=1.0):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="MapStage Phase 3: TTS 配音 + SFX + 自动闪避 BGM 混音器")
+    load_local_env()
+    ap = argparse.ArgumentParser(description="MapStage Phase 3: TTS 配音（Edge / 豆包 Seed-TTS）+ SFX + 自动闪避 BGM 混音器")
     ap.add_argument("--pack", required=True, help="pack.json 路径")
     ap.add_argument("--story", default="", help="可选 story.json 路径（用于自动提取切割/火花/红叉音效节点）")
     ap.add_argument("--out", required=True, help="输出音频路径（.m4a / .mp3 / .wav）")
-    ap.add_argument("--voice", default="zh-CN-YunxiNeural", help="Edge Neural 语音名（默认 zh-CN-YunxiNeural）")
-    ap.add_argument("--rate", default="+22%", help="TTS 基础语速（短视频讲解推荐 +20%~+25%）")
+    ap.add_argument("--provider", choices=["auto", "edge", "doubao"], default="auto", help="TTS 引擎：edge / doubao（豆包语音合成大模型 3.0）/ auto")
+    ap.add_argument("--voice", default="", help="语音名：Edge 如 zh-CN-YunxiNeural；豆包 3.0 如 doubao-yichen / doubao-yunzhou / multi_male_ruyayichen_v3_uranus_bigtts")
+    ap.add_argument("--resource-id", default="", help="豆包模型 ID（默认 doubao-seed-tts-3.0）")
+    ap.add_argument("--instructions", default="", help="豆包 TTS 3.0 表达指令，例如 '沉稳有力、娓娓道来'")
+    ap.add_argument("--rate", default="+18%", help="TTS 基础语速（短视频讲解推荐 +15%~+20%）")
     ap.add_argument("--bgm", default="", help="可选自定义 BGM 音频文件（不填则自动生成温润纪录片铺底音乐）")
     ap.add_argument("--no-bgm", action="store_true", help="关闭背景音乐")
     ap.add_argument("--no-sfx", action="store_true", help="关闭动作音效")
+    ap.add_argument("--voice-only", default="", help="可选额外导出纯人声干音文件（无BGM/无SFX，专供 Vidu S3 非实时数字人口型驱动）")
+    ap.add_argument("--fallback-edge", action="store_true", help="豆包调用失败时自动降级到 Edge TTS（默认显式报错）")
     ap.add_argument("--auto-align", action="store_true", help="按真实 TTS 时长重排字幕时间轴")
     ap.add_argument("--write-pack", default="", help="配合 --auto-align 输出重排后的 pack.json")
     ap.add_argument("--srt", default="", help="可选导出 SRT 字幕文件路径")
     args = ap.parse_args()
+
+    # 解析 provider 与默认音色（配置了 VOLC_SPEECH_API_KEY 时 auto 默认优先用豆包 TTS 3.0）
+    volc_key = os.environ.get("VOLC_SPEECH_API_KEY", "").strip()
+    model_id = (args.resource_id or os.environ.get("VOLC_SPEECH_MODEL_ID") or "doubao-seed-tts-3.0").strip()
+    voice_arg = args.voice.strip()
+    if args.provider == "auto":
+        if voice_arg in DOUBAO_VOICE_PRESETS or "_bigtts" in voice_arg or voice_arg.startswith(("multi_", "zh_male_", "zh_female_")):
+            provider = "doubao"
+        elif not voice_arg and volc_key:
+            provider = "doubao"
+        else:
+            provider = "edge"
+    else:
+        provider = args.provider
+
+    if not voice_arg:
+        voice_arg = "doubao-yichen" if provider == "doubao" else "zh-CN-YunxiNeural"
+    doubao_session_id = str(uuid.uuid4()) if provider == "doubao" else ""
 
     ffmpeg = find_ffmpeg()
     pack_path = Path(args.pack).resolve()
@@ -337,10 +470,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ms_audio_") as tmp:
         tmp_dir = Path(tmp)
         raw_clips = []
-        used_engine = "edge_tts"
+        used_engine = "doubao_tts" if provider == "doubao" else "edge_tts"
 
         # 1. 逐句合成语音
-        print(f"[tts] synthesizing {len(captions)} captions with {args.voice} (rate={args.rate})...", flush=True)
+        real_voice = DOUBAO_VOICE_PRESETS.get(voice_arg, voice_arg) if provider == "doubao" else voice_arg
+        print(f"[tts] provider={provider} | voice={real_voice} | captions={len(captions)} | rate={args.rate}", flush=True)
         for idx, cap in enumerate(captions):
             txt = caption_plain_text(cap)
             tts_txt = tts_clean_text(txt)
@@ -355,18 +489,32 @@ def main():
             last_exc = None
             for attempt in range(3):
                 try:
-                    asyncio.run(synth_edge_tts(tts_txt, mp3_p, args.voice, args.rate))
+                    if provider == "doubao":
+                        synth_doubao_tts(tts_txt, mp3_p, real_voice, args.rate, volc_key, model_id,
+                                         instructions=args.instructions or None, session_id=doubao_session_id)
+                    else:
+                        asyncio.run(synth_edge_tts(tts_txt, mp3_p, real_voice, args.rate))
                     src_audio = mp3_p
                     tts_ok = True
                     break
                 except Exception as exc:
                     last_exc = exc
+                    if provider == "doubao" and "45000030" in str(exc):
+                        break
             if not tts_ok:
-                used_engine = "windows_sapi"
-                print(f"  [warn] edge_tts fallback on line {idx}: {last_exc}", flush=True)
-                sapi_wav = tmp_dir / f"cap_{idx:02d}_sapi.wav"
-                synth_windows_sapi(tts_txt, sapi_wav)
-                src_audio = sapi_wav
+                if provider == "doubao" and not args.fallback_edge:
+                    raise RuntimeError(f"豆包语音合成失败（第 {idx + 1} 句）：{last_exc}")
+                if provider == "doubao" and args.fallback_edge:
+                    print(f"  [warn] doubao fallback -> edge_tts on line {idx}: {last_exc}", flush=True)
+                    used_engine = "edge_tts(fallback)"
+                    asyncio.run(synth_edge_tts(tts_txt, mp3_p, "zh-CN-YunxiNeural", args.rate))
+                    src_audio = mp3_p
+                else:
+                    used_engine = "windows_sapi"
+                    print(f"  [warn] edge_tts fallback on line {idx}: {last_exc}", flush=True)
+                    sapi_wav = tmp_dir / f"cap_{idx:02d}_sapi.wav"
+                    synth_windows_sapi(tts_txt, sapi_wav)
+                    src_audio = sapi_wav
 
             samples = decode_to_mono_48k(ffmpeg, src_audio, wav_p, atempo=1.0)
             dur_raw = len(samples) / SR
@@ -425,6 +573,24 @@ def main():
         kernel = np.ones(win, dtype=np.float32) / win
         smooth_speech = np.convolve(speech_mask, kernel, mode="same")
         duck_gain = (0.34 - 0.18 * np.clip(smooth_speech, 0.0, 1.0)).astype(np.float32)  # 无人声 ~-9dB，人声时自动压低 ~-16dB
+
+        # 3.5 可选导出纯人声干音（专供 Vidu S3 非实时数字人驱动口型，不含 BGM/SFX 避免干扰嘴型）
+        if args.voice_only:
+            vo_path = Path(args.voice_only).resolve()
+            vo_path.parent.mkdir(parents=True, exist_ok=True)
+            vo_wav = tmp_dir / "voice_only.wav"
+            sf.write(str(vo_wav), np.clip(vo_buf, -0.98, 0.98), SR, subtype="PCM_16")
+            if vo_path.suffix.lower() == ".wav":
+                shutil.copyfile(vo_wav, vo_path)
+            else:
+                v_codec = "libmp3lame" if vo_path.suffix.lower() == ".mp3" else "aac"
+                res_v = subprocess.run([
+                    ffmpeg, "-y", "-i", str(vo_wav),
+                    "-ac", "1", "-ar", "24000", "-c:a", v_codec, "-b:a", "128k", str(vo_path),
+                ], capture_output=True, text=True)
+                if res_v.returncode != 0:
+                    raise RuntimeError(f"纯人声导出失败: {res_v.stderr[-300:]}")
+            print(f"[voice-only] {vo_path} ({vo_path.stat().st_size / 1024:.1f} KB)", flush=True)
 
         # 4. 混入 BGM + 纪录片提示音效 SFX
         mix = vo_buf.copy()

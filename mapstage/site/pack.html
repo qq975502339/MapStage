@@ -124,7 +124,7 @@
         if (stage && stage.seekFast) await stage.seekFast(t);
         else if (stage) await stage.seek(t);
         if (bgVideo) await seekVideo(t);
-        if (packCtrl) packCtrl.render(t);
+        if (packCtrl) await packCtrl.seek(t);
         return t;
       };
       window.__mapstageRender = function (t) {

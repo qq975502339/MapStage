@@ -57,7 +57,7 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 - 录制前预缓存所有机位（冷缓存第一遍与之后的帧不一致）。
 - `pixelRatio: 1`、`raster-fade-duration: 0`；无头 Chrome 加 `--disable-gpu-rasterization`。
 - 调参台 `/studio/`（`tuner/`）只调参，**永远不做终版渲染宿主**。
-- 出片走 `runtime/render.mjs`（横屏）或 `runtime/render-video.py` + `runtime/build-audio.py`（竖屏成品 + 配音/音效/自动闪避 BGM，长片加 `--fast`）。
+- 出片走 `runtime/render.mjs`（横屏）或 `runtime/render-video.py` + `runtime/build-audio.py`（竖屏成品 + Edge/豆包语音 TTS + SFX + 自动闪避 BGM，长片加 `--fast`）；局部返修走 `site/review.html` 标注 + `runtime/patch-video.py` 局部重渲拼接；非实时数字人口播走 `runtime/build-avatar.py`（Vidu S3，密钥放 gitignored `.env.local`）。
 - HyperFrames 不要直接跑活地图（实测黑底），把烘好的视频当 `<video>` 合成；Remotion 用 `templates/remotion/MapStageScene.tsx`。
 
 **高精 SVG 图标、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
