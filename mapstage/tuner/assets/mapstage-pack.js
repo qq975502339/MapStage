@@ -1030,8 +1030,19 @@
       rootEl.appendChild(floatPipEl);
     }
 
-    function render(t) {
+    var curFocus3D = 0;
+
+    function setFocus3D(v) {
+      curFocus3D = clamp01(Number(v) || 0);
+      if (curFocus3D > 0.5) rootEl.setAttribute('data-focus3d', '1');
+      else rootEl.removeAttribute('data-focus3d');
+    }
+
+    function render(t, extra) {
       t = Math.max(0, Math.min(pack.duration, t));
+      if (extra && extra.focus3d != null) setFocus3D(extra.focus3d);
+      var hideIn3d = pack.hideCardsIn3d !== false;
+      var card3dAlpha = hideIn3d ? (1 - curFocus3D) : 1;
 
       if (bannerEl) {
         var bOn = inWindow(t, bannerWin[0], bannerWin[1], pack.duration);
@@ -1093,15 +1104,16 @@
         });
       }
 
-      // 紧凑补充卡片
+      // 紧凑补充卡片（3D 推演镜头时自动收敛呼吸，除非卡片显式 keepIn3d: true）
       ovMounts.forEach(function (m) {
         var ov = m.ov;
-        var on = inWindow(t, ov.t0, ov.t1, pack.duration);
+        var alpha3d = ov.keepIn3d ? 1 : card3dAlpha;
+        var on = inWindow(t, ov.t0, ov.t1, pack.duration) && alpha3d > 0.03;
         m.el.style.display = on ? 'block' : 'none';
         if (!on) return;
         var enter = easeOutCubic((t - ov.t0) / 0.28);
         var exit = (ov.t1 < pack.duration && t > ov.t1 - 0.2) ? clamp01((ov.t1 - t) / 0.2) : 1;
-        m.el.style.opacity = (enter * exit).toFixed(3);
+        m.el.style.opacity = (enter * exit * alpha3d).toFixed(3);
         var dx = m.slot === 'tl' || m.slot === 'bl' ? ((1 - enter) * -14).toFixed(1) : '0';
         var dy = m.slot === 'bottom' ? ((1 - enter) * 14).toFixed(1) : '0';
         if (m.slot === 'bottom') m.el.style.transform = 'translateX(-50%) translateY(' + dy + 'px)';
@@ -1122,15 +1134,16 @@
         }
       });
 
-      // 趣味人物小气泡贴纸（弹性弹入 + 讲话微幅点头）
+      // 趣味人物小气泡贴纸（弹性弹入 + 讲话微幅点头；3D 镜头自动收敛除非 keepIn3d）
       bubMounts.forEach(function (m) {
         var b = m.b;
-        var on = inWindow(t, b.t0, b.t1, pack.duration);
+        var alpha3d = b.keepIn3d ? 1 : card3dAlpha;
+        var on = inWindow(t, b.t0, b.t1, pack.duration) && alpha3d > 0.03;
         m.el.style.display = on ? 'flex' : 'none';
         if (!on) return;
         var enter = easeOutBack((t - b.t0) / 0.30);
         var exit = (b.t1 < pack.duration && t > b.t1 - 0.18) ? clamp01((b.t1 - t) / 0.18) : 1;
-        m.el.style.opacity = clamp01(enter * exit).toFixed(3);
+        m.el.style.opacity = clamp01(enter * exit * alpha3d).toFixed(3);
         var sc = (0.78 + 0.22 * enter).toFixed(3);
         var bob = (Math.sin((t - b.t0) * 11.5) * 2.4).toFixed(1);
         m.el.style.transform = 'scale(' + sc + ')';
@@ -1154,8 +1167,8 @@
       return t;
     }
 
-    function seek(t) {
-      render(t);
+    function seek(t, extra) {
+      render(t, extra);
       if (pipVideo && pipVideo.readyState >= 1) {
         var target = Math.max(0, Math.min(pipVideo.duration || t, t - (pipCfg.t0 || 0)));
         if (Math.abs(pipVideo.currentTime - target) > 0.01) {
@@ -1182,6 +1195,7 @@
       layout: layout,
       duration: pack.duration,
       rootEl: rootEl,
+      setFocus3D: setFocus3D,
       render: render,
       seek: seek,
       destroy: destroy,

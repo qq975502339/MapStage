@@ -335,6 +335,10 @@
     for (var i = 1; i < shots.length; i++) {
       var a = shots[i - 1];
       var b = shots[i];
+      if (b.cut) {
+        if (time < b.t) return pick(a, (time - a.t) / Math.max(0.001, b.t - a.t));
+        continue;
+      }
       var moveStart = b.t - (b.move != null ? b.move : Math.min(DEFAULT_MOVE, b.t - a.t));
       if (time < moveStart) return pick(a, (time - a.t) / Math.max(0.001, moveStart - a.t));
       if (time <= b.t) {
@@ -368,7 +372,23 @@
     return m;
   }
 
-  function moveOf(shot) { return shot.move != null ? shot.move : DEFAULT_MOVE; }
+  function cutFadeAt(shots, time) {
+    var best = 0;
+    for (var i = 1; i < (shots || []).length; i++) {
+      var b = shots[i];
+      if (!b.cut) continue;
+      var half = (b.fade != null ? b.fade : 0.44) * 0.5;
+      if (half <= 0) continue;
+      var d = Math.abs(time - b.t);
+      if (d < half) {
+        var op = smoothstep(1 - d / half) * 0.94;
+        if (op > best) best = op;
+      }
+    }
+    return best;
+  }
+
+  function moveOf(shot) { return shot.cut ? 0 : (shot.move != null ? shot.move : DEFAULT_MOVE); }
 
   /** 路线上图的时间窗 [from, to)；callout 不上图，返回 null */
   function routeWindow(route, duration) {
@@ -694,9 +714,15 @@
         s.fit.forEach(function (id) { if (!siteIds[id]) errs.push(tag + 'fit 引用了不存在的地点 ' + id); });
       }
       if (s.center && !isLngLat(s.center)) errs.push(tag + 'center 必须是 [经度, 纬度]');
-      if (i > 0 && isNum(s.t) && isNum(shots[i - 1].t) && s.t > shots[i - 1].t) {
+      if (i > 0 && isNum(s.t) && isNum(shots[i - 1].t) && s.t > shots[i - 1].t && !s.cut) {
         var gap = s.t - shots[i - 1].t;
         if (gap < moveOf(s)) errs.push(tag + '与上一镜头只隔 ' + gap.toFixed(2) + 's，小于 move ' + moveOf(s) + 's（一句一动，动完停稳）');
+      }
+      if (i > 0 && !s.cut && shots[i - 1].center && s.center && (shots[i - 1].pitch || 0) >= 35 && (s.pitch || 0) >= 35) {
+        var distKm = haversineKm(shots[i - 1].center, s.center);
+        if (distKm > 80) {
+          errs.push(tag + '与上一 3D 镜头相距 ' + Math.round(distKm) + 'km 且未拉回 2D 或设 cut:true，高俯角远距离直飞会眩晕');
+        }
       }
     });
 
@@ -730,16 +756,28 @@
     }
     if (comp && comp.tenDash !== undefined && typeof comp.tenDash !== 'boolean') errs.push('compliance.tenDash：必须是 true / false');
 
+    // mode（双模式开关：'2d' 纯 2D | '2d-3d' 2D 转 3D）
+    if (story.mode !== undefined && story.mode !== '2d' && story.mode !== '2d-3d') {
+      errs.push('mode 必须是 "2d" 或 "2d-3d"');
+    }
+    // scene3d（可选 3D 微缩场景配置）
+    if (story.scene3d != null) {
+      if (typeof story.scene3d !== 'object' || Array.isArray(story.scene3d)) {
+        errs.push('scene3d 必须是对象');
+      } else if (story.scene3d.actors !== undefined && !Array.isArray(story.scene3d.actors)) {
+        errs.push('scene3d.actors 必须是数组');
+      }
+    }
+
     // look
     var look = story.look;
     if (look != null && (typeof look !== 'object' || Array.isArray(look))) errs.push('look 必须是对象');
     else if (look && look.basemap != null) {
       var TV = tunerVector();
-      if (look.basemap === 'satellite') errs.push('look.basemap：叙事运行时没有卫星底图，去掉 basemap 即为默认皮肤外观');
-      else if (typeof look.basemap !== 'string') errs.push('look.basemap 必须是字符串');
+      if (typeof look.basemap !== 'string') errs.push('look.basemap 必须是字符串');
       else if (TV && !TV.BASEMAP_STYLES.some(function (b) { return b.id === look.basemap; })) {
         errs.push('look.basemap 不认识（' + look.basemap + '），可选：' +
-          TV.BASEMAP_STYLES.filter(function (b) { return !b.satellite; }).map(function (b) { return b.id; }).join(' / '));
+          TV.BASEMAP_STYLES.map(function (b) { return b.id; }).join(' / '));
       }
     }
 
@@ -973,12 +1011,36 @@
     var look = (story && story.look) || {};
     var ui = preset.ui || {};
     var pv = preset.vector || null;
+    var explicitSat = look.basemap === 'satellite';
     var id = look.basemap || ui.basemapId || null;
-    if (id === 'satellite') id = null;
+    if (id === 'satellite' && !explicitSat) id = null;
     var fromPreset = !!pv && (!look.basemap || look.basemap === ui.basemapId);
     var custom = !id && !!pv && !!(pv.relief || pv.lights || pv.nightRaster);
     if (!id && !custom) {
       return { basemap: null, skinId: ui.skinId || look.skin || 'parchment' };
+    }
+    if (explicitSat) {
+      var satTiles = Array.isArray(look.satelliteTiles) && look.satelliteTiles.length
+        ? look.satelliteTiles
+        : ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'];
+      return {
+        basemap: 'satellite',
+        satellite: true,
+        satelliteTiles: satTiles,
+        satelliteOpacity: look.satelliteOpacity != null ? look.satelliteOpacity : 0.96,
+        skinId: look.skin || 'parchment',
+        paint: null,
+        relief: false,
+        reliefOpacity: 0,
+        elevStops: null,
+        hillshade: { exaggeration: 0.52, shadowColor: '#1a2028', highlightColor: '#fff6e4', accentColor: '#485046' },
+        landcover: false,
+        water: false,
+        lights: false,
+        nightRaster: false,
+        sea: '#18304a',
+        dark: true,
+      };
     }
     TV = TV || tunerVector();
     if (!TV) throw new Error('look.basemap 需要 tuner-vector.js（AntiqueTunerVector）');
@@ -1090,12 +1152,16 @@
    */
   function applyLookToStyle(style, look, opts) {
     opts = opts || {};
-    if (!look || (!look.basemap && !look.relief && !look.lights && !look.nightRaster)) return style;
+    if (!look || (!look.basemap && !look.relief && !look.lights && !look.nightRaster && !look.satellite)) return style;
     var VP = opts.VP || root.AntiqueVectorPaint;
     var TV = opts.TV || tunerVector();
     var hide = {};
     if (!look.landcover) VP.LANDCOVER_NATIVE_IDS.concat(['vl-building']).forEach(function (id) { hide[id] = true; });
     if (!look.water) VP.overlayParts({ groups: ['water'] }).ids.water.forEach(function (id) { hide[id] = true; });
+    if (look.satellite) {
+      // Sentinel-2 无云卫星图自带真实海陆湖泊，仅保留微弱河流/山影，隐藏纯色陆地/海洋填色避免盖住真实植被
+      ['vl-water-ocean', 'vl-water-lake', 'vl-water-river', 'vl-ice', 'vl-sand', 'vl-wetland', 'vl-urban', 'vl-urban-far', 'vl-commercial', 'vl-industrial'].forEach(function (id) { hide[id] = true; });
+    }
     style.layers.forEach(function (l) {
       if (hide[l.id]) { l.layout = l.layout || {}; l.layout.visibility = 'none'; }
       if (l.id === 'vl-relief') {
@@ -1112,6 +1178,28 @@
         if (h.accentColor) l.paint['hillshade-accent-color'] = h.accentColor;
       }
     });
+    if (look.satellite) {
+      style.sources['ms-satellite'] = {
+        type: 'raster',
+        tiles: look.satelliteTiles || ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'],
+        tileSize: 256,
+        maxzoom: 14,
+      };
+      var satLayer = {
+        id: 'ms-satellite',
+        type: 'raster',
+        source: 'ms-satellite',
+        paint: {
+          'raster-opacity': look.satelliteOpacity != null ? look.satelliteOpacity : 0.96,
+          'raster-fade-duration': 0,
+          'raster-saturation': 0.16,
+          'raster-contrast': 0.10,
+          'raster-brightness-max': 0.96,
+        },
+      };
+      var hsIdx = style.layers.map(function (l) { return l.id; }).indexOf('vl-hillshade');
+      style.layers.splice(hsIdx >= 0 ? hsIdx : 1, 0, satLayer);
+    }
     var night = look.nightRaster ? opts.night || null : null;
     if (night) {
       // 夜光栅格：山影之上（不被山影压暗）、水路之下
@@ -1187,7 +1275,13 @@
     return style;
   }
 
-  function applyGrade(container, skin, presetCss) {
+  function applyGrade(container, skin, presetCss, lookCfg) {
+    if (lookCfg && lookCfg.satellite) {
+      // 真实卫星底图走电影纪录片自然调色，不盖发黄宣纸滤镜
+      var satCanvas = container.querySelector('.maplibregl-canvas-container') || container;
+      satCanvas.style.filter = 'saturate(1.14) contrast(1.06) brightness(0.99)';
+      return;
+    }
     var c = {};
     var base = skin.css || {};
     Object.keys(base).forEach(function (k) { c[k] = base[k]; });
@@ -1205,7 +1299,7 @@
   function resolveShots(story, map, sitesById, routesById, size) {
     var pad = safePadding(size.w, size.h, story.safeArea);
     return (story.shots || []).map(function (s) {
-      var out = { t: s.t, move: s.move, push: s.push, tilt: s.tilt };
+      var out = { t: s.t, move: s.move, push: s.push, tilt: s.tilt, cut: !!s.cut, fade: s.fade };
       var pitch = s.pitch != null ? s.pitch : 40;
       var bearing = s.bearing || 0;
       if (s.fit != null) {
@@ -1513,10 +1607,11 @@
       route: route,
       head: head,
       rulerMarker: rulerMarker,
-      render: function (t) {
+      render: function (t, curPitch) {
         var atEnd = t === duration && win && win[1] === duration;
-        var vis = !!win && t >= win[0] && (t < win[1] || atEnd);
-        var ghostVis = !!win && showGhost && (t < win[1] || atEnd);
+        var hide3d = route.hideIn3d && typeof curPitch === 'number' && curPitch >= 28;
+        var vis = !!win && t >= win[0] && (t < win[1] || atEnd) && !hide3d;
+        var ghostVis = !!win && showGhost && (t < win[1] || atEnd) && !hide3d;
         var visChanged = (shown === null || shown.vis !== vis || shown.ghost !== ghostVis);
         if (visChanged) {
           layerIds.forEach(function (lid) {
@@ -1922,10 +2017,17 @@
     return {
       id: mk.id,
       marker: marker,
-      render: function (t) {
+      render: function (t, curPitch) {
         var on = t >= mk.t0 && (t < mk.t1 || (t === duration && mk.t1 === duration));
         el.style.visibility = on ? 'visible' : 'hidden';
         if (!on) return;
+        if (mk.hideIn3d && typeof curPitch === 'number') {
+          var fade3d = 1 - clamp01((curPitch - 12) / 18);
+          el.style.opacity = fade3d.toFixed(3);
+          if (fade3d <= 0.01) { el.style.visibility = 'hidden'; return; }
+        } else if (el.style.opacity) {
+          el.style.opacity = '';
+        }
         if (mk.kind === 'pulse') {
           var p1 = ((t - mk.t0) % period) / period;
           var p2 = (((t - mk.t0) + period * 0.5) % period) / period;
@@ -2122,6 +2224,17 @@
       Object.keys(preset.css || {}).forEach(function (k) { if (k !== 'vignetteStrength') presetCss[k] = preset.css[k]; });
       var look = preset.mapstage || preset.maplibre;
       var terrainEx = look && look.terrainExaggeration;
+      var storyMode = story.mode === '2d' ? '2d'
+        : (story.mode === '2d-3d' || (story.scene3d && Array.isArray(story.scene3d.actors) && story.scene3d.actors.length) ? '2d-3d' : '2d');
+      var scene3dCfg = (storyMode === '2d-3d' && story.scene3d) ? story.scene3d : null;
+      var maxTerrainEx = (scene3dCfg && scene3dCfg.terrainExaggeration != null)
+        ? scene3dCfg.terrainExaggeration
+        : (story.look && typeof story.look.terrain === 'number' ? story.look.terrain : (terrainEx || 1.65));
+      // 默认在 2d-3d 模式下保持地形夸张度恒定，避免推镜中途反复 setTerrain 导致 RTT 重建卡帧（pitch=0° 正俯视天然平展）
+      var useDynamicTerrain = storyMode === '2d-3d' && !(story.look && story.look.terrain === false) && !!(scene3dCfg && scene3dCfg.dynamicTerrain === true);
+      var initTerrainOpt = storyMode === '2d-3d'
+        ? (story.look && story.look.terrain === false ? false : (useDynamicTerrain ? 0.001 : maxTerrainEx))
+        : (story.look && story.look.terrain != null ? story.look.terrain : terrainEx);
       var cam0 = preset.camera || {};
 
       el.classList.add('ms-root');
@@ -2145,7 +2258,7 @@
       var map = new root.maplibregl.Map({
         container: mapEl,
         canvasContextAttributes: opts.preserve ? { preserveDrawingBuffer: true } : undefined,
-        style: buildStyle({ skin: skinId, look: lookCfg, night: night, terrain: (story.look && story.look.terrain != null ? story.look.terrain : terrainEx), assetBase: opts.assetBase }),
+        style: buildStyle({ skin: skinId, look: lookCfg, night: night, terrain: initTerrainOpt, assetBase: opts.assetBase }),
         center: cam0.center || [104, 35.5],
         zoom: cam0.zoom != null ? cam0.zoom : 4,
         pitch: cam0.pitch || 0,
@@ -2161,7 +2274,7 @@
         map.once('error', function () { /* 瓦片错误不阻塞 load；idle 超时会告警 */ });
         map.once('load', function () {
           try {
-            applyGrade(mapEl, skin, presetCss);
+            applyGrade(mapEl, skin, presetCss, lookCfg);
             registerRegionPatterns(map);
             var shots = resolveShots(story, map, sitesById, routesById, size);
             var beforeWater = regionBeforeId(map);
@@ -2177,6 +2290,21 @@
             var routeMap = indexById(routes);
             var customIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
             var markers = (story.markers || []).map(function (mk) { return mountMarker(map, mk, routeMap, story.duration, mapEl, customIcons, opts.storyBase); });
+            var layer3d = null;
+            if (storyMode === '2d-3d' && scene3dCfg && Array.isArray(scene3dCfg.actors) && scene3dCfg.actors.length && root.THREE && root.MapStage3D) {
+              layer3d = root.MapStage3D.createLayer(root.maplibregl, root.THREE, {
+                id: 'mapstage-3d-actors',
+                theme: scene3dCfg.theme || lookCfg.basemap || skinId || 'paper',
+                palette: scene3dCfg.palette || null,
+                actors: scene3dCfg.actors,
+                routesById: routeMap,
+                sitesById: sitesById,
+                customIcons: customIcons,
+                spriteMap: SPRITE_SVG,
+                duration: story.duration,
+              });
+              map.addLayer(layer3d);
+            }
             var labels = sites.map(function (s) { return mountLabel(map, s); });
             var cards = (story.cards || []).map(function (c) { return mountCard(cardLayer, c); });
             var eraEl = null;
@@ -2185,6 +2313,10 @@
               eraEl.className = 'ms-era-badge';
               cardLayer.appendChild(eraEl);
             }
+            var cutVeil = document.createElement('div');
+            cutVeil.className = 'ms-cut-veil';
+            cutVeil.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:12;opacity:0;background:#1e1712;';
+            el.appendChild(cutVeil);
 
             function clearTerrainRtt() {
               var tc = map.terrain && map.terrain.sourceCache;
@@ -2194,6 +2326,22 @@
             var lastRegChanged = false;
             var lastMapChanged = true;
             var lastCamKey = '';
+            var lastTerrainEx = initTerrainOpt === false ? -1 : Number(initTerrainOpt || 0);
+            var skyActive = false;
+            var skySpec3d = (storyMode === '2d-3d' && root.MapStage3D && root.MapStage3D.getSkySpec)
+              ? root.MapStage3D.getSkySpec((scene3dCfg && scene3dCfg.theme) || lookCfg.basemap || skinId || 'paper')
+              : null;
+
+            function pitchAt(t) {
+              var c = shots.length ? cameraAt(shots, Math.max(0, Math.min(story.duration, t))) : null;
+              return c ? (c.pitch || 0) : 0;
+            }
+
+            function focus3DAt(t) {
+              if (storyMode !== '2d-3d') return 0;
+              var p = pitchAt(t);
+              return smoothstep(clamp01((p - 18) / 18));
+            }
 
             function render(t) {
               t = Math.max(0, Math.min(story.duration, t));
@@ -2210,17 +2358,48 @@
                 }
               }
               var curZoom = cam ? cam.zoom : map.getZoom();
+              var curPitch = cam ? (cam.pitch || 0) : map.getPitch();
+              var terrainChanged = false;
+              if (useDynamicTerrain && map.getSource('terrain')) {
+                var targetEx = root.MapStage3D
+                  ? root.MapStage3D.dynamicTerrainExaggeration(curPitch, maxTerrainEx, scene3dCfg || {})
+                  : (maxTerrainEx * smoothstep(clamp01((curPitch - 6) / 36)));
+                if (Math.abs(targetEx - lastTerrainEx) > 0.015) {
+                  lastTerrainEx = targetEx;
+                  terrainChanged = true;
+                  map.setTerrain({ source: 'terrain', exaggeration: Math.max(0.001, targetEx) });
+                }
+              }
+              if (skySpec3d && typeof map.setSky === 'function') {
+                var wantSky = curPitch >= 38 && !inFull(story, t);
+                if (wantSky !== skyActive) {
+                  skyActive = wantSky;
+                  terrainChanged = true;
+                  try { map.setSky(wantSky ? skySpec3d : undefined); } catch (e) { /* ignore */ }
+                }
+              }
               var regChanged = false;
               regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));
               var routeChanged = false;
-              routes.forEach(function (r) { if (r.render(t)) routeChanged = true; });
-              markers.forEach(function (mk) { mk.render(t); });
+              routes.forEach(function (r) { if (r.render(t, curPitch)) routeChanged = true; });
+              markers.forEach(function (mk) { mk.render(t, curPitch); });
+              if (layer3d) {
+                layer3d.update(t, { pitch: curPitch, zoom: curZoom });
+              }
               var sv = siteViewAt(story, t, curZoom);
+              var cullSkyY = (storyMode === '2d-3d' && curPitch >= 52) ? size.h * 0.24 : -1;
               labels.forEach(function (l) {
                 var v = sv[l.id];
+                var vis = v.visible;
+                if (vis && cullSkyY > 0 && l.marker) {
+                  try {
+                    var pt = map.project(l.marker.getLngLat());
+                    if (!pt || !isFinite(pt.y) || pt.y < cullSkyY) vis = false;
+                  } catch (e) { /* ignore */ }
+                }
                 l.el.setAttribute('data-state', v.state);
-                l.el.style.visibility = v.visible ? 'visible' : 'hidden';
+                l.el.style.visibility = vis ? 'visible' : 'hidden';
                 if (l.textEl.textContent !== v.name) l.textEl.textContent = v.name;
               });
               if (eraEl) {
@@ -2228,6 +2407,8 @@
                 if (era) { eraEl.textContent = era.label; eraEl.style.display = 'block'; }
                 else eraEl.style.display = 'none';
               }
+              var cf = cutFadeAt(shots, t);
+              cutVeil.style.opacity = cf > 0.005 ? cf.toFixed(3) : '0';
               cards.forEach(function (c) {
                 var on = t >= c.t0 && (t < c.t1 || (t === story.duration && c.t1 === story.duration));
                 c.el.style.display = on ? 'block' : 'none';
@@ -2235,7 +2416,7 @@
               });
               // 区域填色/显隐变化时清掉 3D 地形贴图缓存并重绘，防止沿用上一时刻颜色
               lastRegChanged = regChanged;
-              lastMapChanged = camChanged || regChanged || routeChanged;
+              lastMapChanged = camChanged || regChanged || routeChanged || terrainChanged || (!!layer3d && curPitch > 10);
               if (regChanged) {
                 clearTerrainRtt();
                 map.triggerRepaint();
@@ -2285,8 +2466,10 @@
               var tout = opts.timeoutMs || 12000;
               return Fx.waitIdle(map, { force: true, timeoutMs: tout })
                 .then(function () {
-                  // 远景（尤其全图海洋瓦片）首次抵达时偶尔晚一拍，兜底等矢量水系源就绪
-                  return waitSource(map, 'openmaptiles', Math.min(tout, 8000));
+                  // 远景（尤其全图海洋瓦片）首次抵达时偶尔晚一拍，兜底等矢量水系与卫星源就绪
+                  return waitSource(map, 'openmaptiles', Math.min(tout, 8000)).then(function () {
+                    if (lookCfg.satellite) return waitSource(map, 'ms-satellite', Math.min(tout, 10000));
+                  });
                 })
                 .then(function () {
                   if (regions.length && map.terrain) {
@@ -2369,10 +2552,14 @@
             var stage = {
               duration: story.duration,
               fps: story.fps || 30,
+              mode: storyMode,
               map: map,
               story: story,
               look: lookCfg,
               shots: shots,
+              layer3d: layer3d,
+              pitchAt: pitchAt,
+              focus3DAt: focus3DAt,
               eraAt: function (t) { return eraAt(story, t); },
               // 地名元素 { id: el }：交互页（Play）直接切 data-state，不经过 render(t)
               labels: labels.reduce(function (m, l) { m[l.id] = l.el; return m; }, {}),
@@ -2439,6 +2626,7 @@
     LIMITS: LIMITS,
     SIDE_COLORS: SIDE_COLORS,
     SPRITE_ICONS: Object.keys(SPRITE_SVG),
+    SPRITE_SVG: SPRITE_SVG,
     SAFE_AREA: SAFE_AREA,
     SAFE_AREA_PORTRAIT: SAFE_AREA_PORTRAIT,
     TEN_DASH_INK: TEN_DASH_INK,

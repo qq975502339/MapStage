@@ -15,6 +15,7 @@
     #map-box { position: absolute; left: 0; right: 0; top: 0; height: 100%; }
     #stage[data-layout="split"] #map-box { height: 64%; }
     #bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+    #cutscene-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; z-index: 6; pointer-events: none; }
     #err { position: fixed; left: 12px; bottom: 12px; right: 12px; z-index: 99; color: #f66; font: 13px/1.5 monospace; white-space: pre-wrap; }
   </style>
 </head>
@@ -22,13 +23,16 @@
   <div id="stage">
     <div id="map-box">
       <video id="bg-video" muted playsinline preload="auto"></video>
+      <video id="cutscene-video" muted playsinline preload="auto"></video>
     </div>
   </div>
   <div id="err" role="alert"></div>
 
   <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="studio/assets/vector-paint.js"></script>
   <script src="studio/assets/map-fx.js"></script>
+  <script src="studio/assets/mapstage-3d.js"></script>
   <script src="studio/assets/mapstage-story.js"></script>
   <script src="studio/assets/mapstage-pack.js"></script>
   <script>
@@ -60,9 +64,21 @@
 
       var stage = null;
       var bgVideo = null;
+      var storyObj = null;
+      var cutscenes = [];
+      var cutVideo = document.getElementById('cutscene-video');
+      var curCutSrc = '';
       if (storyParam) {
         var storyUrl = new URL(storyParam, location.href);
         var story = await (await fetch(storyUrl)).json();
+        storyObj = story;
+        if (Array.isArray(story.cutscenes) && q.get('nocutscene') !== '1') {
+          var sid = story.id || 'story';
+          cutscenes = story.cutscenes.map(function (c) {
+            var src = c.src || ('/out/clips/' + sid + '/' + c.id + '.mp4');
+            return { id: c.id, t0: Number(c.t0) || 0, t1: Number(c.t1) || 0, fade: c.fade != null ? Number(c.fade) : 0.45, src: new URL(src, location.href).href };
+          });
+        }
         // split 版式地图区高度为 64%，对手动 zoom 镜头自动微调焦距确保完整构图与合规全图
         if (layout === 'split' && Array.isArray(story.shots)) {
           var dz = (pack && pack.splitZoomDelta != null) ? pack.splitZoomDelta : -0.45;
@@ -113,26 +129,91 @@
         });
       }
 
+      function activeCutscene(t) {
+        for (var i = 0; i < cutscenes.length; i++) {
+          var c = cutscenes[i];
+          if (t >= c.t0 && t <= c.t1) {
+            var f = Math.max(0.05, c.fade);
+            var aIn = Math.min(1, (t - c.t0) / f);
+            var aOut = Math.min(1, (c.t1 - t) / f);
+            return { clip: c, alpha: Math.max(0, Math.min(aIn, aOut)), localT: Math.max(0, t - c.t0) };
+          }
+        }
+        return null;
+      }
+
+      async function syncCutscene(t) {
+        var hit = activeCutscene(t);
+        if (!hit) {
+          cutVideo.style.display = 'none';
+          cutVideo.style.opacity = '0';
+          return 0;
+        }
+        if (curCutSrc !== hit.clip.src) {
+          curCutSrc = hit.clip.src;
+          cutVideo.src = curCutSrc;
+          await new Promise(function (res) {
+            var done = function () { cutVideo.removeEventListener('loadeddata', done); cutVideo.removeEventListener('error', done); res(); };
+            cutVideo.addEventListener('loadeddata', done, { once: true });
+            cutVideo.addEventListener('error', done, { once: true });
+            setTimeout(done, 4000);
+          });
+        }
+        if (cutVideo.readyState >= 1) {
+          var target = Math.max(0, Math.min((cutVideo.duration || hit.localT) - 0.02, hit.localT));
+          if (Math.abs(cutVideo.currentTime - target) > 0.008) {
+            await new Promise(function (res) {
+              var done = function () { cutVideo.removeEventListener('seeked', done); res(); };
+              cutVideo.addEventListener('seeked', done, { once: true });
+              cutVideo.currentTime = target;
+              setTimeout(done, 1500);
+            });
+          }
+          cutVideo.style.display = 'block';
+          cutVideo.style.opacity = hit.alpha.toFixed(3);
+          return hit.alpha;
+        }
+        cutVideo.style.display = 'none';
+        return 0;
+      }
+
       window.__mapstageDuration = duration;
+      function focus3dOf(t, cutAlpha) {
+        var f3 = stage && typeof stage.focus3DAt === 'function' ? stage.focus3DAt(t) : 0;
+        return Math.max(f3, cutAlpha || 0);
+      }
       window.__mapstageSeek = async function (t) {
-        if (stage) await stage.seek(t);
+        var cutA = await syncCutscene(t);
+        if (stage && cutA < 0.995) await stage.seek(t);
         if (bgVideo) await seekVideo(t);
-        if (packCtrl) await packCtrl.seek(t);
+        if (packCtrl) await packCtrl.seek(t, { focus3d: focus3dOf(t, cutA) });
         return t;
       };
       window.__mapstageSeekFast = async function (t) {
-        if (stage && stage.seekFast) await stage.seekFast(t);
-        else if (stage) await stage.seek(t);
+        var cutA = await syncCutscene(t);
+        if (stage && cutA < 0.995) {
+          if (stage.seekFast) await stage.seekFast(t);
+          else await stage.seek(t);
+        }
         if (bgVideo) await seekVideo(t);
-        if (packCtrl) await packCtrl.seek(t);
+        if (packCtrl) await packCtrl.seek(t, { focus3d: focus3dOf(t, cutA) });
         return t;
       };
       window.__mapstageRender = function (t) {
+        var hit = activeCutscene(t);
+        var cutA = hit ? hit.alpha : 0;
         if (stage) stage.render(t);
-        if (packCtrl) packCtrl.render(t);
+        if (packCtrl) packCtrl.render(t, { focus3d: focus3dOf(t, cutA) });
         return t;
       };
-      window.__mapstageInfo = { duration: duration, fps: (stage && stage.fps) || 30, layout: layout, width: innerWidth, height: innerHeight };
+      window.__mapstageInfo = {
+        duration: duration,
+        fps: (stage && stage.fps) || 30,
+        mode: (stage && stage.mode) || '2d',
+        layout: layout,
+        width: innerWidth,
+        height: innerHeight,
+      };
       await window.__mapstageSeek(0);
       window.__mapstageReady = true;
     })().catch(function (e) {

@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "id": "siberian-rail-3d-demo",
+  "mode": "2d-3d",
+  "duration": 36,
+  "fps": 30,
+  "limits": { "primary": 6, "reaction": 4, "active": 6, "names": 3 },
+  "look": { "basemap": "paper", "terrain": 2.5, "attribution": false },
+  "sites": [
+    { "id": "moscow", "name": "莫斯科", "lngLat": [37.62, 55.75], "tier": "capital", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "zlatoust", "name": "乌拉尔山口", "lngLat": [59.67, 55.17], "tier": "pass", "style": "pill", "minZoom": 8.0, "confidence": "A", "source": "OSM" },
+    { "id": "chelyabinsk", "name": "车里雅宾斯克", "lngLat": [61.40, 55.16], "tier": "medium", "style": "pill", "minZoom": 3.2, "confidence": "A", "source": "OSM" },
+    { "id": "novosibirsk", "name": "新西伯利亚", "lngLat": [82.93, 55.01], "tier": "large", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "irkutsk", "name": "伊尔库茨克", "lngLat": [104.28, 52.29], "tier": "large", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "slyudyanka", "name": "斯柳江卡断崖", "lngLat": [103.71, 51.66], "tier": "pass", "style": "pill", "minZoom": 8.0, "confidence": "A", "source": "OSM" },
+    { "id": "chita", "name": "赤塔", "lngLat": [113.50, 52.05], "tier": "medium", "style": "pill", "minZoom": 3.6, "confidence": "A", "source": "OSM" },
+    { "id": "manzhouli", "name": "满洲里", "lngLat": [117.38, 49.59], "tier": "medium", "style": "pill", "minZoom": 4.0, "label": { "side": "left" }, "confidence": "A", "source": "OSM" },
+    { "id": "harbin", "name": "哈尔滨", "lngLat": [126.64, 45.75], "tier": "large", "style": "pill", "minZoom": 3.5, "confidence": "A", "source": "OSM" },
+    { "id": "lushun", "name": "旅顺港", "lngLat": [121.26, 38.80], "tier": "large", "style": "pill", "minZoom": 3.8, "confidence": "A", "source": "OSM" },
+    { "id": "vladivostok", "name": "海参崴", "lngLat": [131.89, 43.12], "tier": "large", "style": "pill", "confidence": "A", "source": "OSM" },
+    { "id": "baikal", "name": "贝加尔湖", "lngLat": [107.6, 53.5], "tier": "geo", "minZoom": 3.2, "maxZoom": 8.5, "confidence": "A", "source": "OSM" }
+  ],
+  "regions": [
+    {
+      "id": "russia",
+      "geojson": "geo/siberian/russia-eurasia.geojson",
+      "labelLngLat": [84.0, 61.5],
+      "states": [
+        { "t0": 0, "t1": 6.4, "fill": "#c94036", "opacity": 0.24, "stroke": "#9c251d", "strokeWidth": 1.4, "label": "沙皇俄国", "labelColor": "#5e1612", "labelSize": 22 },
+        { "t0": 32.8, "t1": 36.0, "fill": "#c94036", "opacity": 0.24, "stroke": "#9c251d", "strokeWidth": 1.4, "label": "欧亚大动脉", "labelColor": "#5e1612", "labelSize": 22 }
+      ]
+    },
+    {
+      "id": "dongbei",
+      "geojson": "geo/siberian/dongbei.geojson",
+      "labelLngLat": [125.8, 45.2],
+      "states": [
+        { "t0": 22.4, "t1": 26.8, "fill": "#d8a432", "opacity": 0.34, "stroke": "#8a6010", "strokeWidth": 1.6, "label": "中国东北", "labelColor": "#5a3d0a", "labelSize": 19 }
+      ]
+    }
+  ],
+  "eras": [
+    { "t0": 0, "t1": 6.0, "label": "1891年 · 欧亚全局" },
+    { "t0": 6.0, "t1": 15.0, "label": "1893年 · 深入乌拉尔山谷" },
+    { "t0": 15.0, "t1": 22.5, "label": "1900年 · 贝加尔绝壁天堑" },
+    { "t0": 22.5, "t1": 26.5, "label": "1896年 · 借道中东铁路" },
+    { "t0": 26.5, "t1": 32.5, "label": "1904年 · 旅顺港群山炮战" },
+    { "t0": 32.5, "t1": 36.0, "label": "1916年 · 全线贯通" }
+  ],
+  "routes": [
+    {
+      "id": "trans-sib-main", "role": "primary", "style": "rail",
+      "via": ["moscow", "chelyabinsk", "novosibirsk", "irkutsk", "chita"],
+      "curve": "none", "draw": [0.5, 5.2], "hold": 36, "width": 3.4, "ghost": true, "hideIn3d": true
+    },
+    {
+      "id": "ural-gorge-rail", "role": "background", "style": "rail",
+      "coords": [[59.52, 55.10], [59.62, 55.14], [59.72, 55.17], [59.82, 55.20], [59.92, 55.23]],
+      "curve": "none", "draw": [7.2, 13.6], "hold": 15.2, "width": 3.0, "hideIn3d": true
+    },
+    {
+      "id": "baikal-cliff-rail", "role": "background", "style": "rail",
+      "coords": [[103.72, 51.638], [103.82, 51.622], [103.93, 51.612], [104.05, 51.608], [104.18, 51.606]],
+      "curve": "none", "draw": [15.5, 21.6], "hold": 22.6, "width": 3.0, "hideIn3d": true
+    },
+    {
+      "id": "baikal-ferry-seg", "role": "background", "style": "flow", "color": "#2d6ea8",
+      "coords": [[103.78, 51.662], [103.92, 51.656], [104.06, 51.650]],
+      "curve": "none", "draw": [15.5, 21.8], "hold": 22.6, "width": 2.4, "hideIn3d": true
+    },
+    {
+      "id": "cer-rail", "role": "primary", "style": "rail",
+      "via": ["chita", "manzhouli", "harbin", "vladivostok"],
+      "curve": "none", "draw": [22.8, 25.0], "hold": 36, "width": 3.6
+    },
+    {
+      "id": "smr-rail", "role": "primary", "style": "rail",
+      "via": ["harbin", "lushun"],
+      "curve": "none", "draw": [24.2, 26.2], "hold": 36, "width": 3.2
+    },
+    {
+      "id": "amur-detour", "role": "background", "style": "ruler", "color": "#8f1d16",
+      "coords": [[113.5, 52.05], [120.5, 53.6], [127.5, 50.3], [135.08, 48.48], [131.89, 43.12]],
+      "curve": "none", "draw": [22.6, 24.4], "hold": 26.8, "width": 2.6,
+      "label": { "text": "绕黑龙江北岸 · 多修约580公里", "mode": "visible" }
+    }
+  ],
+  "markers": [
+    { "id": "mk-train-2d", "kind": "sprite", "icon": "train", "route": "trans-sib-main", "t0": 0.6, "t1": 6.2, "color": "#c0272d", "size": 44, "hideIn3d": true },
+    { "id": "mk-lushun-2d", "kind": "sprite", "icon": "fort", "lngLat": [121.26, 38.80], "t0": 24.5, "t1": 27.2, "color": "#b58220", "size": 42, "hideIn3d": true }
+  ],
+  "scene3d": {
+    "theme": "paper",
+    "terrainExaggeration": 2.6,
+    "actors": [
+      {
+        "id": "rail-3d-ural", "kind": "rail-build", "route": "ural-gorge-rail",
+        "draw": [7.2, 13.6], "show": [6.8, 15.3], "steps": 56, "scale": 1.35, "altitude": 25,
+        "bridges": [0.42], "tunnels": [0.76]
+      },
+      {
+        "id": "train-3d-ural", "kind": "train", "route": "ural-gorge-rail",
+        "move": [7.8, 14.5], "show": [7.4, 15.3], "scale": 1.35, "cars": 2, "color": "#b83028"
+      },
+      {
+        "id": "ural-station", "kind": "city-ru", "lngLat": [59.93, 55.265],
+        "show": [7.2, 15.3], "scale": 1.25, "altitude": 60, "bearing": 25
+      },
+      {
+        "id": "ural-camp", "kind": "camp", "lngLat": [59.68, 55.105],
+        "show": [7.4, 15.3], "scale": 1.15, "altitude": 50
+      },
+      {
+        "id": "ural-forest-1", "kind": "forest", "lngLat": [59.56, 55.20],
+        "show": [7.2, 15.3], "scale": 1.35
+      },
+      {
+        "id": "ural-forest-2", "kind": "forest", "lngLat": [59.82, 55.13],
+        "show": [7.2, 15.3], "scale": 1.4
+      },
+      {
+        "id": "ural-workers", "kind": "column", "lngLat": [59.75, 55.125],
+        "show": [8.0, 15.3], "scale": 1.1, "count": 9, "color": "#b83028", "bearing": 65
+      },
+
+      {
+        "id": "baikal-rail-3d", "kind": "rail-build", "route": "baikal-cliff-rail",
+        "draw": [15.5, 21.6], "show": [15.3, 22.8], "steps": 56, "scale": 1.35, "altitude": 35,
+        "tunnels": [0.28, 0.68], "bridges": [0.48]
+      },
+      {
+        "id": "baikal-icebreaker", "kind": "icebreaker", "route": "baikal-ferry-seg",
+        "move": [15.5, 22.0], "show": [15.3, 22.8], "scale": 1.50, "altitude": 10, "color": "#2d5b88"
+      },
+      {
+        "id": "baikal-train-3d", "kind": "train", "route": "baikal-cliff-rail",
+        "move": [16.2, 22.2], "show": [15.8, 22.8], "scale": 1.35, "cars": 1, "color": "#c0322b"
+      },
+      {
+        "id": "baikal-badge", "kind": "badge3d", "icon": "tunnel", "lngLat": [103.82, 51.592],
+        "show": [15.4, 22.8], "scale": 1.25, "altitude": 80, "color": "#2d5b88"
+      },
+      {
+        "id": "baikal-forest-1", "kind": "forest", "lngLat": [104.04, 51.585],
+        "show": [15.3, 22.8], "scale": 1.4, "altitude": 40, "snow": true
+      },
+      {
+        "id": "baikal-forest-2", "kind": "forest", "lngLat": [103.68, 51.615],
+        "show": [15.3, 22.8], "scale": 1.3, "altitude": 40, "snow": true
+      },
+
+      {
+        "id": "lushun-fort-3d", "kind": "fort", "lngLat": [121.265, 38.802],
+        "show": [26.8, 33.0], "scale": 1.35, "color": "#c0322b", "bearing": 35
+      },
+      {
+        "id": "jp-warship-1", "kind": "warship",
+        "coords": [[121.35, 38.73], [121.29, 38.775]],
+        "move": [27.4, 32.2], "show": [27.0, 33.0], "scale": 1.4, "color": "#2d5b88", "flagColor": "#2d5b88"
+      },
+      {
+        "id": "jp-warship-2", "kind": "warship",
+        "coords": [[121.31, 38.715], [121.265, 38.765]],
+        "move": [27.6, 32.4], "show": [27.0, 33.0], "scale": 1.25, "color": "#2d5b88", "flagColor": "#2d5b88"
+      },
+      {
+        "id": "shell-arc-1", "kind": "arc",
+        "from": [121.305, 38.762], "to": [121.265, 38.802],
+        "draw": [28.2, 30.2], "show": [28.0, 32.8], "color": "#e66424", "heightMeters": 1350
+      },
+      {
+        "id": "lushun-blast", "kind": "explosion", "lngLat": [121.268, 38.804],
+        "show": [29.2, 32.8], "scale": 1.35, "speed": 0.9
+      },
+      {
+        "id": "lushun-badge", "kind": "badge3d", "icon": "cannon", "lngLat": [121.225, 38.818],
+        "show": [27.2, 32.8], "scale": 1.1, "color": "#c0322b"
+      }
+    ]
+  },
+  "cutscenes": [
+    {
+      "id": "ural-cinema",
+      "engine": "blender",
+      "t0": 6.6,
+      "t1": 15.0,
+      "fade": 0.48,
+      "center": [59.72, 55.17],
+      "tileZoom": 10,
+      "tileRadius": 1,
+      "mood": "golden",
+      "hasWater": false,
+      "dispStrength": 4.2,
+      "treeCount": 1800,
+      "camera": {
+        "targetLngLat": [59.72, 55.17],
+        "offsetStart": [-4.6, -5.6, 2.55],
+        "offsetEnd": [-3.4, -4.7, 2.20],
+        "targetShift": [1.4, 0.5, 0.0],
+        "lens": 38
+      },
+      "actors": [
+        { "id": "rail-ural", "kind": "rail-build", "route": "ural-gorge-rail", "scale": 1.15, "bridges": [0.42], "tunnels": [0.78] },
+        { "id": "train-ural", "kind": "train", "route": "ural-gorge-rail", "move": [0.4, 8.2], "cars": 2, "color": "#b83028" },
+        { "id": "station-ural", "kind": "city-ru", "lngLat": [59.86, 55.26], "scale": 1.35 },
+        { "id": "workers-ural", "kind": "column", "lngLat": [59.74, 55.125], "count": 12, "color": "#b83028", "scale": 1.1 }
+      ]
+    },
+    {
+      "id": "baikal-cinema",
+      "engine": "blender",
+      "t0": 15.2,
+      "t1": 22.4,
+      "fade": 0.48,
+      "center": [103.93, 51.67],
+      "tileZoom": 10,
+      "tileRadius": 1,
+      "mood": "winter",
+      "hasWater": true,
+      "waterElevM": 456.0,
+      "dispStrength": 5.4,
+      "treeCount": 1600,
+      "camera": {
+        "targetLngLat": [103.91, 51.628],
+        "offsetStart": [-4.4, 6.4, 3.3],
+        "offsetEnd": [-3.2, 5.5, 2.8],
+        "targetShift": [1.1, -0.2, 0.0],
+        "lens": 34
+      },
+      "actors": [
+        { "id": "rail-baikal", "kind": "rail-build", "route": "baikal-cliff-rail", "scale": 1.1, "tunnels": [0.28, 0.72], "bridges": [0.50] },
+        { "id": "train-baikal", "kind": "train", "route": "baikal-cliff-rail", "move": [0.6, 7.0], "cars": 2, "color": "#c0322b" },
+        { "id": "ferry-baikal", "kind": "icebreaker", "route": "baikal-ferry-seg", "move": [0.2, 7.0], "scale": 1.35, "color": "#245282" }
+      ]
+    },
+    {
+      "id": "lushun-cinema",
+      "engine": "blender",
+      "t0": 26.8,
+      "t1": 32.5,
+      "fade": 0.45,
+      "center": [121.27, 38.79],
+      "tileZoom": 11,
+      "tileRadius": 1,
+      "mood": "battle",
+      "hasWater": true,
+      "waterElevM": 1.0,
+      "dispStrength": 4.2,
+      "treeCount": 1200,
+      "camera": {
+        "targetLngLat": [121.288, 38.778],
+        "offsetStart": [-4.4, -7.2, 3.9],
+        "offsetEnd": [-3.5, -6.2, 3.3],
+        "targetShift": [-0.3, 0.4, 0.0],
+        "lens": 32
+      },
+      "actors": [
+        { "id": "fort-lushun", "kind": "fort", "lngLat": [121.265, 38.802], "scale": 1.3, "color": "#b83028", "bearing": -125 },
+        { "id": "ship-jp1", "kind": "warship", "coords": [[121.335, 38.745], [121.292, 38.778]], "move": [0.0, 5.5], "scale": 1.35, "color": "#254d7a" },
+        { "id": "ship-jp2", "kind": "warship", "coords": [[121.298, 38.732], [121.262, 38.768]], "move": [0.2, 5.6], "scale": 1.25, "color": "#254d7a" },
+        { "id": "arc-lushun", "kind": "arc", "from": [121.305, 38.765], "to": [121.265, 38.802], "draw": [0.8, 3.0], "height": 2.3, "color": "#ff5510" },
+        { "id": "blast-lushun", "kind": "explosion", "lngLat": [121.268, 38.804], "scale": 1.45 }
+      ]
+    }
+  ],
+  "beats": [
+    { "t": 0, "active": ["moscow", "vladivostok"] },
+    { "t": 7.0, "active": ["zlatoust"] },
+    { "t": 15.8, "active": ["slyudyanka"] },
+    { "t": 22.5, "active": ["chita", "harbin", "vladivostok"] },
+    { "t": 27.0, "active": ["lushun"] },
+    { "t": 32.8, "active": ["moscow", "novosibirsk", "vladivostok"] }
+  ],
+  "shots": [
+    { "t": 0.0,  "center": [86.0, 54.0],    "zoom": 2.45,  "pitch": 0,  "bearing": 0 },
+    { "t": 5.6,  "center": [86.0, 54.0],    "zoom": 2.60,  "pitch": 0,  "bearing": 0,   "move": 0.8 },
+    { "t": 8.0,  "center": [59.68, 55.16],  "zoom": 10.65, "pitch": 73, "bearing": 66,  "move": 2.2 },
+    { "t": 14.8, "center": [59.75, 55.18],  "zoom": 10.80, "pitch": 74, "bearing": 72,  "move": 6.0 },
+    { "t": 15.3, "center": [103.93, 51.69], "zoom": 10.65, "pitch": 74, "bearing": 164, "cut": true, "fade": 0.52 },
+    { "t": 21.8, "center": [103.97, 51.68], "zoom": 10.80, "pitch": 75, "bearing": 170, "move": 5.8 },
+    { "t": 23.6, "center": [124.8, 46.2],   "zoom": 4.10,  "pitch": 0,  "bearing": 0,   "move": 1.6 },
+    { "t": 26.2, "center": [124.8, 46.2],   "zoom": 4.15,  "pitch": 0,  "bearing": 0,   "move": 0.8 },
+    { "t": 28.0, "center": [121.28, 38.785],"zoom": 11.45, "pitch": 72, "bearing": -24, "move": 1.6 },
+    { "t": 32.2, "center": [121.27, 38.79], "zoom": 11.60, "pitch": 73, "bearing": -18, "move": 3.8 },
+    { "t": 34.2, "center": [90.0, 53.0],    "zoom": 2.50,  "pitch": 0,  "bearing": 0,   "move": 1.8 }
+  ]
+}

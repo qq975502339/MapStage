@@ -9,9 +9,49 @@
   "properties": {
     "version": { "const": 1 },
     "id": { "type": "string" },
+    "mode": {
+      "enum": ["2d", "2d-3d"],
+      "description": "统一双生产模式：'2d'（纯 2D 叙事地图）或 '2d-3d'（2D 宏观 ↔ 3D 微缩实景无缝切换）。"
+    },
     "duration": { "type": "number", "exclusiveMinimum": 0 },
     "fps": { "type": "number", "exclusiveMinimum": 0 },
     "preset": { "type": "string" },
+    "scene3d": {
+      "type": "object",
+      "description": "2d-3d 模式下的通用多主题 3D 微缩场景配置（mapstage-3d.js）。",
+      "properties": {
+        "theme": { "enum": ["paper", "antique", "battle", "night"] },
+        "palette": { "type": "object", "additionalProperties": { "type": "string" } },
+        "terrainExaggeration": { "type": "number", "minimum": 0, "maximum": 4 },
+        "fixedTerrain": { "type": "boolean" },
+        "actors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind"],
+            "properties": {
+              "id": { "type": "string" },
+              "kind": { "enum": ["train", "rail-build", "ship", "warship", "icebreaker", "city-ru", "city-cn", "fort", "factory", "camp", "forest", "column", "tank", "artillery", "aircraft", "explosion", "arc", "badge3d", "tunnel", "bridge"] },
+              "site": { "type": "string" },
+              "lngLat": { "$ref": "#/$defs/lngLat" },
+              "route": { "type": "string" },
+              "coords": { "type": "array", "items": { "$ref": "#/$defs/lngLat" } },
+              "from": { "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/lngLat" }] },
+              "to": { "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/lngLat" }] },
+              "show": { "$ref": "#/$defs/timeWindow" },
+              "draw": { "$ref": "#/$defs/timeWindow" },
+              "move": { "$ref": "#/$defs/timeWindow" },
+              "scale": { "type": "number", "exclusiveMinimum": 0 },
+              "meters": { "type": "number", "exclusiveMinimum": 0 },
+              "color": { "type": "string" },
+              "icon": { "type": "string" },
+              "svg": { "type": "string" },
+              "alwaysShow": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
     "sites": { "type": "array", "items": { "$ref": "#/$defs/site" } },
     "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } },
     "eras": { "type": "array", "items": { "$ref": "#/$defs/era" } },
@@ -23,6 +63,27 @@
     },
     "markers": { "type": "array", "items": { "$ref": "#/$defs/marker" } },
     "beats": { "type": "array", "items": { "$ref": "#/$defs/beat" } },
+    "cutscenes": {
+      "type": "array",
+      "description": "电影级 3D / 视频插片槽位（支持本机 Blender 5.x OptiX/EEVEE 自动渲染或外部视频嵌入），在 [t0,t1] 时间窗内平滑叠入 pack.html 舞台并自动收敛侧边卡片。",
+      "items": {
+        "type": "object",
+        "required": ["id", "t0", "t1"],
+        "properties": {
+          "id": { "type": "string" },
+          "engine": { "enum": ["blender", "video"] },
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "minimum": 0 },
+          "fade": { "type": "number", "minimum": 0 },
+          "src": { "type": "string" },
+          "center": { "$ref": "#/$defs/lngLat" },
+          "mood": { "enum": ["golden", "winter", "battle", "night"] },
+          "pureHistorical": { "type": "boolean" },
+          "treeCount": { "type": "number", "minimum": 0 },
+          "actors": { "type": "array" }
+        }
+      }
+    },
     "shots": { "type": "array", "items": { "$ref": "#/$defs/shot" } },
     "cards": { "type": "array", "items": { "$ref": "#/$defs/card" } },
     "safeArea": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 4, "maxItems": 4 },
@@ -41,8 +102,10 @@
       "type": "object",
       "description": "Look overrides. basemap = a Studio basemap style id (tuner-vector.js BASEMAP_STYLES, satellite excluded); it wins over preset.ui.basemapId.",
       "properties": {
-        "basemap": { "enum": ["natural", "atlas", "paper", "ink", "qinglv", "nightlights", "dusk"] },
+        "basemap": { "enum": ["satellite", "natural", "atlas", "paper", "ink", "qinglv", "nightlights", "dusk"] },
         "skin": { "type": "string" },
+        "satelliteOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "satelliteTiles": { "type": "array", "items": { "type": "string" } },
         "terrain": { "oneOf": [{ "type": "number" }, { "const": false }] },
         "attribution": { "type": "boolean" },
         "nightLights": { "type": "object", "description": "Night-lights source, same shape as map-tiles.config nightLights (image + bounds | image | tiles)." }
@@ -133,6 +196,7 @@
         "draw": { "$ref": "#/$defs/timeWindow" },
         "hold": { "type": "number", "minimum": 0 },
         "ghost": { "type": "boolean" },
+        "hideIn3d": { "type": "boolean", "description": "2d-3d 模式下进入 3D 视角时隐藏该 2D 平面路线，由同路径 3D rail-build 接管" },
         "width": { "type": "number", "exclusiveMinimum": 0 },
         "label": {
           "type": "object",
@@ -160,6 +224,7 @@
         "icon": { "type": "string", "description": "内置 21 种 64×64 通用图标名（pin/flag/lock/train/star/shield/server/camp/cavalry/factory/mine/tree/cannon/ship/wheat/tank/plane/town/tunnel/bridge/fort）或 story.icons 中的自定义图标名" },
         "svg": { "type": "string", "description": "直接内联该标点专属的 64×64 SVG 源码" },
         "src": { "type": "string", "description": "该标点专属的外部 .svg/.png 图标地址（相对 story.json）" },
+        "hideIn3d": { "type": "boolean", "description": "2d-3d 模式下镜头抬角进入 3D 时平滑隐去，把舞台让给同位置 3D 模型" },
         "text": { "type": "string" }
       }
     },
@@ -188,6 +253,8 @@
         "pitch": { "type": "number", "minimum": 0, "maximum": 85 },
         "bearing": { "type": "number" },
         "move": { "type": "number", "exclusiveMinimum": 0 },
+        "cut": { "type": "boolean", "description": "硬切转场（配柔和叠化遮罩），用于两个远距离 3D 地点之间防眩晕切换" },
+        "fade": { "type": "number", "minimum": 0, "description": "cut:true 时的叠化淡入淡出总时长（秒，默认 0.44）" },
         "push": { "type": "number" },
         "tilt": { "type": "number" },
         "maxSpan": { "type": "number", "exclusiveMinimum": 0 },

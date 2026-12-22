@@ -114,6 +114,9 @@ def main():
     ap.add_argument("--bgm", default="", help="配合 --auto-audio 使用的自定义 BGM 音频文件")
     ap.add_argument("--avatar-image", default="", help="可选主讲人形象图（自动调用 Vidu S3 非实时数字人生成口播视频并填入底部口播槽位）")
     ap.add_argument("--avatar-resolution", choices=["720p", "1080p"], default="720p", help="Vidu S3 数字人输出分辨率")
+    ap.add_argument("--blender", action="store_true", help="自动调用本机 Blender 5.x 预渲染 story.cutscenes 中的电影级 3D 片段")
+    ap.add_argument("--blender-engine", choices=["cycles", "eevee"], default="cycles", help="Blender 渲染引擎：cycles(OptiX光追) / eevee")
+    ap.add_argument("--blender-samples", type=int, default=20, help="Blender 渲染采样数")
     ap.add_argument("--contact", default="", help="可选输出抽样拼图路径（短片8帧，长片16帧）")
     ap.add_argument("--fast", action="store_true", help="开启长片极速渲染（seekFast + MJPEG管道，速度提升3~5倍）")
     ap.add_argument("--from", dest="t_from", type=float, default=0.0)
@@ -178,6 +181,23 @@ def main():
         if res_av.returncode != 0:
             raise RuntimeError("build-avatar.py Vidu S3 数字人生成失败")
 
+    # 若指定 --blender，先调用本机 Blender 5.x 批量渲染 story.cutscenes 中的电影级 3D 片段
+    if args.blender:
+        site_dir = REPO / "mapstage" / "site"
+        cmd_bl = [
+            sys.executable, str(REPO / "mapstage" / "runtime" / "render-blender.py"),
+            "--story", str((site_dir / args.story).resolve()),
+            "--engine", args.blender_engine,
+            "--samples", str(args.blender_samples),
+            "--width", str(args.width),
+            "--height", str(args.height),
+            "--fps", str(args.fps),
+            "--skip-existing",
+        ]
+        res_bl = subprocess.run(cmd_bl)
+        if res_bl.returncode != 0:
+            raise RuntimeError("render-blender.py Blender 3D 渲染失败")
+
     base_url, server_proc = ensure_server(args.port)
     if args.pack:
         url = f"{base_url}/pack.html?story={args.story}&pack={args.pack}"
@@ -212,13 +232,22 @@ def main():
             t_end = duration if args.t_to is None else min(duration, args.t_to)
             total_frames = max(1, int(round((t_end - t_start) * args.fps)) + 1)
 
-            # 预热所有关键机位瓦片（短片每2秒、长片每4秒 + 镜头节点扫一遍，避免远景海面冷启动缺瓦片）
-            warm_step = 4.0 if (t_end - t_start) > 90 else 2.0
+            # 预热所有关键机位与 2D↔3D 推拉过渡段瓦片（过渡段每 0.45s 采样一次，避免推镜中途掉帧加载）
+            warm_step = 4.0 if (t_end - t_start) > 90 else 1.5
             warm_set = {round(min(t_end, t_start + k * warm_step), 2) for k in range(int((t_end - t_start) / warm_step) + 2)} | {t_start, t_end}
-            shot_ts = page.evaluate("() => (window.stage && window.stage.shots ? window.stage.shots.map(s => s.t) : [])") or []
-            for st in shot_ts:
-                if t_start <= float(st) <= t_end:
-                    warm_set.add(round(float(st), 2))
+            shots_meta = page.evaluate("() => (window.stage && window.stage.shots ? window.stage.shots.map(s => ({t:s.t, move:s.move||1.2, cut:!!s.cut})) : [])") or []
+            for sm in shots_meta:
+                st = float(sm["t"])
+                if t_start <= st <= t_end:
+                    warm_set.add(round(st, 2))
+                if not sm.get("cut"):
+                    mv = float(sm.get("move") or 1.2)
+                    m0 = max(t_start, st - mv)
+                    m1 = min(t_end, st)
+                    cur = m0
+                    while cur <= m1 + 1e-6:
+                        warm_set.add(round(cur, 2))
+                        cur += 0.45
             warm_ts = sorted(warm_set)
             print(f"[warm] pre-warming {len(warm_ts)} timestamps...", flush=True)
             for wt in warm_ts:

@@ -302,7 +302,7 @@
 
 <script>
 (function () {
-  var CATS = ['镜头构图', '地图图标', '图表卡片', '人物气泡', '字幕文案', '配音语速', '史实年代', '其他'];
+  var CATS = ['镜头构图', '2D/3D 视角', '地图图标', '图表卡片', '人物气泡', '字幕文案', '配音语速', '史实年代', '其他'];
   var state = {
     projects: [],
     project: null,
@@ -592,9 +592,18 @@
     var chs = $('chList').querySelectorAll('.ch-chip');
     var cur = findChapter(state.t);
     chs.forEach(function (el, idx) { el.classList.toggle('active', !!(cur && cur.idx === idx)); });
-    // 上下文胶囊
+    // 上下文胶囊（含当前项目模式与 2D/3D 视角提示）
     var ctx = activeContext(state.t);
     var pills = [];
+    var stMode = (state.story && (state.story.mode === '2d-3d' || (state.story.scene3d && state.story.scene3d.actors && state.story.scene3d.actors.length))) ? '2d-3d' : '2d';
+    pills.push('模式: ' + (stMode === '2d-3d' ? '2D ↔ 3D' : '纯 2D'));
+    if (state.story && Array.isArray(state.story.shots) && state.story.shots.length) {
+      var shPitch = 0;
+      for (var si = 0; si < state.story.shots.length; si++) {
+        if (state.t >= state.story.shots[si].t) shPitch = state.story.shots[si].pitch || 0;
+      }
+      if (stMode === '2d-3d') pills.push(shPitch >= 18 ? ('视角: 3D · ' + Math.round(shPitch) + '°') : '视角: 2D');
+    }
     if (ctx.chapter) pills.push('章: ' + ctx.chapter);
     if (ctx.era) pills.push('年代: ' + ctx.era);
     if (ctx.overlays.length) pills.push('卡片: ' + ctx.overlays.join(', '));

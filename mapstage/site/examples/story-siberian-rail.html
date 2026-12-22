@@ -28,13 +28,16 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="../studio/assets/vector-paint.js"></script>
   <script src="../studio/assets/map-fx.js"></script>
   <script src="../studio/assets/tuner-vector.js"></script>
+  <script src="../studio/assets/mapstage-3d.js"></script>
   <script src="../studio/assets/mapstage-story.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
-    const storyUrl = new URL('story-siberian-rail.json', location.href).href;
+    const q = new URLSearchParams(location.search);
+    const storyUrl = new URL(q.get('story') || 'story-siberian-rail.json', location.href).href;
     fetch(storyUrl)
       .then((r) => r.json())
       .then((story) => MapStage.mount($('stage'), { story, storyBase: storyUrl, interactive: false, preserve: true }))
@@ -45,7 +48,9 @@
           stage.render(t);
           $('t').value = t;
           const era = stage.eraAt(t);
-          $('read').textContent = t.toFixed(1) + 's · ' + (era ? era.label : '');
+          const pitch = stage.pitchAt ? Math.round(stage.pitchAt(t)) : 0;
+          const vtag = stage.mode === '2d-3d' ? (pitch >= 18 ? ` · 3D ${pitch}°` : ' · 2D') : '';
+          $('read').textContent = t.toFixed(1) + 's · ' + (era ? era.label : '') + vtag;
         };
         $('t').oninput = () => show(Number($('t').value));
         let raf = null;

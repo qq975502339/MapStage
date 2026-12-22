@@ -187,11 +187,15 @@ const vis = (st, id) => (layer(st, id).layout || {}).visibility || 'visible';
 {
   assert.equal(M.validateStory(story({ basemap: 'nightlights' })).ok, true);
   assert.equal(M.validateStory(story({ basemap: 'paper', skin: 'aged', terrain: 1.2 })).ok, true);
+  assert.equal(M.validateStory(story({ basemap: 'satellite' })).ok, true);
+  const satLook = M.resolveLook({}, story({ basemap: 'satellite' }));
+  assert.equal(satLook.satellite, true);
+  const satSt = build(satLook);
+  assert.equal(layer(satSt, 'ms-satellite').paint['raster-fade-duration'], 0, '卫星图不淡入，逐帧确定');
   rejects(story({ basemap: 'neon' }), /look\.basemap 不认识/);
-  rejects(story({ basemap: 'satellite' }), /没有卫星底图/);
   rejects(story({ basemap: 3 }), /look\.basemap 必须是字符串/);
   rejects(Object.assign(clone(hexi), { look: [] }), /look 必须是对象/);
-  const ids = TV.BASEMAP_STYLES.filter((b) => !b.satellite).map((b) => b.id);
+  const ids = TV.BASEMAP_STYLES.map((b) => b.id);
   assert.deepEqual(schema.properties.look.properties.basemap.enum, ids, 'schema 枚举与 BASEMAP_STYLES 同步');
 }
 
