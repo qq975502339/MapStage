@@ -2,7 +2,9 @@
   "version": 1,
   "id": "pack-siberian-rail-3d",
   "duration": 36,
-  "layout": "full",
+  "layout": "split",
+  "splitZoomDelta": -0.45,
+  "pip": { "enabled": true, "label": "主讲人" },
   "hideCardsInPanorama": true,
   "topic": "西伯利亚大铁路 · 2D↔3D 推演",
   "chapters": [

@@ -25,7 +25,7 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 
 ## 工作流（「/mapstage 做一段 X 从 A 到 B 的路线移动」）
 
-1. **问清四件事**（缺就问，不猜）：**生产模式（纯 `2d` 还是 `2d-3d` 2D转3D）**、起止与经停点、时长或对应口播、用在哪个视频工程 / 宿主。
+1. **问清四件事**（缺就问，不猜）：**生产模式（纯 `2d` 还是 `2d-3d` 2D转3D）**、起止与经停点、时长或对应口播、用在哪个视频工程 / 宿主。**口播包装也要确认**：是否要主持人 / 口播区——默认沿用同工程 `pack.json` 的口播版式（竖屏正片常用 `layout: "split"`，底部 36% 口播区配 `"pip": { "enabled": true, "label": "主讲人" }`；满屏版式可用 `layout: "full"` + `pip` 角落悬浮小窗；`2d-3d` 成片同样适用）；真人/数字人视频放 `pack.pip.src`，角色形象可用 `bubbles` + `pack.avatars`；明确不要主持人时才省略。`pack` 由渲染宿主（如 `pack.html` / `render-video.py --pack`）叠在画面层之上，2D 与 3D 全景段共用。
    - 仅两种标准模式，由 `story.mode` 统一控制：纯政经/外交/数据对比推荐 `"2d"`；含工程建造（铁路/运河/桥隧）、地理险关（山脉/冰湖）、海陆战役推荐 `"2d-3d"`。任何已做好的 `2d` 视频也可随时改 `"mode": "2d-3d"` 并用 `panoramas` 指定由 Papercraft 制作的全景镜头。
 2. **坐标**：优先工程里的坐标表，其次 OSM / Nominatim（要人工核）。WGS84 `[lng, lat]`；不确定的点 `confidence: "C"` + `approx: true`，不精确落点。
 3. **写 story.json**：`sites`（支持 `geo`/`region` 自然与参照注记、`style: "pill"`、`minZoom`/`maxZoom`）→ `regions`（历史疆域多边形填色/双色阶/虚线套叠，支持内置 381 省市或 `runtime/build-regions.py` 拼装 GeoJSON）→ `eras`（时代状态机，同步年代胶囊与古今城名）→ `routes`（支持 `march`/`rail`/`ruler`/`flow`/`cut` 样式）→ `markers`（`dot-cloud`/`pulse`/`cross`/`sprite`）→ `beats`（地名三态）→ `shots`（用 `fit` 给地点，竖屏自动套用竖屏安全区）。按 [story-spec.md](references/story-spec.md) 的校验清单自查。
