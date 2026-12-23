@@ -108,8 +108,7 @@ function listProjects() {
       `${slug}-phase3-voiced.mp4`,
       `${slug}-complete.mp4`,
     ].filter(Boolean);
-    const matchedVideo = candidates.find((v) => videos.includes(v)) ||
-      videos.find((v) => v.includes(slug.split('-')[0]) && !v.startsWith('_')) || '';
+    const matchedVideo = candidates.find((v) => videos.includes(v)) || '';
     return {
       id: slug,
       title,
