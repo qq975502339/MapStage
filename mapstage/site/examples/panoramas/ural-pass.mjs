@@ -1,26 +1,50 @@
 import * as THREE from 'three';
 import { createHarness } from 'papercraft/template/harness.js';
 import { boxFold } from 'papercraft/lib/paperkit-3d.js';
-import { createPaperParts, createRailway, loadRailwayStory, matchDistance, projectRailway, railwayLens,
-  railwayLight, railwayPalette, railwayStock, smooth, startBuiltPanorama, waterInk } from './railway-paper.mjs';
+import { createPaperParts, createRailway, loadRailwayStory, matchDistance, projectRailway, smooth,
+  startBuiltPanorama } from './railway-paper.mjs';
 import { paperDressing } from './paper-dressing.mjs';
 
-// 1890 年代乌拉尔山口的示意纸景。路线和对位点取自同一份 story。
-// 奶油卡纸底图、灰绿层山、铜红蒸汽机车，暖侧光从西北侧过来。
-// 28° 镜头接住既有布景，再移向列车与纸桥。
+// ── 身份卡（按旁白：1893 年西伯利亚大铁路穿越乌拉尔山口）────────────────────────────
+// 主题年代：1893 年沙俄西伯利亚大铁路乌拉尔山口段（兹拉托乌斯特峡谷）
+// 地点地貌：南乌拉尔针叶林峡谷，两侧陡坡夹一条急流河，铁路经桁架桥跨河
+// 季节天气：深秋阴晨，薄雾压着河面，空气湿冷
+// 时段光线：清晨漫射冷光，冷灰蓝主光从西北侧斜照；暖色只来自车窗与站房的一点油灯
+// 主色：雾松墨绿 #2e4b3e · 铁灰蓝 #4c5f66 · 白桦金 #c9a04a · 岩灰 #667268 · 雾白 #d5dbd2
+// 建筑材质：原木叠井小站（深褐原木墙 + 青苔绿瓦顶）、木架水塔、煤堆、臂板信号机
+// 标志与主角：铜红蒸汽机车牵引三节青绿/褐木车厢，过桁架桥；河边木筏与钓鱼人；白桦与冷杉林
+// 镜头运动：2D 对位开场后压到低机位（64°→38°）贴近急流与桥，偏航 18° 让桥斜入画面，焦点跟机车
+// ─────────────────────────────────────────────────────────────────────────────
 const data = await loadRailwayStory();
 const paper = data.look.paperPalette;
-const C = railwayPalette(paper);
+const C = {
+  ground: '#c6d0c2', light: '#eef1e8', ink: '#22302c', rust: '#8e3a28',
+  stone: '#8a978b', rock: '#5c6a60', rail: '#394244', river: '#34565f',
+  deck: '#7c5f45', ochre: '#c08a3e', cream: '#eef0e4', moss: '#5a725e',
+  coach: ['#3c5a50', '#6e5c42', '#48585e'],
+  ridge: ['#345446', '#466553', '#5c7a66', '#78937e'],
+  pine: ['#2c463c', '#365646', '#415f4c', '#2f4c42'],
+  fir: ['#1f3a32', '#294838', '#33523f'],
+  birch: ['#c9a04a', '#b98d3f', '#d6b25a'],
+};
+const stock = '#e9ede4';
 const bounds = { x0: -85, x1: 85, z0: -78, z1: 70 };
 const H = createHarness({
-  bounds, ground: C.ground, stock: railwayStock, autoOpen: false,
-  view: { target: [0, 0, 0], dist: 102, pitch: 47, yaw: -10, fov: 28, closer: 1.06 },
+  bounds, ground: C.ground, stock, autoOpen: false,
+  view: { target: [0, 0, 0], dist: 96, pitch: 40, yaw: -14, fov: 28, closer: 1.06 },
   focus: [0, 2, 0],
-  light: { ...railwayLight, leak: paper.shadow },
-  lens: railwayLens,
+  light: { key: '#edf3ec', keyIntensity: 3.1, keyDir: [-0.58, 0.80, 0.56], fill: '#bccfd2',
+    fillIntensity: 0.85, fillDir: [0.45, 0.5, 1.0], sky: '#e2eae6', ground: '#6e7e74',
+    skyIntensity: 0.45, leak: '#283a36', mapSize: 1536, shadowExtent: 58 },
+  lens: { haze: '#d6e0da', hazeStart: 24, hazeEnd: 74, hazeAmount: 0.30, focusBand: 0.30, ramp: 0.30,
+    maxBlur: 14, nearGain: 1.0, tint: [0.975, 1.0, 0.985], saturation: 1.0, greenDesat: 0.14,
+    exposure: 0.95, contrast: 1.16, vignette: 0.08, vignetteColor: '#16241f' },
 });
 const { P2 } = H;
-const waterColor = waterInk(P2, C.river);
+const parts = createPaperParts(H, C);
+const { board, printStone } = parts;
+const dress = paperDressing(H, C, parts);
+
 const pass = data.sites.find((site) => site.id === 'zlatoust').lngLat;
 const project = projectRailway(pass, 255);
 const routePoints = data.routes.find((route) => route.id === 'ural-gorge-rail').coords.map(project);
@@ -34,34 +58,38 @@ const river = [[-31, -76], [-25, -51], [-17, -42], [-21, -25], [-11, -15],
   [crossing.x, crossing.z], [crossing.x + 5, 14], [2, 27], [10, 43], [6, 69]];
 const riverPlan = new THREE.CatmullRomCurve3(river.map(([x, z]) => new THREE.Vector3(x, 0, z)))
   .getSpacedPoints(160).map(({ x, z }) => [x, z]);
-const rand = P2.rng(1081);
+const rand = P2.rng(1893);
 const pathDistance = (x, z, points) => Math.min(...points.map(([px, pz]) => Math.hypot(x - px, z - pz)));
+const riverColor = P2.mix(C.river, '#7d989e', 0.36);
 
 const ground = H.printGround(({ g, X, Z, ppu, washes, torn, bandOf, water, line, drifts }) => {
-  washes(['#b7b087', '#afa883', '#ccc29b', '#efe1b9']);
-  for (const [x, z, w, d] of [[-27, -21, 33, 18], [31, -25, 37, 20], [19, 16, 24, 12], [-26, 23, 29, 17]]) {
+  washes(['#9fae9f', '#94a696', '#b8c6b6', '#dbe1d2']);
+  // 湿冷的苔地与碎石坡
+  for (const [x, z, w, d] of [[-30, -22, 36, 20], [32, -26, 38, 22], [19, 17, 26, 14], [-27, 24, 31, 18]]) {
     for (let k = 0; k < 4; k++) {
-      const outline = Array.from({ length: 54 }, (_, i) => {
-        const a = i * Math.PI * 2 / 53;
+      const outline = Array.from({ length: 56 }, (_, i) => {
+        const a = i * Math.PI * 2 / 55;
         const undulation = 1 + 0.10 * Math.cos(3 * a + k * 0.2) + 0.068 * Math.sin(7 * a);
-        return [x + Math.cos(a) * (w - 2.2 * k) * undulation, z + Math.sin(a) * (d - k * 1.5) * undulation];
+        return [x + Math.cos(a) * (w - 2.3 * k) * undulation, z + Math.sin(a) * (d - k * 1.5) * undulation];
       });
-      if (k === 0) torn(outline, 'rgba(111,123,83,.12)');
-      line(outline, 0.085, 'rgba(113,91,62,.34)');
+      if (k === 0) torn(outline, 'rgba(66, 92, 74, .20)');
+      line(outline, 0.095, 'rgba(72, 64, 48, .42)');
     }
   }
   const banks = bandOf(riverPlan, 2.85);
   water(banks, { rimPts: bandOf(riverPlan, 3.3), deepPts: bandOf(riverPlan, 1.47),
-    colors: [waterColor, P2.shade(waterColor, -0.11)], rim: '#c6b690',
-    markColor: 'rgba(221,230,206,.66)', density: 0.9, flow: 1.22 });
+    colors: [riverColor, P2.shade(riverColor, -0.12)], rim: '#b7bfae',
+    markColor: 'rgba(226, 238, 234, .68)', density: 0.95, flow: 1.16 });
+  // 站前碎石路
   const stationRoad = [[-44, 7], [-30, 4.2], [-22, 4.9], [-16, 4.6], [-7.5, 1.4], [-1.5, -1.1]];
-  torn(bandOf(stationRoad, 1.6), '#c8b791', 'rgba(244,232,207,.53)');
-  line(stationRoad, 0.11, 'rgba(129,99,66,.33)');
+  torn(bandOf(stationRoad, 1.6), '#b3b6a8', 'rgba(230, 230, 214, .50)');
+  line(stationRoad, 0.11, 'rgba(92, 86, 68, .34)');
   for (const [x, z, w, d] of [[-17.1, 2.0, 6.5, 4.6], [-8.3, 0.8, 4.7, 2.8], [21.2, -13.9, 4.8, 3.8]]) {
     torn([[x - w / 2, z - d / 2], [x + w / 2, z - d * .44], [x + w / 2, z + d / 2],
-      [x - w / 2, z + d / 2]], '#cebea0');
+      [x - w / 2, z + d / 2]], '#b0b4a4');
   }
-  line(plan, 2.08, '#b49a72');
+  // 道砟 + 铁轨 + 枕木
+  line(plan, 2.08, '#9aa093');
   line(plan, 0.65, C.rust);
   g.strokeStyle = C.light;
   g.lineWidth = 0.14 * ppu;
@@ -70,157 +98,254 @@ const ground = H.printGround(({ g, X, Z, ppu, washes, torn, bandOf, water, line,
     g.beginPath(); g.moveTo(X(p.x + v.z * 0.76), Z(p.z - v.x * 0.76));
     g.lineTo(X(p.x - v.z * 0.76), Z(p.z + v.x * 0.76)); g.stroke();
   }
+  // 雾带：河面与低洼处一层淡白
+  for (const [x, z, w] of [[-6, -34, 22], [9, 2, 26], [-18, 30, 24], [14, 46, 28]]) {
+    torn([[x - w, z - 3.2], [x - w * 0.4, z - 4.6], [x + w * 0.6, z - 3.4], [x + w, z - 2.2],
+      [x + w * 0.5, z + 2.8], [x - w * 0.55, z + 3.4], [x - w, z + 1.6]], 'rgba(226, 232, 224, .34)', 'rgba(240, 242, 236, .45)');
+  }
   drifts((x, y) => {
-    g.strokeStyle = 'rgba(88,102,72,.34)'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1.6, y - 4); g.lineTo(x + 1, y - 2); g.stroke();
-  }, { n: 5200, inside: 0.43, outside: 0.04 });
+    g.strokeStyle = 'rgba(72, 92, 76, .34)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x - 1.5, y - 4.2); g.lineTo(x + 1, y - 2.2); g.stroke();
+  }, { n: 5600, inside: 0.44, outside: 0.04 });
 });
 
-const parts = createPaperParts(H, C);
-const { board, printStone } = parts;
-const dress = paperDressing(H, C, parts);
-
-// Three to four cut layers give each slope a front, a darker fold and a higher ridge.
-const ridges = [[-37, -17, 22, 12], [-22, -24, 26, 13], [-5, -30, 24, 12],
-  [15, -30, 27, 15], [31, -23, 27, 13], [50, -13, 24, 11],
-  [-34, 21, 17, 8], [-16, 21, 14, 5.6], [15, 23, 18, 7.5], [34, 11, 20, 7.8]];
+// 峡谷两壁：冷绿层叠山，压住画面两侧与远脊，中间留出河谷（竖屏可见窗 x -20..30, z -60..30）
+const ridges = [[-35, -16, 28, 18], [-37, -40, 30, 21], [-27, 7, 24, 15], [-31, 25, 24, 13],
+  [37, -15, 30, 18], [35, -40, 30, 21], [33, 5, 26, 16], [31, 24, 26, 14],
+  [-13, -62, 30, 19], [9, -64, 32, 21], [28, -58, 26, 17], [-31, -56, 26, 16],
+  [-22, -36, 20, 10], [23, -37, 19, 9.5]];
 for (const [x, z, w, h] of ridges) {
   const a = rand() - 0.5;
-  const outline = [[-w * 0.51, 0], [-w * 0.41, h * 0.19], [-w * 0.33, h * 0.27],
-    [-w * 0.22, h * 0.61], [-w * 0.16, h * 0.65], [-w * 0.06, h * 0.91],
-    [w * a * 0.23, h], [w * 0.10, h * 0.82], [w * 0.21, h * 0.69],
-    [w * 0.30, h * 0.34], [w * 0.43, h * 0.24], [w * 0.53, 0]];
+  const outline = [[-w * 0.52, 0], [-w * 0.42, h * 0.22], [-w * 0.34, h * 0.30],
+    [-w * 0.22, h * 0.62], [-w * 0.15, h * 0.66], [-w * 0.05, h * 0.92],
+    [w * a * 0.24, h], [w * 0.11, h * 0.83], [w * 0.22, h * 0.70],
+    [w * 0.31, h * 0.36], [w * 0.44, h * 0.25], [w * 0.53, 0]];
   H.stack(x, z, C.ridge.map((color, i) => ({
     pts: outline.map(([px, py]) => [px * (1.04 - i * 0.105), py * (1 - i * 0.16)]),
-    d: i * 1.05, dx: (i - 1) * 0.58,
+    d: i * 1.15, dx: (i - 1) * 0.62,
     paint: (P) => {
       P.fill(color);
-      P.marks('hatch', { color: '#72664d', alpha: 0.19, density: 0.44, size: 0.10, angle: -0.4 });
+      P.marks('hatch', { color: '#2c4438', alpha: 0.26, density: 0.5, size: 0.10, angle: -0.42 });
       P.layer((g) => {
         g.moveTo(-w / 3, 0); g.lineTo(-w / 6, h * 0.40); g.lineTo(0, h * 0.31);
         g.lineTo(w / 4, h * 0.48); g.lineTo(w / 3, 0); g.closePath();
-      }, P2.shade(color, -0.13), { depth: 0.44, rim: 0.14 });
+      }, P2.shade(color, -0.14), { depth: 0.44, rim: 0.14 });
     },
-  })), { yaw: -0.15 + rand() * 0.30, res: 0.64 });
+  })), { yaw: -0.12 + rand() * 0.24, res: 0.64 });
 }
 
-function pineShape(w, h) {
-  return [[-w * 0.09, 0], [w * 0.09, 0], [w * 0.09, h * 0.17], [w / 2, h * 0.22],
-    [w * 0.31, h * 0.47], [w * 0.39, h * 0.45], [w * 0.21, h * 0.69],
-    [w * 0.26, h * 0.67], [0, h], [-w * 0.24, h * 0.66], [-w * 0.16, h * 0.71],
-    [-w * 0.38, h * 0.47], [-w * 0.28, h * 0.50], [-w / 2, h * 0.24], [-w * 0.09, h * 0.18]];
+// 冷杉（窄高、四层、墨绿）
+function firShape(w, h) {
+  return [[-w * 0.085, 0], [w * 0.085, 0], [w * 0.085, h * 0.16], [w * 0.44, h * 0.20],
+    [w * 0.27, h * 0.44], [w * 0.34, h * 0.42], [w * 0.18, h * 0.67],
+    [w * 0.23, h * 0.65], [0, h], [-w * 0.22, h * 0.65], [-w * 0.15, h * 0.68],
+    [-w * 0.33, h * 0.45], [-w * 0.25, h * 0.48], [-w * 0.43, h * 0.22], [-w * 0.085, h * 0.17]];
 }
-const pines = C.pine.map((color, i) => {
-  const w = 2.8 + i * 0.24, h = 4.7 + (i % 3) * 0.74;
-  const points = pineShape(w, h);
+const firs = C.fir.map((color, i) => {
+  const w = 2.5 + i * 0.24, h = 5.2 + (i % 2) * 0.95;
+  const points = firShape(w, h);
   const paint = (P) => {
     P.fill(color);
-    P.layer((g) => P2.draw2.rect(g, -w * 0.063, 0.04, w * 0.126, h * 0.67), '#79503a', { depth: 0.55 });
-    for (let row = 0; row < 3; row++) {
-      const y = h * (0.23 + row * 0.19), a = w * (0.46 - row * 0.10);
+    P.layer((g) => P2.draw2.rect(g, -w * 0.06, 0.04, w * 0.12, h * 0.64), '#54443a', { depth: 0.55 });
+    for (let row = 0; row < 4; row++) {
+      const y = h * (0.20 + row * 0.155), a = w * (0.42 - row * 0.085);
       P.layer((g) => {
-        g.moveTo(-a, y); g.quadraticCurveTo(-a * 0.57, y + h * 0.12, 0, y + h * 0.32);
-        g.quadraticCurveTo(a * 0.55, y + h * 0.11, a, y - 0.05);
-        g.quadraticCurveTo(0, y + h * 0.04, -a, y); g.closePath();
-      }, P2.shade(color, 0.13 + row * 0.08), { depth: 0.62, rim: 0.12 });
+        g.moveTo(-a, y); g.quadraticCurveTo(-a * 0.5, y + h * 0.11, 0, y + h * 0.34);
+        g.quadraticCurveTo(a * 0.5, y + h * 0.10, a, y - 0.05);
+        g.quadraticCurveTo(0, y + h * 0.03, -a, y); g.closePath();
+      }, P2.shade(color, 0.15 + row * 0.08), { depth: 0.62, rim: 0.12 });
     }
-    P.marks('tick', { color: '#c5b485', alpha: 0.34, size: 0.045, density: 0.48, angle: 0.8 });
+    P.marks('tick', { color: '#9fb6a4', alpha: 0.30, size: 0.042, density: 0.5, angle: 0.8 });
   };
   return { points, materials: H.printed(points, paint) };
 });
-const groves = [[-38, -6], [-23, -9], [-13, -9], [6, -12], [16, -17], [30, -16],
-  [43, -7], [-25, 16], [-16, 9], [14, 9], [24, 10], [43, 14], [-5, 22], [6, 23]];
-for (const [gx, gz] of groves) {
-  for (let i = 0; i < 7; i++) {
-    const x = gx + (rand() - 0.5) * 10, z = gz + (rand() - 0.5) * 8;
-    if (pathDistance(x, z, plan) < 3.7 || pathDistance(x, z, riverPlan) < 3.5) continue;
-    const tree = pines[(i + Math.floor(rand() * 4)) % 4];
-    H.popup(tree.points, null, { x, z, cross: true, materials: tree.materials, scale: 0.65 + rand() * 0.55, sway: 0.30 });
-  }
-}
-for (let i = 0; i < 55; i++) {
-  const [gx, gz] = groves[i % groves.length];
-  const x = gx + (rand() - 0.5) * 13, z = gz + (rand() - 0.5) * 12;
-  if (pathDistance(x, z, plan) < 1.7 || pathDistance(x, z, riverPlan) < 2.8) continue;
-  const rock = i % 3 === 0, w = 1.4 + rand() * 1.42, h = 0.62 + rand() * 0.9;
-  const outline = P2.shape.mound(rand, { w, h, lobes: rock ? 4 : 6, depth: 0.27 });
-  H.popup(outline, printStone(rock ? C.rock : C.pine[i % 4]), {
-    x, z, res: 0.58, effects: 0, sway: rock ? 0 : 0.34,
-  });
-}
 
-const stationPaint = (P) => {
-  P.fill('#b48760');
-  P.marks('brick', { color: C.ink, alpha: 0.31, size: 0.09 });
-  for (const x of [-2.01, -0.99, 0.42, 1.44]) {
-    P.layer((g) => P2.draw2.rect(g, x, 1.01, 0.63, 0.76), C.cream, { depth: 0.65 });
-    P.layer((g) => P2.draw2.rect(g, x + 0.095, 1.10, 0.44, 0.59), '#424f48', { depth: 0.25 });
+// 白桦：白干 + 金黄树冠，乌拉尔唯一的大片暖色
+function birchShape(seed) {
+  const r = P2.rng(seed);
+  const pts = [[-0.15, 0], [0.15, 0], [0.12, 1.75]];
+  const n = 24;
+  for (let i = 0; i <= n; i++) {
+    const a = -0.22 + i / n * (Math.PI + 0.44);
+    const rad = 1 + 0.12 * Math.sin(a * 5 + seed) + (r() - 0.5) * 0.08;
+    pts.push([Math.cos(a) * 1.42 * rad, 3.05 + Math.sin(a) * 1.38 * rad]);
   }
-};
-for (const [x, z, w, d, yaw] of [[-15, 1, 6.4, 3.6, -0.27], [-21, 3.4, 3.4, 2.6, -0.41], [20, -15, 3.8, 2.6, -0.18]]) {
-  const station = boxFold({ w, d, wallH: 2.55, roofH: 0.96, paper: H.paper,
-    paints: { front: stationPaint, gable: printStone('#a97c58'), roof: printStone('#8d503b') } });
-  H.popup(null, null, { x, z, yaw, node: station, height: 3.6, level: true });
+  pts.push([-0.11, 1.75]);
+  return pts;
 }
-// 山口货场与集木地。工作平台、木料和人物沿轨道外缘，露出通往车站的小路。
-dress.deck(-15.9, 4.75, 1.45, 8.1, Math.PI / 2 - 0.18, 0.21);
-dress.crates(-13.25, 3.0, -0.16, 0, 5);
-dress.crates(-8.9, 2.65, 0.32);
-dress.crates(17.5, -13.2, -0.18, 0, 3);
-dress.timber(-24.25, 3.4, 1.18, 2.5);
-dress.timber(-23.2, 4.6, 1.18, 2.1);
-dress.timber(21.65, -12.0, -1.15, 2.6);
-dress.fence([[-25.5, 5.8], [-23.9, 5.6], [-22.3, 5.2], [-20.5, 4.9]]);
-dress.fence([[17.5, -11.2], [19.7, -11.6], [22, -12.05], [23.8, -12.3]], 0.66);
-for (const [x, z, color, yaw, scale] of [[-17.5, 4.2, C.rust, 0.37, 0.82], [-14.7, 4.25, C.coach[0], 0.78, 0.90],
-  [-10.9, 3.9, C.coach[2], -0.15, 0.83], [-22.4, 5.35, C.ochre, 0.26, 0.72], [16.2, -12.0, C.coach[0], 0.09, 0.85]]) {
-  dress.person(x, z, color, yaw, scale);
-}
-for (const [gx, gz] of [[-33, 12], [-20, 10], [-7, 17], [1.6, -11], [15, 7.5], [26, -5.5], [34, -13]]) {
-  for (let i = 0; i < 5; i++) {
-    const x = gx + (rand() - 0.5) * 6.1, z = gz + (rand() - 0.5) * 3.7;
-    if (pathDistance(x, z, plan) > 2.2 && pathDistance(x, z, riverPlan) > 3.3) {
-      dress.scrub(x, z, i % 4, 0.65 + rand() * 0.57, rand() - 0.5);
+const birches = C.birch.map((color, i) => {
+  const points = birchShape(310 + i);
+  const paint = (P) => {
+    P.fill(color);
+    P.marks('leaf', { color: P2.shade(color, 0.42), alpha: 0.72, size: 0.14, density: 0.9 });
+    P.marks('dot', { color: '#f1e6c2', alpha: 0.35, size: 0.05, density: 0.5 });
+    P.layer((g) => P2.draw2.rect(g, -0.13, 0, 0.26, 2.0), '#e4e0d0', { depth: 0.2 });
+    for (let k = 0; k < 6; k++) {
+      P.layer((g) => P2.draw2.rect(g, -0.13 + (k % 2) * 0.06, 0.20 + k * 0.30, 0.11, 0.045), '#3a3832');
+    }
+  };
+  return { points, materials: H.printed(points, paint) };
+});
+
+const groves = [[-22, -20, 'fir'], [-14, -10, 'fir'], [-8, -21, 'fir'], [0, -16, 'fir'], [10, -14, 'fir'],
+  [18, -18, 'fir'], [24, -8, 'fir'], [28, -25, 'fir'], [-18, 11, 'fir'], [-8, 15, 'fir'], [4, 10, 'fir'],
+  [14, 6, 'fir'], [22, 12, 'fir'], [-4, -29, 'fir'], [8, -33, 'fir'], [20, -35, 'fir'], [-12, 25, 'fir'],
+  [10, 24, 'fir'], [24, 24, 'fir'], [-18, 2.5, 'birch'], [-9, 4, 'birch'], [16, -4, 'birch'],
+  [20, 4, 'birch'], [-2, 18, 'birch'], [12, 16, 'birch'], [26, 18, 'birch'], [-22, 17, 'birch']];
+for (const [gx, gz, kind] of groves) {
+  const count = kind === 'birch' ? 3 : 6;
+  for (let i = 0; i < count; i++) {
+    const x = gx + (rand() - 0.5) * (kind === 'birch' ? 7 : 9), z = gz + (rand() - 0.5) * (kind === 'birch' ? 5 : 8);
+    if (pathDistance(x, z, plan) < 3.4 || pathDistance(x, z, riverPlan) < 3.2) continue;
+    if (kind === 'birch') {
+      const tree = birches[i % birches.length];
+      H.popup(tree.points, null, { x, z, cross: true, materials: tree.materials, scale: 0.62 + rand() * 0.38, sway: 0.24 });
+    } else {
+      const tree = firs[(i + Math.floor(rand() * 3)) % firs.length];
+      H.popup(tree.points, null, { x, z, cross: true, materials: tree.materials, scale: 0.66 + rand() * 0.58, sway: 0.26 });
     }
   }
 }
-for (const [x, z, yaw, scale] of [[-7, 14.4, .18, 1.30], [-6, 17.8, -.16, 1.1], [9.1, 13.3, -.66, 1.16],
-  [10.3, 8.9, -.54, .96], [6.9, 3.3, -.73, .67], [-12.4, -8.7, .62, .94], [13.9, -10.2, -.38, 1.24]]) {
-  if (pathDistance(x, z, riverPlan) >= 2.8 && pathDistance(x, z, plan) > 2.4) dress.rockBank(x, z, yaw, scale);
+// 湿石与苔丘补空
+for (let i = 0; i < 64; i++) {
+  const [gx, gz] = groves[i % groves.length];
+  const x = gx + (rand() - 0.5) * 14, z = gz + (rand() - 0.5) * 12;
+  if (pathDistance(x, z, plan) < 1.8 || pathDistance(x, z, riverPlan) < 3.0) continue;
+  const rock = i % 3 === 0, w = 1.5 + rand() * 1.5, h = 0.62 + rand() * 0.86;
+  const outline = P2.shape.mound(rand, { w, h, lobes: rock ? 4 : 6, depth: 0.27 });
+  H.popup(outline, printStone(rock ? C.rock : C.moss), { x, z, res: 0.58, effects: 0, sway: rock ? 0 : 0.30 });
 }
+
+// 原木小站：深褐叠木墙 + 青苔绿瓦 + 一点窗灯
+const cabinFront = (P) => {
+  P.fill('#6f4f39');
+  for (let row = 0; row < 6; row++) {
+    P.layer((g) => P2.draw2.rect(g, -3.2 + 0.04 * (row % 2), 0.12 + row * 0.42, 6.4, 0.40),
+      row % 2 ? '#7c5a41' : '#74523b', { depth: 0.28, rim: 0.10 });
+  }
+  for (const x of [-2.05, -0.98, 0.42, 1.44]) {
+    P.layer((g) => P2.draw2.rect(g, x, 0.96, 0.66, 0.78), C.cream, { depth: 0.62 });
+    P.layer((g) => P2.draw2.rect(g, x + 0.10, 1.06, 0.46, 0.60), x > 0 ? '#e2a44e' : '#3d4a44', { depth: 0.22 });
+  }
+};
+const roofMoss = printStone('#5c7258');
+for (const [x, z, w, d, yaw, roof] of [[-15, 1, 6.4, 3.6, -0.27, roofMoss], [-21, 3.4, 3.4, 2.6, -0.39, printStone('#6a7d60')]]) {
+  const station = boxFold({ w, d, wallH: 2.55, roofH: 0.96, paper: H.paper,
+    paints: { front: cabinFront, gable: printStone('#664a36'), roof } });
+  H.popup(null, null, { x, z, yaw, node: station, height: 3.6, level: true });
+}
+// 站房烟囱冒出的薄烟
+const puffShape = P2.shape.mound(P2.rng(71), { w: 1.25, h: 1.1, lobes: 6, depth: 0.32 });
+const chimneySmoke = Array.from({ length: 4 }, (_, i) => {
+  const puff = parts.card(puffShape, (P) => {
+    P.fill(['#d9e0da', '#c9d3cc', '#bcc8c2', '#aebcb6'][i]);
+    P.marks('dot', { color: '#7e8f88', alpha: 0.22, size: 0.07 });
+  }, 92 + i);
+  puff.castShadow = false;
+  return puff;
+});
+// 木架水塔
+const tower = dress.prop(-25.4, 1.1, 0.28);
+for (const [dx, dz] of [[-0.62, -0.62], [0.62, -0.62], [-0.62, 0.62], [0.62, 0.62]]) {
+  board(tower, 0.16, 3.0, 0.16, C.deck, dx, 1.5, dz);
+}
+board(tower, 1.75, 0.13, 1.75, C.ochre, 0, 3.0, 0);
+const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 1.15, 12), parts.stock('#7a5c43'));
+tank.position.set(0, 3.62, 0); tank.castShadow = tank.receiveShadow = true; tower.add(tank);
+const tankRoof = new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.62, 12), parts.stock('#556b56'));
+tankRoof.position.set(0, 4.50, 0); tankRoof.castShadow = true; tower.add(tankRoof);
+board(tower, 0.72, 0.09, 0.09, C.deck, 0.86, 3.15, 0.28).rotation.z = -0.35;
+// 煤堆与臂板信号机
+H.popup(P2.shape.mound(P2.rng(52), { w: 2.6, h: 1.15, lobes: 5, depth: 0.24 }), (P) => {
+  P.fill('#3b413f');
+  P.marks('dot', { color: '#161c1b', alpha: 0.5, density: 0.9, size: 0.08 });
+}, { x: -18.9, z: 0.1, res: 0.7 });
+for (const [x, z, yaw] of [[-9.4, 2.3, 0.35], [14.6, -9.6, -0.4]]) {
+  const post = dress.prop(x, z, yaw);
+  board(post, 0.13, 4.3, 0.13, '#4a4038', 0, 2.15, 0);
+  board(post, 0.10, 0.34, 0.56, C.rust, 0.28, 3.72, 0);
+  board(post, 0.09, 0.20, 0.30, C.cream, 0.24, 3.18, 0);
+}
+// 原木堆
+for (const [x, z, yaw, len] of [[-24.0, 3.9, 1.16, 2.6], [-22.6, 4.9, 1.06, 2.2], [21.9, -12.6, -1.1, 2.5]]) {
+  dress.timber(x, z, yaw, len);
+}
+// 河边木排与钓鱼人
+const raft = dress.prop(-9.6, 20.5, 0.32, 0.06);
+for (let i = 0; i < 5; i++) board(raft, 0.42, 0.13, 2.6, i % 2 ? C.deck : '#8a6a4c', (i - 2) * 0.46, 0.10, 0);
+board(raft, 1.0, 0.30, 0.42, C.moss, 0.15, 0.32, -0.5);
+dress.person(-8.7, 16.2, '#384b52', -0.6, 0.78);
+dress.person(-17.4, 3.9, C.rust, 0.35, 0.80);
+dress.person(16.4, -11.5, C.coach[0], 0.12, 0.82);
+dress.fence([[-25.2, 5.6], [-23.6, 5.4], [-22.0, 5.0], [-20.2, 4.7]], 0.76);
+dress.fence([[17.8, -10.8], [20.0, -11.2], [22.2, -11.6], [24.0, -11.9]], 0.64);
+// 桥墩与河心石
 for (const t of [bridgeAt - 0.058, bridgeAt + 0.057]) {
   const p = curve.getPointAt(t), direction = curve.getTangentAt(t);
   const footing = dress.prop(p.x, p.z, Math.atan2(direction.x, direction.z));
-  board(footing, 2.20, 0.27, .62, C.rock, 0, .13, 0);
-  board(footing, 2.07, 0.09, .58, C.stone, 0, .30, 0);
+  board(footing, 2.24, 0.30, 0.66, C.rock, 0, 0.15, 0);
+  board(footing, 2.10, 0.10, 0.60, C.stone, 0, 0.34, 0);
 }
-dress.flock({ x: -22, y: 7.2, z: -14, dx: 3.0, dz: .22, count: 4, scale: .48 });
+for (const [x, z, yaw, scale] of [[-6.4, 12.8, 0.3, 1.0], [-5.2, 15.4, -0.2, 1.15], [3.4, 30.2, 0.5, 1.3],
+  [7.6, 38.6, -0.4, 1.1], [2.2, 24.4, 0.2, 0.9], [-12.2, 11.0, 0.7, 0.95], [9.8, 41.4, -0.3, 1.25]]) {
+  if (pathDistance(x, z, riverPlan) < 2.4) continue;
+  const rock = P2.shape.mound(P2.rng(400 + Math.round(x)), { w: 2.3, h: 1.25, lobes: 5, depth: 0.32 });
+  H.popup(rock, printStone(C.rock), { x, z, yaw, scale, res: 0.58 });
+}
+dress.flock({ x: -26, y: 8.2, z: -16, dx: 3.4, dz: 0.4, count: 5, scale: 0.46 });
 
 const railway = createRailway(H, curve, C, parts, { bridgeAt });
-H.onStep((time) => railway.pose(0.26 + smooth(0.65, 6.9, time) * 0.49, time));
+const fogBanks = Array.from({ length: 5 }, (_, i) => {
+  const shape = P2.shape.cloud(P2.rng(180 + i), { w: 9 + i * 1.6, h: 2.4 + (i % 2) * 0.7 });
+  const mist = parts.card(shape, (P) => {
+    P.fill(i % 2 ? '#dde5df' : '#e6ece6');
+    P.marks('wave', { color: '#c3cfc8', alpha: 0.28, size: 0.05, density: 0.45 });
+  }, 200 + i);
+  mist.castShadow = false;
+  mist.receiveShadow = false;
+  return { mist, x0: [-30, 6, 28, -12, 16][i], z0: [-26, -6, 16, 36, 50][i], speed: 0.5 + i * 0.12 };
+});
+
+H.onStep((time) => {
+  railway.pose(0.26 + smooth(0.65, 6.9, time) * 0.49, time);
+  for (const puff of chimneySmoke) {
+    const i = chimneySmoke.indexOf(puff);
+    const f = (time * 0.24 + i / chimneySmoke.length) % 1;
+    puff.position.set(-14.4 - f * 2.6 - i * 0.1, 4.35 + f * 3.2, 0.4 - f * 1.3);
+    puff.rotation.y = 0.1 + f * 0.5;
+    puff.scale.setScalar(Math.sin(Math.PI * f) * (0.5 + f * 0.75));
+  }
+  for (const { mist, x0, z0, speed } of fogBanks) {
+    mist.position.set(x0 + Math.sin(time * speed * 0.4) * 3.2 + time * speed * 0.6, 1.2, z0);
+    mist.rotation.y = 0.04 * Math.sin(time * 0.5);
+    mist.scale.set(1, 0.85 + 0.12 * Math.sin(time * 0.7 + x0), 1);
+  }
+  raft.position.z = 20.5 + Math.sin(time * 0.55) * 0.7;
+  raft.position.x = -9.6 + time * 0.12;
+});
 
 const shadowTarget = new THREE.Vector3();
 H.setCameraController((t, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt, frame }) => {
-  const settled = 1 - smooth(6.45, 7.82, t);
-  const tilt = smooth(0, 1.55, t) * settled;
-  const glide = smooth(1.7, 6.8, t) * settled;
-  const yaw = THREE.MathUtils.degToRad(0 - 13 * tilt + 4 * glide);
-  const down = THREE.MathUtils.degToRad(64 - 17 * tilt);
-  // 开场距离按 2D 镜头（center [59.67,55.17]、zoom 9.85、scale 255）反算，叠化首帧与地图同尺度同中心；
-  // 之后仍按原节奏推近到 90，片尾回到同一视角再淡出。
+  const settled = 1 - smooth(6.2, 7.75, t);
+  const tilt = smooth(0, 1.62, t) * settled;
+  const glide = smooth(1.5, 6.5, t) * settled;
+  // 低机位：从 2D 的 64° 俯角压到 38°，迎着河谷与桁架桥
+  const yaw = THREE.MathUtils.degToRad(-18 * tilt + 4 * glide);
+  const down = THREE.MathUtils.degToRad(64 - 26 * tilt);
+  // 开场/收尾距离对齐 2D 镜头（center [59.67,55.17]、zoom 9.85、scale 255）
   const dist0 = matchDistance(frame, 9.85, 55.17, 255);
-  const push = (22 * tilt + 9 * glide) / 31;
-  const dist = dist0 + (90 - dist0) * push;
-  target.set(7.5 * glide, 0.7 * tilt, -1.9 * glide);
+  const push = (24 * tilt + 8 * glide) / 32;
+  const dist = dist0 + (88 - dist0) * push;
+  target.set(6.4 * glide, 1.2 * tilt, -2.6 * glide);
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(down) * dist,
     target.y + Math.sin(down) * dist, target.z + Math.cos(yaw) * Math.cos(down) * dist);
   camera.lookAt(target);
   shadowTarget.set(Math.round(target.x), 0, Math.round(target.z));
   if (!shadowAt.equals(shadowTarget)) {
     shadowAt.copy(shadowTarget);
-    fitShadow(lights, shadowAt);
+    fitShadow(lights, shadowTarget);
   }
   const engine = railway.engine.position;
-  setFocus(engine.x, 1.35, engine.z);
+  setFocus(engine.x, 1.3, engine.z);
 });
 startBuiltPanorama(H, 7.9, ground, project);
