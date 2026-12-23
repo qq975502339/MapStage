@@ -1030,13 +1030,19 @@
     'font:700 calc(var(--ms-u)*26)/1.25 "Noto Serif SC",sans-serif;padding:calc(var(--ms-u)*8) calc(var(--ms-u)*20);border-radius:calc(var(--ms-u)*8);' +
     'border:1px solid rgba(240,196,81,.45);letter-spacing:.08em;box-shadow:0 2px 8px rgba(0,0,0,.3)}' +
     '.ms-panorama-story .ms-label[data-style=pill],.ms-panorama-story .ms-era-badge,.ms-panorama-story .ms-marker-txt{' +
-    'background:var(--ms-paper-cream,#f1e3c4);color:var(--ms-paper-ink,#51352a);border:1px solid #b99b73;border-bottom:2px solid #aa8965;' +
-    'border-radius:2px;box-shadow:1px 2px 5px rgba(91,56,32,.23)}' +
-    '.ms-panorama-story .ms-label[data-style=pill] i{background:#9f4b39}' +
+    'background:#f5ecd9;color:#4a3327;border:1px solid #b99b73;border-bottom:2px solid #aa8965;' +
+    'border-radius:2px;box-shadow:1.5px 2.5px 0 rgba(96,66,46,.26);font-family:"Noto Serif SC","Songti SC",serif}' +
+    '.ms-panorama-story .ms-label[data-style=pill] i{background:var(--ms-paper-rail,#993e2e);border-radius:1px;transform:rotate(45deg)}' +
     '.ms-panorama-story .ms-label[data-style=pill][data-tier=capital],.ms-panorama-story .ms-label[data-style=pill][data-state=active]{' +
-    'background:var(--ms-paper-rail,#983f30);color:#fff2d6;border-color:#763c2a}' +
-    '.ms-panorama-story .ms-label[data-style=pill][data-state=active] i,.ms-panorama-story .ms-label[data-style=pill][data-tier=capital] i{background:#f3d3a0}' +
+    'background:#f5ecd9;color:#4a3327;border-color:#b99b73;border-bottom:2px solid #aa8965}' +
     '.ms-panorama-story .ms-label[data-style=pill][data-state=dim]{background:#ebddc0;color:#6a5140}' +
+    '.ms-panorama-story .ms-reg-label{text-shadow:1px 1.5px 0 rgba(243,234,215,.7);font-family:"Noto Serif SC",serif;' +
+    'font-weight:700;letter-spacing:.14em;opacity:.8}' +
+    '.ms-panorama-story .ms-ruler-label{background:#f5ecd9;color:#4a3327;border:1px solid #b99b73;border-bottom:2px solid #aa8965;' +
+    'border-radius:2px;box-shadow:1.5px 2.5px 0 rgba(96,66,46,.26);font-weight:700}' +
+    '.ms-panorama-story .ms-marker svg{filter:drop-shadow(1.5px 2.5px 0 rgba(96,66,46,.34))}' +
+    '.ms-paper-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 20% 10%,' +
+    'rgba(255,250,235,.28),rgba(255,250,235,0) 58%),linear-gradient(155deg,rgba(255,248,230,.12),rgba(120,90,60,.05))}' +
     '.ms-marker{pointer-events:none;display:flex;flex-direction:column;align-items:center}' +
     '.ms-marker-txt{margin-top:2px;background:rgba(28,22,17,.88);color:#f7f0df;font:700 11px/1.2 "Noto Serif SC",sans-serif;padding:2px 6px;border-radius:3px;white-space:nowrap}' +
     '.ms-storm{position:absolute;inset:0;pointer-events:none;z-index:2;display:none}' +
@@ -1203,7 +1209,7 @@
       out.elevStops = paperElevationStops(paper);
       out.reliefOpacity = 1;
       out.hillshade = {
-        exaggeration: 0, shadowColor: paper.shadow,
+        exaggeration: 0.38, illuminationDirection: 315, shadowColor: paper.shadow,
         highlightColor: paper.cream, accentColor: paper.ridge,
       };
     }
@@ -1222,10 +1228,13 @@
     }
     var stops = [{ h: -4000, color: paper.water }, { h: -1, color: paper.water }, { h: 0, color: paper.ground }];
     var previous = paper.ground;
+    // 纸雕层叠色阶：从暖白卡纸逐级压向深褐，与 3D 纸艺场景的层山一致
+    var fills = ['#ecdfc4', '#e3d3b3', '#d9c6a1', '#ceb88f', '#c2a97e',
+      '#b59a6e', '#a88b5f', '#9b7d52', '#8e7047', '#81633e'];
     [240, 480, 760, 1120, 1620, 2320, 3200, 4300, 5550, 6800].forEach(function (height, index) {
-      var fill = mix(paper.ground, paper.ridge, 0.14 + index * 0.073);
+      var fill = fills[index];
       stops.push({ h: height - 15, color: previous });
-      stops.push({ h: height, color: mix(fill, paper.ink, 0.13) });
+      stops.push({ h: height, color: mix(fill, paper.ink, 0.16) });
       stops.push({ h: height + 18, color: fill });
       previous = fill;
     });
@@ -1308,14 +1317,20 @@
     var hide = {};
     if (!look.landcover) VP.LANDCOVER_NATIVE_IDS.concat(['vl-building']).forEach(function (id) { hide[id] = true; });
     if (!look.water) VP.overlayParts({ groups: ['water'] }).ids.water.forEach(function (id) { hide[id] = true; });
-    if (look.paperPalette) hide['vl-hillshade'] = true;
     if (look.satellite) {
       // Sentinel-2 无云卫星图自带真实海陆湖泊，仅保留微弱河流/山影，隐藏纯色陆地/海洋填色避免盖住真实植被
       ['vl-water-ocean', 'vl-water-lake', 'vl-water-river', 'vl-ice', 'vl-sand', 'vl-wetland', 'vl-urban', 'vl-urban-far', 'vl-commercial', 'vl-industrial'].forEach(function (id) { hide[id] = true; });
     }
     style.layers.forEach(function (l) {
       if (hide[l.id]) { l.layout = l.layout || {}; l.layout.visibility = 'none'; }
-      if (look.paperPalette && l.id === 'vl-water') l.paint['fill-outline-color'] = look.paperPalette.cream;
+      if (look.paperPalette) {
+        var paper = look.paperPalette;
+        if (l.id === 'vl-water') l.paint['fill-outline-color'] = paper.cream;
+        if (l.id === 'vl-water-ocean' || l.id === 'vl-water' || l.id === 'vl-water-river' || l.id === 'vl-water-pond') {
+          l.paint['fill-color'] = paper.water;
+          l.paint['fill-opacity'] = 1;
+        }
+      }
       if (l.id === 'vl-relief') {
         l.layout = l.layout || {};
         l.layout.visibility = look.relief ? 'visible' : 'none';
@@ -1325,11 +1340,30 @@
       if (l.id === 'vl-hillshade' && look.hillshade) {
         var h = look.hillshade;
         if (h.exaggeration != null) l.paint['hillshade-exaggeration'] = Math.min(1, Math.max(0, +h.exaggeration || 0));
+        if (h.illuminationDirection != null) l.paint['hillshade-illumination-direction'] = +h.illuminationDirection;
         if (h.shadowColor) l.paint['hillshade-shadow-color'] = h.shadowColor;
         if (h.highlightColor) l.paint['hillshade-highlight-color'] = h.highlightColor;
         if (h.accentColor) l.paint['hillshade-accent-color'] = h.accentColor;
       }
     });
+    if (look.paperPalette) {
+      // 纸艺水域：湖蓝纸面外再垫一圈奶油纸切边和柔和纸片投影
+      var waterIdx = style.layers.map(function (l) { return l.id; }).indexOf('vl-water-ocean');
+      if (waterIdx >= 0) {
+        style.layers.splice(waterIdx, 0,
+          {
+            id: 'ms-paper-shore-shadow', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': '#6b4c38', 'line-width': 5.5, 'line-opacity': 0.2, 'line-blur': 2.5,
+              'line-translate': [1.5, 2.5] },
+          },
+          {
+            id: 'ms-paper-shore-rim', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': look.paperPalette.cream, 'line-width': 3.2, 'line-opacity': 1 },
+          });
+      }
+    }
     if (look.satellite) {
       style.sources['ms-satellite'] = {
         type: 'raster',
@@ -1580,11 +1614,13 @@
     });
   }
 
-  function mountRegion(map, region, geojson, duration, beforeId) {
+  function mountRegion(map, region, geojson, duration, beforeId, paper) {
     var sid = 'ms-reg-' + region.id;
     var fillId = sid + '-fill';
     var patId = sid + '-pat';
     var lineId = sid + '-line';
+    var lineShadowId = sid + '-line-shadow';
+    var lineCasingId = sid + '-line-casing';
     map.addSource(sid, { type: 'geojson', data: geojson });
     map.addLayer({
       id: fillId,
@@ -1607,6 +1643,24 @@
       layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
       paint: { 'line-color': '#5c1410', 'line-width': 2, 'line-opacity': 0.9 },
     }, beforeId);
+    if (paper) {
+      var regLay = { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' };
+      map.addLayer({
+        id: lineShadowId,
+        type: 'line',
+        source: sid,
+        layout: JSON.parse(JSON.stringify(regLay)),
+        paint: { 'line-color': paper.ink, 'line-width': 5, 'line-opacity': 0.22, 'line-blur': 2.4,
+          'line-translate': [1.5, 2.5] },
+      }, lineId);
+      map.addLayer({
+        id: lineCasingId,
+        type: 'line',
+        source: sid,
+        layout: JSON.parse(JSON.stringify(regLay)),
+        paint: { 'line-color': paper.cream, 'line-width': 4.2, 'line-opacity': 1 },
+      }, lineId);
+    }
 
     var defaultPos = region.labelLngLat || polygonCentroid(geojson);
     var labelEl = document.createElement('div');
@@ -1629,6 +1683,10 @@
           map.setLayoutProperty(fillId, 'visibility', 'none');
           map.setLayoutProperty(patId, 'visibility', 'none');
           map.setLayoutProperty(lineId, 'visibility', 'none');
+          if (paper) {
+            map.setLayoutProperty(lineShadowId, 'visibility', 'none');
+            map.setLayoutProperty(lineCasingId, 'visibility', 'none');
+          }
           labelEl.style.visibility = 'hidden';
           return true;
         }
@@ -1645,12 +1703,21 @@
           map.setPaintProperty(patId, 'fill-opacity', st.patternOpacity != null ? st.patternOpacity : 0.78);
         }
         var hasStroke = !!(st.stroke && st.strokeWidth !== 0);
+        var strokeW = st.strokeWidth != null ? st.strokeWidth : 2;
         map.setLayoutProperty(lineId, 'visibility', hasStroke ? 'visible' : 'none');
+        if (paper) {
+          map.setLayoutProperty(lineShadowId, 'visibility', hasStroke ? 'visible' : 'none');
+          map.setLayoutProperty(lineCasingId, 'visibility', hasStroke ? 'visible' : 'none');
+        }
         if (hasStroke) {
           map.setPaintProperty(lineId, 'line-color', st.stroke);
-          map.setPaintProperty(lineId, 'line-width', st.strokeWidth != null ? st.strokeWidth : 2);
+          map.setPaintProperty(lineId, 'line-width', strokeW);
           map.setPaintProperty(lineId, 'line-opacity', st.strokeOpacity != null ? st.strokeOpacity : 0.92);
           map.setPaintProperty(lineId, 'line-dasharray', Array.isArray(st.strokeDash) ? st.strokeDash : undefined);
+          if (paper) {
+            map.setPaintProperty(lineCasingId, 'line-width', strokeW + 2.3);
+            map.setPaintProperty(lineShadowId, 'line-width', strokeW + 3.1);
+          }
         }
         if (marker && st.label) {
           labelEl.textContent = st.label;
@@ -1693,7 +1760,12 @@
 
     if (styleKind === 'rail') {
       var railLay = { 'line-cap': 'butt', 'line-join': 'round', visibility: 'none' };
-      L('-rail-bg', '-prog', { 'line-color': paperRail ? route.color || paperRail.rail : '#26201a', 'line-width': width + 2.4, 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
+      if (paperRail) {
+        // 纸艺铁路：投影 + 奶油纸底，再压朱红轨面和奶油枕木
+        L('-rail-shadow', '-prog', { 'line-color': '#6b4c38', 'line-width': width + 5.0, 'line-opacity': 0.3, 'line-blur': 2.6, 'line-translate': [2, 3] }, JSON.parse(JSON.stringify(railLay)));
+        L('-rail-casing', '-prog', { 'line-color': paperRail.cream, 'line-width': width + 4.4, 'line-opacity': 1 }, JSON.parse(JSON.stringify(railLay)));
+      }
+      L('-rail-bg', '-prog', { 'line-color': paperRail ? route.color || paperRail.rail : '#26201a', 'line-width': paperRail ? width + 1.8 : width + 2.4, 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
       L('-rail-tie', '-prog', { 'line-color': paperRail ? paperRail.cream : '#f6efe0', 'line-width': Math.max(1.6, width * 0.7), 'line-dasharray': [2.2, 2.2], 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
     } else if (styleKind === 'ruler') {
       L('-casing', '-prog', { 'line-color': '#f5efe2', 'line-width': width + 2.6, 'line-opacity': 0.85 });
@@ -1726,7 +1798,7 @@
       L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': rs.opacity || 1 });
     }
 
-    var layerIds = [id + '-ghost', id + '-band', id + '-casing', id + '-glow', id + '-rail-bg', id + '-rail-tie', id + '-ticks', id + '-line']
+    var layerIds = [id + '-ghost', id + '-band', id + '-casing', id + '-glow', id + '-rail-shadow', id + '-rail-casing', id + '-rail-bg', id + '-rail-tie', id + '-ticks', id + '-line']
       .filter(function (l) { return map.getLayer(l); });
 
     var headEl = null;
@@ -2417,11 +2489,18 @@
         map.once('load', function () {
           try {
             applyGrade(mapEl, skin, presetCss, lookCfg);
+            if (paper) {
+              // 左上暖光 + 纸边压暗，和 3D 纸景的暖侧光统一
+              var glowEl = document.createElement('div');
+              glowEl.className = 'ms-paper-glow';
+              var canvasBox = mapEl.querySelector('.maplibregl-canvas-container');
+              if (canvasBox) canvasBox.parentNode.insertBefore(glowEl, canvasBox.nextSibling);
+            }
             registerRegionPatterns(map);
             var shots = resolveShots(story, map, sitesById, routesById, size);
             var beforeWater = regionBeforeId(map);
             var regions = (story.regions || []).map(function (reg) {
-              return mountRegion(map, reg, resolveRegionGeoJSON(reg, fetchedGeo), story.duration, beforeWater);
+              return mountRegion(map, reg, resolveRegionGeoJSON(reg, fetchedGeo), story.duration, beforeWater, paper);
             });
             // 十段线在路线之下，只在 compliance.full 时段显示
             var tenDash = !(story.compliance && story.compliance.tenDash === false);
@@ -2510,8 +2589,8 @@
                 }
               }
               var curZoom = cam ? cam.zoom : map.getZoom();
-              // 近景纸艺底图本身带纸纹，放大到铺满时收掉叠乘纸纹，避免和 3D 纸景比发灰发脏。
-              if (paper) mapEl.style.setProperty('--ms-paper-stock-op', (0.32 - 0.24 * clamp01((curZoom - 7) / 2)).toFixed(3));
+              // 纸艺底图本身是干净卡纸，只留一点纤维纹理，避免古卷做旧感。
+              if (paper) mapEl.style.setProperty('--ms-paper-stock-op', '0.08');
               var regChanged = false;
               regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));

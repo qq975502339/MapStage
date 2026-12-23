@@ -8,8 +8,8 @@
   "look": {
     "basemap": "paper", "terrain": false, "attribution": false,
     "paperPalette": {
-      "ground": "#ded2b6", "water": "#54797c", "cream": "#f0e2c4", "ink": "#51372d",
-      "rail": "#993e2e", "ridge": "#a89578", "shadow": "#966e51"
+      "ground": "#f3ead7", "water": "#5b8284", "cream": "#f7edd8", "ink": "#51372d",
+      "rail": "#993e2e", "ridge": "#c9b08a", "shadow": "#a8835f"
     }
   },
   "sites": [
@@ -32,8 +32,8 @@
       "geojson": "geo/siberian/russia-eurasia.geojson",
       "labelLngLat": [84.0, 61.5],
       "states": [
-        { "t0": 0, "t1": 6.4, "fill": "#b66b52", "opacity": 0.24, "stroke": "#993e2e", "strokeWidth": 1.4, "label": "沙皇俄国", "labelColor": "#623528", "labelSize": 22 },
-        { "t0": 32.8, "t1": 36.0, "fill": "#b66b52", "opacity": 0.24, "stroke": "#993e2e", "strokeWidth": 1.4, "label": "欧亚大动脉", "labelColor": "#623528", "labelSize": 22 }
+        { "t0": 0, "t1": 6.4, "fill": "#c9806a", "opacity": 0.36, "stroke": "#993e2e", "strokeWidth": 1.9, "label": "沙皇俄国", "labelColor": "#6b4a36", "labelSize": 22 },
+        { "t0": 32.8, "t1": 36.0, "fill": "#c9806a", "opacity": 0.36, "stroke": "#993e2e", "strokeWidth": 1.9, "label": "欧亚大动脉", "labelColor": "#6b4a36", "labelSize": 22 }
       ]
     },
     {
@@ -41,7 +41,7 @@
       "geojson": "geo/siberian/dongbei.geojson",
       "labelLngLat": [125.8, 45.2],
       "states": [
-        { "t0": 22.4, "t1": 26.8, "fill": "#c58c4d", "opacity": 0.34, "stroke": "#946339", "strokeWidth": 1.6, "label": "中国东北", "labelColor": "#654429", "labelSize": 19 }
+        { "t0": 22.4, "t1": 26.8, "fill": "#d19a5c", "opacity": 0.38, "stroke": "#b06a32", "strokeWidth": 1.9, "label": "中国东北", "labelColor": "#6b4a36", "labelSize": 19 }
       ]
     }
   ],
