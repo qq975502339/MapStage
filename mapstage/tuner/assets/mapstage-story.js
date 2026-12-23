@@ -152,6 +152,7 @@
     }
     return {
       ready: Promise.all(Array.from(sources.values(), function (source) { return source.ready; })),
+      activeAt: activeAt,
       alphaAt: alphaAt,
       paperStock: function () {
         var first = sources.values().next().value;
@@ -999,7 +1000,7 @@
     '.ms-root{overflow:hidden;--ms-u:1px}' +
     '.ms-map{position:absolute;inset:0}' +
     '.ms-panorama-story .maplibregl-canvas-container::after{content:"";position:absolute;inset:0;pointer-events:none;' +
-    'background-image:var(--ms-paper-stock,none);background-size:360px;mix-blend-mode:multiply;opacity:.32}' +
+    'background-image:var(--ms-paper-stock,none);background-size:360px;mix-blend-mode:multiply;opacity:var(--ms-paper-stock-op,.32)}' +
     '.ms-panorama{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:3;pointer-events:none;visibility:hidden}' +
     '.ms-cards{position:absolute;inset:0;pointer-events:none;z-index:5;font-family:"Noto Serif SC",serif}' +
     '.ms-label{display:flex;align-items:center;gap:6px;font:600 15px/1 "Noto Serif SC",serif;color:#2b2118;' +
@@ -2456,6 +2457,39 @@
             var lastRegChanged = false;
             var lastMapChanged = true;
             var lastCamKey = '';
+            // 全景叠化期间把 2D 路线、标记、标签按 1 - alpha 淡出，避免和 3D 纸景双影。
+            var routeOverlay = map.getStyle().layers.reduce(function (list, layer) {
+              if (layer.id.indexOf('ms-r-') !== 0) return list;
+              var op = map.getPaintProperty(layer.id, 'line-opacity');
+              list.push({ id: layer.id, base: typeof op === 'number' ? op : 1 });
+              return list;
+            }, []);
+            var overlayMarkers = null;
+            var overlayFade = 1;
+            function setOverlayFade(fade) {
+              fade = clamp01(fade);
+              if (Math.abs(fade - overlayFade) < 0.002) return;
+              overlayFade = fade;
+              routeOverlay.forEach(function (layer) {
+                map.setPaintProperty(layer.id, 'line-opacity', layer.base * fade);
+              });
+              if (!overlayMarkers) {
+                overlayMarkers = [];
+                labels.forEach(function (l) { if (l.marker) overlayMarkers.push(l.marker); });
+                regions.forEach(function (r) { if (r.marker) overlayMarkers.push(r.marker); });
+                markers.forEach(function (m) { if (m.marker) overlayMarkers.push(m.marker); });
+                routes.forEach(function (r) {
+                  if (r.head) overlayMarkers.push(r.head);
+                  if (r.rulerMarker) overlayMarkers.push(r.rulerMarker);
+                });
+              }
+              var op = fade < 0.999 ? fade.toFixed(3) : '1';
+              overlayMarkers.forEach(function (m) {
+                // 用 Marker.setOpacity，避免被 MapLibre 移动时的 _updateOpacity 重置回 1。
+                if (typeof m.setOpacity === 'function') m.setOpacity(op);
+                else m._element.style.opacity = op;
+              });
+            }
             function pitchAt(t) {
               var c = shots.length ? cameraAt(shots, Math.max(0, Math.min(story.duration, t))) : null;
               return c ? (c.pitch || 0) : 0;
@@ -2476,6 +2510,8 @@
                 }
               }
               var curZoom = cam ? cam.zoom : map.getZoom();
+              // 近景纸艺底图本身带纸纹，放大到铺满时收掉叠乘纸纹，避免和 3D 纸景比发灰发脏。
+              if (paper) mapEl.style.setProperty('--ms-paper-stock-op', (0.32 - 0.24 * clamp01((curZoom - 7) / 2)).toFixed(3));
               var regChanged = false;
               regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));
@@ -2490,6 +2526,10 @@
                 l.el.style.visibility = v.visible ? 'visible' : 'hidden';
                 if (l.textEl.textContent !== v.name) l.textEl.textContent = v.name;
               });
+              var panoItem = panorama.activeAt(t);
+              var panoAlpha = panoItem ? panorama.alphaAt(t, panoItem) : 0;
+              // 2D 路线/标记比底图更快退场：3D 叠到约 1/3 时 2D 叠加层已经没了，不会和纸景双影。
+              setOverlayFade(1 - smoothstep(Math.min(1, panoAlpha * 3)));
               if (eraEl) {
                 var era = eraAt(story, t);
                 if (era) { eraEl.textContent = era.label; eraEl.style.display = 'block'; }

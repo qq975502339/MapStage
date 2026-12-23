@@ -65,9 +65,9 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 
 1. **先定画面和对位。** 阅读 [Papercraft 技能](vendor/papercraft/SKILL.md) 的材质、构造与验收指南。确定 2D 和 3D 共用的地点、岸线或路线、朝向和主体位置。2D 远景用印刷色阶、纸纹和共用色板，沿平面地图推进到对位点。
 2. **制作一张共用底纸。** 用 Papercraft 的 `assets/templates/popup-3d/harness.js` 起独立场景，在实际的 3D 地面上绘制水面、路线、地貌色阶等印刷内容。由场景的 `groundPrint()` 导出这张地面图及四角经纬度，MapStage 在 2D 近景中铺回同一张图。岸线、路线和纸纹沿用这份绘制结果。用 `look.paperPalette` 统一文字、线条和图例的印刷色。
-3. **让布景在切入前到位。** 纸景首次就绪和回跳到本地时间 0 时，建筑、山体、植被、载具等都已立起并接地。可复用 `railway-paper.mjs` 的 `startBuiltPanorama()`，在就绪和重播时把纸件放到最终姿态。2D 与 3D 的交接使用对齐构图后的叠化或切镜。入场后可运镜并让列车、轮渡等主体沿各自路线运动。
+3. **让布景在切入前到位。** 纸景首次就绪和回跳到本地时间 0 时，建筑、山体、植被、载具等都已立起并接地。可复用 `railway-paper.mjs` 的 `startBuiltPanorama()`，在就绪和重播时把纸件放到最终姿态。2D 与 3D 的交接使用对齐构图后的叠化或切镜。3D 开场和收尾机位用 `matchDistance(frame, zoom, lat, scale)` 按对应 2D 镜头的 zoom、中心纬度与底纸 scale 反算距离，`target` 落在 2D 镜头中心对应的世界原点，俯角与朝向对齐 2D 的 pitch / bearing；中段再推近或环绕，片尾回到同一机位。叠化时宿主会先把 2D 路线、标记和标签淡出（`1 - alpha` 加速），并在近景铺满底纸后收掉叠乘纸纹，所以纸景里不要重复写 2D 文字标签。入场后可运镜并让列车、轮渡等主体沿各自路线运动。
 4. **按镜头构图充实场景。** 前景布置贴近镜头的岸石、植被或围栏，中景围绕主体布置有用途的配景，例如列车旁的站台和货场、湖岸的栈桥和小艇，远景用分层山体、林带或腹地建筑交代环境。根据地点选用不同的构件、材质和体量。用最终画幅检查主体旁的空洞、重复成排的道具、遮挡和观众能看清的细节。可参考 `paper-dressing.mjs` 的装卸平台、木料、货箱、人物和岸边配景。
-5. **接入时间轴并验收。** 用 `story.panoramas[]` 的 `{id, src, t0, t1, fade}` 编排。全景页面提供同步的 `window.mapstagePanorama.seek(localSeconds)`，异步初始化完成后向同源宿主发送 `mapstage-panorama-ready`。在最终画幅检查 2D 近景、叠化、全景首帧、运镜中段及切回 2D 五个时点，再拖回首帧确认布景完整。只共用色板、首帧仍在展开、或主体周围缺少环境层次，都需要返修。参照 [西伯利亚铁路示例](site/examples/story-siberian-rail-3d.json) 与 [乌拉尔全景](site/examples/panoramas/ural-pass.mjs)。
+5. **接入时间轴并验收。** 用 `story.panoramas[]` 的 `{id, src, t0, t1, fade}` 编排。全景页面提供同步的 `window.mapstagePanorama.seek(localSeconds)`，异步初始化完成后向同源宿主发送 `mapstage-panorama-ready`。在最终画幅检查 2D 近景、叠化、全景首帧、运镜中段及切回 2D 五个时点，再拖回首帧确认布景完整。叠化帧里 2D 与 3D 的岸线、路线、纸色和主体大小应对齐，且不残留 2D 路线、火车或文字双影。只共用色板、首帧仍在展开、或主体周围缺少环境层次，都需要返修。参照 [西伯利亚铁路示例](site/examples/story-siberian-rail-3d.json) 与 [乌拉尔全景](site/examples/panoramas/ural-pass.mjs)。
 
 ## 地图与素材规范
 

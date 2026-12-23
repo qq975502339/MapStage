@@ -39,6 +39,16 @@ export function smooth(a, b, t) {
   return u * u * (3 - 2 * u);
 }
 
+// MapLibre 在给定 zoom 下，每个纸景世界单位横向占多少屏幕像素（含纬度余弦）。
+export function mapPixelsPerUnit(zoom, lat, scale) {
+  return (512 * Math.pow(2, zoom) / 360) / (scale * Math.cos(lat * Math.PI / 180));
+}
+
+// 反算 3D 开场相机到目标的距离，使画面横向尺度与 2D 地图镜头一致（与 frame.h 同单位）。
+export function matchDistance(frame, zoom, lat, scale) {
+  return (frame.h / 2) / (Math.tan(frame.fovY * Math.PI / 360) * mapPixelsPerUnit(zoom, lat, scale));
+}
+
 export function createPaperParts(H, C) {
   const { P2 } = H;
   const textures = new Map();

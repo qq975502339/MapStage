@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createHarness } from 'papercraft/template/harness.js';
 import { boxFold } from 'papercraft/lib/paperkit-3d.js';
-import { createPaperParts, createRailway, loadRailwayStory, projectRailway, railwayLens,
+import { createPaperParts, createRailway, loadRailwayStory, matchDistance, projectRailway, railwayLens,
   railwayLight, railwayPalette, railwayStock, smooth, startBuiltPanorama, waterInk } from './railway-paper.mjs';
 import { paperDressing } from './paper-dressing.mjs';
 
@@ -280,15 +280,18 @@ H.onStep((time) => {
 });
 
 const shadowTarget = new THREE.Vector3();
-H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt }) => {
+H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt, frame }) => {
   const settled = 1 - smooth(4.74, 5.89, time);
   const tilt = smooth(0.08, 1.62, time) * settled;
   const glide = smooth(1.25, 5.15, time) * settled;
   // MapLibre bearing 166° 对应纸景从南向量起算的反向方位角。
   const yaw = THREE.MathUtils.degToRad(194 - 8 * tilt + 4 * glide);
   const down = THREE.MathUtils.degToRad(64 - 16 * tilt);
-  const distance = 132 - 25 * tilt - 5 * glide;
-  target.set(6.4 * glide, 0.3 + 1.0 * tilt, 4.5 * glide);
+  // 开场/收尾距离对齐 2D 镜头（center [103.925,51.605]、zoom 9.86、scale 255），中段仍推近到 102。
+  const dist0 = matchDistance(frame, 9.86, 51.605, 255);
+  const push = (25 * tilt + 5 * glide) / 30;
+  const distance = dist0 + (102 - dist0) * push;
+  target.set(6.4 * glide, 1.0 * tilt, 4.5 * glide);
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(down) * distance,
     target.y + Math.sin(down) * distance, target.z + Math.cos(yaw) * Math.cos(down) * distance);
   camera.lookAt(target);

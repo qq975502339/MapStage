@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createHarness } from 'papercraft/template/harness.js';
 import { boxFold } from 'papercraft/lib/paperkit-3d.js';
-import { createPaperParts, createRailway, loadRailwayStory, projectRailway, railwayLens,
+import { createPaperParts, createRailway, loadRailwayStory, matchDistance, projectRailway, railwayLens,
   railwayLight, railwayPalette, railwayStock, smooth, startBuiltPanorama, waterInk } from './railway-paper.mjs';
 import { paperDressing } from './paper-dressing.mjs';
 
@@ -200,13 +200,18 @@ const railway = createRailway(H, curve, C, parts, { bridgeAt });
 H.onStep((time) => railway.pose(0.26 + smooth(0.65, 6.9, time) * 0.49, time));
 
 const shadowTarget = new THREE.Vector3();
-H.setCameraController((t, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt }) => {
-  const tilt = smooth(0, 1.55, t);
-  const glide = smooth(1.7, 6.8, t);
+H.setCameraController((t, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt, frame }) => {
+  const settled = 1 - smooth(6.45, 7.82, t);
+  const tilt = smooth(0, 1.55, t) * settled;
+  const glide = smooth(1.7, 6.8, t) * settled;
   const yaw = THREE.MathUtils.degToRad(0 - 13 * tilt + 4 * glide);
   const down = THREE.MathUtils.degToRad(64 - 17 * tilt);
-  const dist = 121 - 22 * tilt - 9 * glide;
-  target.set(-0.5 + 7.5 * glide, 0.7 * tilt, -1.1 - 1.9 * glide);
+  // 开场距离按 2D 镜头（center [59.67,55.17]、zoom 9.85、scale 255）反算，叠化首帧与地图同尺度同中心；
+  // 之后仍按原节奏推近到 90，片尾回到同一视角再淡出。
+  const dist0 = matchDistance(frame, 9.85, 55.17, 255);
+  const push = (22 * tilt + 9 * glide) / 31;
+  const dist = dist0 + (90 - dist0) * push;
+  target.set(7.5 * glide, 0.7 * tilt, -1.9 * glide);
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(down) * dist,
     target.y + Math.sin(down) * dist, target.z + Math.cos(yaw) * Math.cos(down) * dist);
   camera.lookAt(target);

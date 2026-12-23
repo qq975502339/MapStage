@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createHarness } from 'papercraft/template/harness.js';
 import { boxFold } from 'papercraft/lib/paperkit-3d.js';
-import { createPaperParts, loadRailwayStory, projectRailway, railwayLens, railwayLight,
+import { createPaperParts, loadRailwayStory, matchDistance, projectRailway, railwayLens, railwayLight,
   railwayPalette, railwayStock, smooth, startBuiltPanorama, waterInk } from './railway-paper.mjs';
 import { paperDressing } from './paper-dressing.mjs';
 
@@ -310,12 +310,14 @@ H.onStep((time) => {
 });
 
 const shadowTarget = new THREE.Vector3();
-H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt }) => {
+H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt, frame }) => {
   const sweep = smooth(0, 1.40, time) * (1 - smooth(3.32, 4.44, time));
   const down = THREE.MathUtils.degToRad(64 - 15 * sweep);
   const yaw = THREE.MathUtils.degToRad(-9 * sweep);
-  const distance = 129 - 18 * sweep;
-  target.set(-0.10 + 0.75 * sweep, 1.12 * sweep, -2.4 * sweep);
+  // 开场/收尾距离对齐 2D 镜头（center [121.26,38.787]、zoom 11.8、scale 660），中段推近到 111。
+  const dist0 = matchDistance(frame, 11.8, 38.787, 660);
+  const distance = dist0 + (111 - dist0) * sweep;
+  target.set(0.75 * sweep, 1.12 * sweep, -2.4 * sweep);
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(down) * distance,
     target.y + Math.sin(down) * distance, target.z + Math.cos(yaw) * Math.cos(down) * distance);
   camera.lookAt(target);
