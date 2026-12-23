@@ -30,12 +30,10 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="../studio/assets/vector-paint.js"></script>
   <script src="../studio/assets/map-fx.js"></script>
   <script src="../studio/assets/tuner-vector.js"></script>
   <script src="../studio/assets/region-isolate-data.js"></script>
-  <script src="../studio/assets/mapstage-3d.js"></script>
   <script src="../studio/assets/mapstage-story.js"></script>
   <script src="../studio/assets/mapstage-pack.js"></script>
   <script>
@@ -47,12 +45,10 @@
     const show = (t) => {
       if (!stage || !packCtrl) return;
       stage.render(t);
-      const f3d = stage.focus3DAt ? stage.focus3DAt(t) : 0;
-      packCtrl.render(t, { focus3d: f3d });
+      packCtrl.render(t, { panoramaAlpha: stage.panoramaAlphaAt(t) });
       $('t').value = t;
       const era = stage.eraAt(t);
-      const pitch = stage.pitchAt ? Math.round(stage.pitchAt(t)) : 0;
-      const viewTag = stage.mode === '2d-3d' ? (pitch >= 18 ? ` · 3D ${pitch}°` : ' · 2D') : '';
+      const viewTag = stage.panoramaAlphaAt(t) > 0 ? ' · 纸艺全景' : '';
       $('read').textContent = t.toFixed(1) + 's · ' + (era ? era.label : '') + viewTag;
     };
 

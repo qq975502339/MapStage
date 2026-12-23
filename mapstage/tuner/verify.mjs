@@ -30,7 +30,6 @@ const required = [
   'assets/site-nav.js',
   'assets/tuner-shell.js',
   'assets/tuner-vector.js',
-  'assets/mapstage-3d.js',
   'assets/mapstage-story.js',
   'assets/mapstage-pack.js',
   'assets/mapstage-hosts.js',
@@ -330,7 +329,7 @@ if (existsSync(join(root, 'vendor', 'maplibre-gl.js'))) {
   }
 }
 
-for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-3d.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
+for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
   const run = spawnSync(process.execPath, [join(root, 'assets', test)], {
     encoding: 'utf8',
   });

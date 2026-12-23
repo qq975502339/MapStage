@@ -3,7 +3,7 @@
   "id": "pack-siberian-rail-3d",
   "duration": 36,
   "layout": "full",
-  "hideCardsIn3d": true,
+  "hideCardsInPanorama": true,
   "topic": "西伯利亚大铁路 · 2D↔3D 推演",
   "chapters": [
     { "t0": 0.0,  "t1": 6.0,  "label": "欧亚格局" },

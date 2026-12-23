@@ -16,7 +16,7 @@ const SKIP = [/^out\//, /\.local\.js$/];
 const list = execFileSync('git', ['-c', 'core.quotepath=off', '-C', src, 'ls-files', '-z', '.'], { encoding: 'utf8' })
   .split('\0')
   .filter(Boolean)
-  .filter((p) => !SKIP.some((re) => re.test(p)));
+  .filter((p) => existsSync(join(src, p)) && !SKIP.some((re) => re.test(p)));
 const want = new Set(list);
 
 function walk(dir, base, out) {

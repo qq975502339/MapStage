@@ -73,6 +73,114 @@
   function clamp01(t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
   function smoothstep(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
 
+  function validatePanoramas(story, errors) {
+    if (story.panoramas === undefined) {
+      if (story.mode === '2d-3d') errors.push('2d-3d 模式需要 panoramas');
+      return;
+    }
+    if (!Array.isArray(story.panoramas)) {
+      errors.push('panoramas 必须是数组');
+      return;
+    }
+    if (story.mode === '2d' && story.panoramas.length) errors.push('2d 模式不能包含全景镜头');
+    if (story.mode === '2d-3d' && !story.panoramas.length) errors.push('2d-3d 模式需要至少一个全景镜头');
+    var ids = new Set();
+    var end = 0;
+    story.panoramas.forEach(function (clip, i) {
+      var label = 'panoramas[' + i + ']';
+      if (!clip || typeof clip !== 'object') { errors.push(label + ' 必须是对象'); return; }
+      if (typeof clip.id !== 'string' || !clip.id.trim() || ids.has(clip.id)) errors.push(label + ' 需要唯一 id');
+      ids.add(clip.id);
+      if (typeof clip.src !== 'string' || !clip.src.trim()) errors.push(label + ' 缺少 Papercraft 场景地址 src');
+      if (!Number.isFinite(clip.t0) || !Number.isFinite(clip.t1) || clip.t0 < end ||
+          clip.t1 <= clip.t0 || clip.t1 > story.duration) errors.push(label + ' 时间段必须有序、无重叠且在片长内');
+      if (clip.fade !== undefined && (!Number.isFinite(clip.fade) || clip.fade < 0 || clip.fade * 2 > clip.t1 - clip.t0)) {
+        errors.push(label + ' 的 fade 必须介于 0 和镜头时长的一半之间');
+      }
+      end = clip.t1;
+    });
+  }
+
+  function mountPanoramas(container, clips, storyBase) {
+    var sources = new Map();
+    var timeline = clips.map(function (clip) {
+      var url = new URL(clip.src, storyBase || document.baseURI);
+      if (url.origin !== root.location.origin || !/^https?:$/.test(url.protocol)) {
+        throw new Error('Papercraft 场景必须与 MapStage 同源：' + clip.src);
+      }
+      if (!sources.has(url.href)) {
+        var frame = document.createElement('iframe');
+        frame.className = 'ms-panorama';
+        frame.title = clip.id;
+        frame.tabIndex = -1;
+        frame.setAttribute('aria-hidden', 'true');
+        var source = { frame: frame, api: null, lastTime: null };
+        source.ready = new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () {
+            root.removeEventListener('message', announced);
+            reject(new Error('Papercraft 场景加载超时：' + clip.src));
+          }, 45000);
+          function loaded() {
+            var api = frame.contentWindow.mapstagePanorama;
+            if (!api || typeof api.seek !== 'function') return;
+            clearTimeout(timer);
+            root.removeEventListener('message', announced);
+            source.api = api;
+            resolve();
+          }
+          function announced(event) {
+            if (event.source === frame.contentWindow && event.origin === url.origin && event.data === 'mapstage-panorama-ready') loaded();
+          }
+          root.addEventListener('message', announced);
+          frame.addEventListener('load', loaded, { once: true });
+        });
+        frame.src = url.href;
+        container.appendChild(frame);
+        sources.set(url.href, source);
+      }
+      return { clip: clip, source: sources.get(url.href) };
+    });
+    function activeAt(t) {
+      return timeline.find(function (item) { return t >= item.clip.t0 && t < item.clip.t1; });
+    }
+    function alphaAt(t, item) {
+      item = item || activeAt(t);
+      if (!item) return 0;
+      var clip = item.clip;
+      var fade = clip.fade === undefined ? Math.min(0.4, (clip.t1 - clip.t0) / 2) : clip.fade;
+      return fade ? smoothstep(Math.min(t - clip.t0, clip.t1 - t) / fade) : 1;
+    }
+    return {
+      ready: Promise.all(Array.from(sources.values(), function (source) { return source.ready; })),
+      alphaAt: alphaAt,
+      paperStock: function () {
+        var first = sources.values().next().value;
+        return first && first.api && first.api.paperStock ? first.api.paperStock() : null;
+      },
+      groundPrints: function () {
+        return Array.from(sources.values()).filter(function (source) {
+          return source.api && typeof source.api.groundPrint === 'function';
+        }).map(function (source) { return source.api.groundPrint(); });
+      },
+      render: function (t) {
+        var item = activeAt(t);
+        var alpha = alphaAt(t, item);
+        sources.forEach(function (source) {
+          var visible = item && item.source === source && source.api && alpha > 0;
+          source.frame.style.visibility = visible ? 'visible' : 'hidden';
+          if (!visible) return;
+          var local = t - item.clip.t0;
+          if (source.lastTime !== local) {
+            source.api.seek(local);
+            source.lastTime = local;
+          }
+          source.frame.style.opacity = alpha.toFixed(4);
+        });
+      },
+      destroy: function () { sources.forEach(function (source) { source.frame.remove(); }); },
+    };
+  }
+
   /** 路线进度切片：t∈[0,1] 按里程推进 */
   function sliceRoute(coords, t) {
     var acc = cumulative(coords);
@@ -551,6 +659,10 @@
       if (story[k] != null && !Array.isArray(story[k])) errs.push(k + ' 必须是数组');
     });
     if (errs.length) return errs;
+    var paperPalette = story.look && story.look.paperPalette;
+    if (paperPalette && ['ground', 'water', 'cream', 'ink', 'rail', 'ridge', 'shadow'].some(function (key) {
+      return !/^#[0-9a-f]{6}$/i.test(paperPalette[key]);
+    })) errs.push('look.paperPalette 需要完整的七项十六进制印刷色');
     var dur = story.duration;
     var sites = story.sites || [];
     var regions = story.regions || [];
@@ -721,7 +833,7 @@
       if (i > 0 && !s.cut && shots[i - 1].center && s.center && (shots[i - 1].pitch || 0) >= 35 && (s.pitch || 0) >= 35) {
         var distKm = haversineKm(shots[i - 1].center, s.center);
         if (distKm > 80) {
-          errs.push(tag + '与上一 3D 镜头相距 ' + Math.round(distKm) + 'km 且未拉回 2D 或设 cut:true，高俯角远距离直飞会眩晕');
+          errs.push(tag + '与上一高俯角地图镜头相距 ' + Math.round(distKm) + 'km，需采用正俯视机位或设 cut:true');
         }
       }
     });
@@ -760,14 +872,7 @@
     if (story.mode !== undefined && story.mode !== '2d' && story.mode !== '2d-3d') {
       errs.push('mode 必须是 "2d" 或 "2d-3d"');
     }
-    // scene3d（可选 3D 微缩场景配置）
-    if (story.scene3d != null) {
-      if (typeof story.scene3d !== 'object' || Array.isArray(story.scene3d)) {
-        errs.push('scene3d 必须是对象');
-      } else if (story.scene3d.actors !== undefined && !Array.isArray(story.scene3d.actors)) {
-        errs.push('scene3d.actors 必须是数组');
-      }
-    }
+    validatePanoramas(story, errs);
 
     // look
     var look = story.look;
@@ -893,6 +998,9 @@
   var CSS =
     '.ms-root{overflow:hidden;--ms-u:1px}' +
     '.ms-map{position:absolute;inset:0}' +
+    '.ms-panorama-story .maplibregl-canvas-container::after{content:"";position:absolute;inset:0;pointer-events:none;' +
+    'background-image:var(--ms-paper-stock,none);background-size:360px;mix-blend-mode:multiply;opacity:.32}' +
+    '.ms-panorama{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:3;pointer-events:none;visibility:hidden}' +
     '.ms-cards{position:absolute;inset:0;pointer-events:none;z-index:5;font-family:"Noto Serif SC",serif}' +
     '.ms-label{display:flex;align-items:center;gap:6px;font:600 15px/1 "Noto Serif SC",serif;color:#2b2118;' +
     'text-shadow:0 0 3px #efe6d2,0 0 6px #efe6d2;white-space:nowrap;pointer-events:none}' +
@@ -920,6 +1028,14 @@
     '.ms-era-badge{position:absolute;right:calc(var(--ms-u)*28);top:calc(var(--ms-u)*24);display:none;background:rgba(28,22,17,.86);color:#f5ebd6;' +
     'font:700 calc(var(--ms-u)*26)/1.25 "Noto Serif SC",sans-serif;padding:calc(var(--ms-u)*8) calc(var(--ms-u)*20);border-radius:calc(var(--ms-u)*8);' +
     'border:1px solid rgba(240,196,81,.45);letter-spacing:.08em;box-shadow:0 2px 8px rgba(0,0,0,.3)}' +
+    '.ms-panorama-story .ms-label[data-style=pill],.ms-panorama-story .ms-era-badge,.ms-panorama-story .ms-marker-txt{' +
+    'background:var(--ms-paper-cream,#f1e3c4);color:var(--ms-paper-ink,#51352a);border:1px solid #b99b73;border-bottom:2px solid #aa8965;' +
+    'border-radius:2px;box-shadow:1px 2px 5px rgba(91,56,32,.23)}' +
+    '.ms-panorama-story .ms-label[data-style=pill] i{background:#9f4b39}' +
+    '.ms-panorama-story .ms-label[data-style=pill][data-tier=capital],.ms-panorama-story .ms-label[data-style=pill][data-state=active]{' +
+    'background:var(--ms-paper-rail,#983f30);color:#fff2d6;border-color:#763c2a}' +
+    '.ms-panorama-story .ms-label[data-style=pill][data-state=active] i,.ms-panorama-story .ms-label[data-style=pill][data-tier=capital] i{background:#f3d3a0}' +
+    '.ms-panorama-story .ms-label[data-style=pill][data-state=dim]{background:#ebddc0;color:#6a5140}' +
     '.ms-marker{pointer-events:none;display:flex;flex-direction:column;align-items:center}' +
     '.ms-marker-txt{margin-top:2px;background:rgba(28,22,17,.88);color:#f7f0df;font:700 11px/1.2 "Noto Serif SC",sans-serif;padding:2px 6px;border-radius:3px;white-space:nowrap}' +
     '.ms-storm{position:absolute;inset:0;pointer-events:none;z-index:2;display:none}' +
@@ -1076,10 +1192,43 @@
       lights: !!v.lights,
       nightRaster: !!v.nightRaster,
     };
+    if (id === 'paper' && look.paperPalette) {
+      var paper = look.paperPalette;
+      out.paperPalette = paper;
+      out.paint = Object.assign({}, findSkinIn(vectorPaint(), skinId).paint, out.paint, {
+        background: paper.ground, water: paper.water, waterOcean: paper.water,
+        waterRiver: paper.water, waterPond: paper.water, waterway: paper.water,
+      });
+      out.elevStops = paperElevationStops(paper);
+      out.reliefOpacity = 1;
+      out.hillshade = {
+        exaggeration: 0, shadowColor: paper.shadow,
+        highlightColor: paper.cream, accentColor: paper.ridge,
+      };
+    }
     // 暗底：按十段线底下实际的海面颜色判断（不看皮肤 id：夜景配别的皮肤，海面照样近黑）
     out.sea = seaColor(out);
     out.dark = contrastRatio(TEN_DASH_INK, out.sea) < TEN_DASH_MIN_CONTRAST;
     return out;
+  }
+
+  function paperElevationStops(paper) {
+    function mix(from, to, t) {
+      return '#' + [1, 3, 5].map(function (i) {
+        var a = parseInt(from.slice(i, i + 2), 16), b = parseInt(to.slice(i, i + 2), 16);
+        return Math.round(a + (b - a) * t).toString(16).padStart(2, '0');
+      }).join('');
+    }
+    var stops = [{ h: -4000, color: paper.water }, { h: -1, color: paper.water }, { h: 0, color: paper.ground }];
+    var previous = paper.ground;
+    [240, 480, 760, 1120, 1620, 2320, 3200, 4300, 5550, 6800].forEach(function (height, index) {
+      var fill = mix(paper.ground, paper.ridge, 0.14 + index * 0.073);
+      stops.push({ h: height - 15, color: previous });
+      stops.push({ h: height, color: mix(fill, paper.ink, 0.13) });
+      stops.push({ h: height + 18, color: fill });
+      previous = fill;
+    });
+    return stops;
   }
 
   function vectorPaint() {
@@ -1158,12 +1307,14 @@
     var hide = {};
     if (!look.landcover) VP.LANDCOVER_NATIVE_IDS.concat(['vl-building']).forEach(function (id) { hide[id] = true; });
     if (!look.water) VP.overlayParts({ groups: ['water'] }).ids.water.forEach(function (id) { hide[id] = true; });
+    if (look.paperPalette) hide['vl-hillshade'] = true;
     if (look.satellite) {
       // Sentinel-2 无云卫星图自带真实海陆湖泊，仅保留微弱河流/山影，隐藏纯色陆地/海洋填色避免盖住真实植被
       ['vl-water-ocean', 'vl-water-lake', 'vl-water-river', 'vl-ice', 'vl-sand', 'vl-wetland', 'vl-urban', 'vl-urban-far', 'vl-commercial', 'vl-industrial'].forEach(function (id) { hide[id] = true; });
     }
     style.layers.forEach(function (l) {
       if (hide[l.id]) { l.layout = l.layout || {}; l.layout.visibility = 'none'; }
+      if (look.paperPalette && l.id === 'vl-water') l.paint['fill-outline-color'] = look.paperPalette.cream;
       if (l.id === 'vl-relief') {
         l.layout = l.layout || {};
         l.layout.visibility = look.relief ? 'visible' : 'none';
@@ -1276,6 +1427,7 @@
   }
 
   function applyGrade(container, skin, presetCss, lookCfg) {
+    if (lookCfg && lookCfg.paperPalette) return;
     if (lookCfg && lookCfg.satellite) {
       // 真实卫星底图走电影纪录片自然调色，不盖发黄宣纸滤镜
       var satCanvas = container.querySelector('.maplibregl-canvas-container') || container;
@@ -1514,7 +1666,7 @@
     };
   }
 
-  function mountRoute(map, route, sitesById, duration) {
+  function mountRoute(map, route, sitesById, duration, paperRail) {
     var role = route.role || 'primary';
     var styleKind = route.style || 'march';
     var rs = ROLE_STYLE[role];
@@ -1540,8 +1692,8 @@
 
     if (styleKind === 'rail') {
       var railLay = { 'line-cap': 'butt', 'line-join': 'round', visibility: 'none' };
-      L('-rail-bg', '-prog', { 'line-color': '#26201a', 'line-width': width + 2.4, 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
-      L('-rail-tie', '-prog', { 'line-color': '#f6efe0', 'line-width': Math.max(1.6, width * 0.7), 'line-dasharray': [2.2, 2.2], 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
+      L('-rail-bg', '-prog', { 'line-color': paperRail ? route.color || paperRail.rail : '#26201a', 'line-width': width + 2.4, 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
+      L('-rail-tie', '-prog', { 'line-color': paperRail ? paperRail.cream : '#f6efe0', 'line-width': Math.max(1.6, width * 0.7), 'line-dasharray': [2.2, 2.2], 'line-opacity': 0.95 }, JSON.parse(JSON.stringify(railLay)));
     } else if (styleKind === 'ruler') {
       L('-casing', '-prog', { 'line-color': '#f5efe2', 'line-width': width + 2.6, 'line-opacity': 0.85 });
       L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-dasharray': [2.2, 1.8], 'line-opacity': 0.95 });
@@ -1607,11 +1759,10 @@
       route: route,
       head: head,
       rulerMarker: rulerMarker,
-      render: function (t, curPitch) {
+      render: function (t) {
         var atEnd = t === duration && win && win[1] === duration;
-        var hide3d = route.hideIn3d && typeof curPitch === 'number' && curPitch >= 28;
-        var vis = !!win && t >= win[0] && (t < win[1] || atEnd) && !hide3d;
-        var ghostVis = !!win && showGhost && (t < win[1] || atEnd) && !hide3d;
+        var vis = !!win && t >= win[0] && (t < win[1] || atEnd);
+        var ghostVis = !!win && showGhost && (t < win[1] || atEnd);
         var visChanged = (shown === null || shown.vis !== vis || shown.ghost !== ghostVis);
         if (visChanged) {
           layerIds.forEach(function (lid) {
@@ -2017,17 +2168,10 @@
     return {
       id: mk.id,
       marker: marker,
-      render: function (t, curPitch) {
+      render: function (t) {
         var on = t >= mk.t0 && (t < mk.t1 || (t === duration && mk.t1 === duration));
         el.style.visibility = on ? 'visible' : 'hidden';
         if (!on) return;
-        if (mk.hideIn3d && typeof curPitch === 'number') {
-          var fade3d = 1 - clamp01((curPitch - 12) / 18);
-          el.style.opacity = fade3d.toFixed(3);
-          if (fade3d <= 0.01) { el.style.visibility = 'hidden'; return; }
-        } else if (el.style.opacity) {
-          el.style.opacity = '';
-        }
         if (mk.kind === 'pulse') {
           var p1 = ((t - mk.t0) % period) / period;
           var p2 = (((t - mk.t0) + period * 0.5) % period) / period;
@@ -2224,20 +2368,17 @@
       Object.keys(preset.css || {}).forEach(function (k) { if (k !== 'vignetteStrength') presetCss[k] = preset.css[k]; });
       var look = preset.mapstage || preset.maplibre;
       var terrainEx = look && look.terrainExaggeration;
-      var storyMode = story.mode === '2d' ? '2d'
-        : (story.mode === '2d-3d' || (story.scene3d && Array.isArray(story.scene3d.actors) && story.scene3d.actors.length) ? '2d-3d' : '2d');
-      var scene3dCfg = (storyMode === '2d-3d' && story.scene3d) ? story.scene3d : null;
-      var maxTerrainEx = (scene3dCfg && scene3dCfg.terrainExaggeration != null)
-        ? scene3dCfg.terrainExaggeration
-        : (story.look && typeof story.look.terrain === 'number' ? story.look.terrain : (terrainEx || 1.65));
-      // 默认在 2d-3d 模式下保持地形夸张度恒定，避免推镜中途反复 setTerrain 导致 RTT 重建卡帧（pitch=0° 正俯视天然平展）
-      var useDynamicTerrain = storyMode === '2d-3d' && !(story.look && story.look.terrain === false) && !!(scene3dCfg && scene3dCfg.dynamicTerrain === true);
-      var initTerrainOpt = storyMode === '2d-3d'
-        ? (story.look && story.look.terrain === false ? false : (useDynamicTerrain ? 0.001 : maxTerrainEx))
-        : (story.look && story.look.terrain != null ? story.look.terrain : terrainEx);
+      var panoramas = story.panoramas || [];
+      var storyMode = panoramas.length ? '2d-3d' : '2d';
+      var initTerrainOpt = story.look && story.look.terrain != null ? story.look.terrain : terrainEx;
       var cam0 = preset.camera || {};
 
       el.classList.add('ms-root');
+      el.classList.toggle('ms-panorama-story', panoramas.length > 0);
+      var paper = lookCfg.paperPalette;
+      if (paper) ['cream', 'ink', 'rail'].forEach(function (key) {
+        el.style.setProperty('--ms-paper-' + key, paper[key]);
+      });
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
       var mapEl = document.createElement('div');
       mapEl.className = 'ms-map';
@@ -2286,25 +2427,14 @@
             // 暗底（夜景 / 暗夜）上深色十段线看不见，换浅色
             if (tenDash) addTenDash(map, lookCfg.dark ? { color: TEN_DASH_LIGHT } : null);
             var routes = (story.routes || []).filter(function (r) { return r.role !== 'callout'; })
-              .map(function (r) { return mountRoute(map, r, sitesById, story.duration); });
+              .map(function (r) {
+                return mountRoute(map, r, sitesById, story.duration, paper ||
+                  (panoramas.length ? { rail: '#993e2e', cream: '#e9d7ad' } : null));
+              });
             var routeMap = indexById(routes);
             var customIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
             var markers = (story.markers || []).map(function (mk) { return mountMarker(map, mk, routeMap, story.duration, mapEl, customIcons, opts.storyBase); });
-            var layer3d = null;
-            if (storyMode === '2d-3d' && scene3dCfg && Array.isArray(scene3dCfg.actors) && scene3dCfg.actors.length && root.THREE && root.MapStage3D) {
-              layer3d = root.MapStage3D.createLayer(root.maplibregl, root.THREE, {
-                id: 'mapstage-3d-actors',
-                theme: scene3dCfg.theme || lookCfg.basemap || skinId || 'paper',
-                palette: scene3dCfg.palette || null,
-                actors: scene3dCfg.actors,
-                routesById: routeMap,
-                sitesById: sitesById,
-                customIcons: customIcons,
-                spriteMap: SPRITE_SVG,
-                duration: story.duration,
-              });
-              map.addLayer(layer3d);
-            }
+            var panorama = mountPanoramas(el, panoramas, opts.storyBase);
             var labels = sites.map(function (s) { return mountLabel(map, s); });
             var cards = (story.cards || []).map(function (c) { return mountCard(cardLayer, c); });
             var eraEl = null;
@@ -2326,21 +2456,9 @@
             var lastRegChanged = false;
             var lastMapChanged = true;
             var lastCamKey = '';
-            var lastTerrainEx = initTerrainOpt === false ? -1 : Number(initTerrainOpt || 0);
-            var skyActive = false;
-            var skySpec3d = (storyMode === '2d-3d' && root.MapStage3D && root.MapStage3D.getSkySpec)
-              ? root.MapStage3D.getSkySpec((scene3dCfg && scene3dCfg.theme) || lookCfg.basemap || skinId || 'paper')
-              : null;
-
             function pitchAt(t) {
               var c = shots.length ? cameraAt(shots, Math.max(0, Math.min(story.duration, t))) : null;
               return c ? (c.pitch || 0) : 0;
-            }
-
-            function focus3DAt(t) {
-              if (storyMode !== '2d-3d') return 0;
-              var p = pitchAt(t);
-              return smoothstep(clamp01((p - 18) / 18));
             }
 
             function render(t) {
@@ -2358,48 +2476,18 @@
                 }
               }
               var curZoom = cam ? cam.zoom : map.getZoom();
-              var curPitch = cam ? (cam.pitch || 0) : map.getPitch();
-              var terrainChanged = false;
-              if (useDynamicTerrain && map.getSource('terrain')) {
-                var targetEx = root.MapStage3D
-                  ? root.MapStage3D.dynamicTerrainExaggeration(curPitch, maxTerrainEx, scene3dCfg || {})
-                  : (maxTerrainEx * smoothstep(clamp01((curPitch - 6) / 36)));
-                if (Math.abs(targetEx - lastTerrainEx) > 0.015) {
-                  lastTerrainEx = targetEx;
-                  terrainChanged = true;
-                  map.setTerrain({ source: 'terrain', exaggeration: Math.max(0.001, targetEx) });
-                }
-              }
-              if (skySpec3d && typeof map.setSky === 'function') {
-                var wantSky = curPitch >= 38 && !inFull(story, t);
-                if (wantSky !== skyActive) {
-                  skyActive = wantSky;
-                  terrainChanged = true;
-                  try { map.setSky(wantSky ? skySpec3d : undefined); } catch (e) { /* ignore */ }
-                }
-              }
               var regChanged = false;
               regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));
               var routeChanged = false;
-              routes.forEach(function (r) { if (r.render(t, curPitch)) routeChanged = true; });
-              markers.forEach(function (mk) { mk.render(t, curPitch); });
-              if (layer3d) {
-                layer3d.update(t, { pitch: curPitch, zoom: curZoom });
-              }
+              routes.forEach(function (r) { if (r.render(t)) routeChanged = true; });
+              markers.forEach(function (mk) { mk.render(t); });
+              panorama.render(t);
               var sv = siteViewAt(story, t, curZoom);
-              var cullSkyY = (storyMode === '2d-3d' && curPitch >= 52) ? size.h * 0.24 : -1;
               labels.forEach(function (l) {
                 var v = sv[l.id];
-                var vis = v.visible;
-                if (vis && cullSkyY > 0 && l.marker) {
-                  try {
-                    var pt = map.project(l.marker.getLngLat());
-                    if (!pt || !isFinite(pt.y) || pt.y < cullSkyY) vis = false;
-                  } catch (e) { /* ignore */ }
-                }
                 l.el.setAttribute('data-state', v.state);
-                l.el.style.visibility = vis ? 'visible' : 'hidden';
+                l.el.style.visibility = v.visible ? 'visible' : 'hidden';
                 if (l.textEl.textContent !== v.name) l.textEl.textContent = v.name;
               });
               if (eraEl) {
@@ -2416,7 +2504,7 @@
               });
               // 区域填色/显隐变化时清掉 3D 地形贴图缓存并重绘，防止沿用上一时刻颜色
               lastRegChanged = regChanged;
-              lastMapChanged = camChanged || regChanged || routeChanged || terrainChanged || (!!layer3d && curPitch > 10);
+              lastMapChanged = camChanged || regChanged || routeChanged;
               if (regChanged) {
                 clearTerrainRtt();
                 map.triggerRepaint();
@@ -2463,6 +2551,7 @@
               lastCamKey = '';
               clearTerrainRtt();
               var tt = render(t);
+              if (panorama.alphaAt(tt) === 1) return singleRaf().then(function () { return tt; });
               var tout = opts.timeoutMs || 12000;
               return Fx.waitIdle(map, { force: true, timeoutMs: tout })
                 .then(function () {
@@ -2500,6 +2589,7 @@
             // 预热后的长片逐帧极速 seek：仅在区域变色或瓦片未就绪时才等待 waitIdle，其余帧同步标点并单帧重绘即返回
             function seekFast(t) {
               var tt = render(t);
+              if (panorama.alphaAt(tt) === 1) return singleRaf().then(function () { return tt; });
               syncMarkers();
               var tout = opts.timeoutMs || 12000;
               var tilesOk = (typeof map.areTilesLoaded === 'function' ? map.areTilesLoaded() : true) &&
@@ -2557,9 +2647,8 @@
               story: story,
               look: lookCfg,
               shots: shots,
-              layer3d: layer3d,
               pitchAt: pitchAt,
-              focus3DAt: focus3DAt,
+              panoramaAlphaAt: panorama.alphaAt,
               eraAt: function (t) { return eraAt(story, t); },
               // 地名元素 { id: el }：交互页（Play）直接切 data-state，不经过 render(t)
               labels: labels.reduce(function (m, l) { m[l.id] = l.el; return m; }, {}),
@@ -2568,7 +2657,14 @@
               render: render,
               precache: precache,
               check: check,
-              destroy: function () { map.remove(); el.classList.remove('ms-root'); mapEl.remove(); cardLayer.remove(); },
+              destroy: function () {
+                map.remove();
+                el.classList.remove('ms-root', 'ms-panorama-story');
+                if (paper) ['cream', 'ink', 'rail'].forEach(function (key) { el.style.removeProperty('--ms-paper-' + key); });
+                panorama.destroy();
+                mapEl.remove();
+                cardLayer.remove();
+              },
             };
 
             // compliance.full：每秒自检一次，不过就拒绝渲染
@@ -2594,7 +2690,27 @@
               root.__mapstageSeek = seek;
               root.__mapstageDuration = story.duration;
             }
-            resolve(stage);
+            panorama.ready.then(function () {
+              var stock = paper && panorama.paperStock();
+              if (stock && /^data:image\/(?:webp|png);base64,[a-z0-9+/=]+$/i.test(stock)) {
+                mapEl.style.setProperty('--ms-paper-stock', 'url("' + stock + '")');
+              }
+              if (paper) {
+                var firstRoute = map.getStyle().layers.find(function (layer) { return layer.id.indexOf('ms-r-') === 0; });
+                panorama.groundPrints().forEach(function (print, index) {
+                  var id = 'ms-paper-print-' + index;
+                  map.addSource(id, { type: 'image', url: print.url, coordinates: print.coordinates });
+                  map.addLayer({ id: id, source: id, type: 'raster', minzoom: 7,
+                    paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 7, 0, 9, 1],
+                      'raster-fade-duration': 0 } }, firstRoute && firstRoute.id);
+                });
+              }
+              render(0);
+              resolve(stage);
+            }).catch(function (err) {
+              stage.destroy();
+              reject(err);
+            });
           } catch (err) {
             reject(err);
           }

@@ -1,6 +1,6 @@
 ---
 name: mapstage
-description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6）。古卷底图 preset、路线行进、地名三态、按口播自动取景、平台合规（不画省界国界、无雾无暗角、台湾海南南海完整）、seek(t) 逐帧时间契约，供 HyperFrames / Remotion / Playwright 截帧。用户说「/mapstage」「做一段 X 从 A 到 B 的路线移动」「出一张全国定位图」「调古卷底图」「地图镜头」时使用。
+description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6）。古卷底图 preset、路线行进、地点取景、2D 转 3D 纸艺全景、平台合规与 seek(t) 逐帧时间契约，供 HyperFrames / Remotion / Playwright 截帧。用户说「/mapstage」「做一段 X 从 A 到 B 的路线移动」「出一张全国定位图」「调古卷底图」「地图镜头」「2D 转 3D」「纸艺全景」时使用。
 ---
 
 # MapStage · 历史视频的地图舞台
@@ -26,10 +26,10 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 ## 工作流（「/mapstage 做一段 X 从 A 到 B 的路线移动」）
 
 1. **问清四件事**（缺就问，不猜）：**生产模式（纯 `2d` 还是 `2d-3d` 2D转3D）**、起止与经停点、时长或对应口播、用在哪个视频工程 / 宿主。
-   - 仅两种标准模式，由 `story.mode` 统一控制：纯政经/外交/数据对比推荐 `"2d"`；含工程建造（铁路/运河/桥隧）、地理险关（山脉/冰湖）、海陆战役推荐 `"2d-3d"`。任何已做好的 `2d` 视频也可随时改 `"mode": "2d-3d"` 并给指定镜头加 `pitch` + `scene3d` 局部升级。
+   - 仅两种标准模式，由 `story.mode` 统一控制：纯政经/外交/数据对比推荐 `"2d"`；含工程建造（铁路/运河/桥隧）、地理险关（山脉/冰湖）、海陆战役推荐 `"2d-3d"`。任何已做好的 `2d` 视频也可随时改 `"mode": "2d-3d"` 并用 `panoramas` 指定由 Papercraft 制作的全景镜头。
 2. **坐标**：优先工程里的坐标表，其次 OSM / Nominatim（要人工核）。WGS84 `[lng, lat]`；不确定的点 `confidence: "C"` + `approx: true`，不精确落点。
 3. **写 story.json**：`sites`（支持 `geo`/`region` 自然与参照注记、`style: "pill"`、`minZoom`/`maxZoom`）→ `regions`（历史疆域多边形填色/双色阶/虚线套叠，支持内置 381 省市或 `runtime/build-regions.py` 拼装 GeoJSON）→ `eras`（时代状态机，同步年代胶囊与古今城名）→ `routes`（支持 `march`/`rail`/`ruler`/`flow`/`cut` 样式）→ `markers`（`dot-cloud`/`pulse`/`cross`/`sprite`）→ `beats`（地名三态）→ `shots`（用 `fit` 给地点，竖屏自动套用竖屏安全区）。按 [story-spec.md](references/story-spec.md) 的校验清单自查。
-4. **选底图**：保持原有 2D 风格不动——默认 `parchment` / `paper` 暖纸底图 + 真实地形 1.0（夸张 ≤ 2.0）。要换地面风格用 `story.look.basemap`（`natural` / `atlas` / `paper` / `ink` / `qinglv` / `nightlights` / `dusk` / 可选 `satellite`，用途见 [look.md#basemap](references/look.md#basemap)）；夜景的夜光是 GeoNames 模拟的，不能当实测数据讲。要精调就让用户开调参台 `/studio/` 导出 preset v3。
+4. **选底图**：纯 `2d` 默认用 `parchment` / `paper` 暖纸底图与真实地形 1.0（夸张 ≤ 2.0）。`2d-3d` 默认执行下文纸艺全景流程，设置 `look.basemap: "paper"`、`look.terrain: false` 和共用的 `look.paperPalette`。其他底图见 [look.md#basemap](references/look.md#basemap)，精调可从 `/studio/` 导出 preset v3。夜光由 GeoNames 模拟。
 5. **起预览**：宿主页面走 HTTP（不能 `file://`）。先看端口上是否已有服务，有就复用。本地官网 / 示例：`node site/serve.mjs`（8770）。
 6. **低清预览**：960×540@10 给用户看节奏、构图；跑合规自检。**停在这里等用户确认。**
 7. **终版**：确认后 1920×1080@30，`precacheViewports` 后逐帧 `seek` + 截图；抽 1080 整帧检查细纹理。
@@ -61,10 +61,15 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 - 出片走 `runtime/render.mjs`（横屏）或 `runtime/render-video.py` + `runtime/build-audio.py`（竖屏成品 + Edge/豆包语音 TTS + SFX + 自动闪避 BGM，长片加 `--fast`）；局部返修走 `site/review.html` 标注 + `runtime/patch-video.py` 局部重渲拼接；非实时数字人口播走 `runtime/build-avatar.py`（Vidu S3，密钥放 gitignored `.env.local`）。
 - HyperFrames 不要直接跑活地图（实测黑底），把烘好的视频当 `<video>` 合成；Remotion 用 `templates/remotion/MapStageScene.tsx`。
 
-**双模式（`2d` / `2d-3d`）与双轨 3D 引擎（浏览器 Three.js + 本机 Blender 5.3 电影级光追）**（见 `tuner/assets/mapstage-3d.js` · `runtime/blender_engine.py` · `runtime/render-blender.py` · `schemas/story.schema.json`）
-- **风格绝对统一**：全库仅保留 `"mode": "2d"`（纯 2D 宏观）与 `"mode": "2d-3d"`（2D ↔ 3D 混剪）两种标准模式。2D 阶段保持原有经典暖纸/古卷/地缘底图风格不动，讲宏观格局、路线对比与图表条约卡；3D 段落支持两条无缝衔接的渲染轨道：
-  1. **本机 Blender 5.3+ 电影级 3D（默认终版首选，`story.cutscenes[]` `engine: "blender"`）**：`render-blender.py` 自动下载对应区域真实 AWS Terrarium DEM + Sentinel-2 纹理（本地缓存 `out/_tile_cache/`），拉起本机 Blender GPU（Cycles OptiX 光追 / EEVEE）渲染真实物理天空、多色阶漫山松林（1,200~2,400 棵严格物理避障）、Principled Volume 真体积蒸汽/爆炸火球黑烟、钢架桥/石砌隧道/铰接列车/船舰/要塞/城池与真实景深运镜，支持 4 套跨时代电影光影（`mood`: `golden` / `winter` / `battle` / `night`）、`pureHistorical: true` 纯古代无现代地貌模式与外部 `.glb` 自定义模型槽；`pack.html` 通过 `#cutscene-video` 在指定时间段 `[t0, t1]` 平滑淡入淡出叠播，`render-video.py --blender` 一键全自动编排渲染与合成。
-  2. **浏览器 Three.js 实时 3D（`story.scene3d`）**：零外部依赖，适合快速交互预览与轻量微缩镜头；内置 4 套主题（`paper` / `antique` / `battle` / `night`），切入 3D 时必须深入地形（`zoom: 10.2–12.0`、`pitch: 70°–75°`、`terrainExaggeration: 2.2–2.8`），进入 3D/cutscene 时 `pack` 侧边大卡片自动呼吸收敛（`hideCardsIn3d: true`），2D 图标通过 `hideIn3d: true` 平滑交接。
+## 2D 转 3D 默认流程（Papercraft）
+
+1. **先定画面和对位。** 阅读 [Papercraft 技能](vendor/papercraft/SKILL.md) 的材质、构造与验收指南。确定 2D 和 3D 共用的地点、岸线或路线、朝向和主体位置。2D 远景用印刷色阶、纸纹和共用色板，沿平面地图推进到对位点。
+2. **制作一张共用底纸。** 用 Papercraft 的 `assets/templates/popup-3d/harness.js` 起独立场景，在实际的 3D 地面上绘制水面、路线、地貌色阶等印刷内容。由场景的 `groundPrint()` 导出这张地面图及四角经纬度，MapStage 在 2D 近景中铺回同一张图。岸线、路线和纸纹沿用这份绘制结果。用 `look.paperPalette` 统一文字、线条和图例的印刷色。
+3. **让布景在切入前到位。** 纸景首次就绪和回跳到本地时间 0 时，建筑、山体、植被、载具等都已立起并接地。可复用 `railway-paper.mjs` 的 `startBuiltPanorama()`，在就绪和重播时把纸件放到最终姿态。2D 与 3D 的交接使用对齐构图后的叠化或切镜。入场后可运镜并让列车、轮渡等主体沿各自路线运动。
+4. **按镜头构图充实场景。** 前景布置贴近镜头的岸石、植被或围栏，中景围绕主体布置有用途的配景，例如列车旁的站台和货场、湖岸的栈桥和小艇，远景用分层山体、林带或腹地建筑交代环境。根据地点选用不同的构件、材质和体量。用最终画幅检查主体旁的空洞、重复成排的道具、遮挡和观众能看清的细节。可参考 `paper-dressing.mjs` 的装卸平台、木料、货箱、人物和岸边配景。
+5. **接入时间轴并验收。** 用 `story.panoramas[]` 的 `{id, src, t0, t1, fade}` 编排。全景页面提供同步的 `window.mapstagePanorama.seek(localSeconds)`，异步初始化完成后向同源宿主发送 `mapstage-panorama-ready`。在最终画幅检查 2D 近景、叠化、全景首帧、运镜中段及切回 2D 五个时点，再拖回首帧确认布景完整。只共用色板、首帧仍在展开、或主体周围缺少环境层次，都需要返修。参照 [西伯利亚铁路示例](site/examples/story-siberian-rail-3d.json) 与 [乌拉尔全景](site/examples/panoramas/ural-pass.mjs)。
+
+## 地图与素材规范
 
 **高精 SVG 图标、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
 - **通用内置库**：`mapstage-story.js` 内置 21 种 64×64 多层手绘风地图图标（`train/ship/tank/plane/cannon/factory/town/tunnel/bridge/fort/mine/wheat/tree/cavalry/camp/shield/flag/lock/star/server/pin` + 多层爆炸云 `spark`）；`mapstage-pack.js` 内置 10 种 110×122 角色原型（`official/emperor/general/noble/scholar/worker/farmer/merchant/knight/narrator`）以及 `treaty`（羊皮卷轴条约卡）、`bar-chart`（SVG 刻度网格柱状图）、`fact`（支持 `sparkline` 微趋势图）。
@@ -96,19 +101,7 @@ description: MapStage — 历史视频的叙事地图舞台（MapLibre GL JS 5.6
 - 调参台源码：`tuner/index.html`（拆出 / 水系 / 城池 / 卫星）、`tuner/assets/tuner-vector.js`（配色：皮肤 / 海拔设色 / 等高线 / 图层颜色，已并入调参台；`vector-layers.html` 仅作 6.6 实验页保留）；样式 `tuner/assets/tuner.css`（token 与官网 `site.css` 一致），顶栏 / 分区导航 / 明暗 `tuner/assets/tuner-shell.js`，状态 `tuner/assets/tuner-app.js`，纯函数 `tuner-util.js` / `tuner-params.js`（`tuner-modules.test.mjs`）。
 
 **问题修复沉淀与硬规范（持续更新 · 每次修复必回写本节）**
-- **防眩晕 3D 切镜硬规则（`validateStory` 已强制拦截）**：严禁从 A 地 3D 深景（`pitch ≥ 35°`）直接高俯角横飞到 >80km 外的 B 地 3D 深景！跨远距离 3D 地点只允许两种方式：① **拉回 2D 宏观态（`pitch: 0°`）停顿交代位置后再俯冲进下一 3D 点**；② **节奏紧凑时在目标镜头标 `"cut": true, "fade": 0.5`** 做柔和电影淡切。单个 3D 段落内相机只允许微推/微转（`bearing` 总变化 `≤ 10°`、`pitch` 变化 `≤ 2°`），绝不大幅甩头。
-- **消除 3D 卡帧硬规则**：① `2d-3d` 模式下地形夸张度**初始化即固定**，禁止推镜中途逐帧调用 `map.setTerrain()`（会重建 RTT 缓存导致卡帧；`pitch = 0°` 正俯视天然平展）；② 成品推荐 `30fps`，且 `render-video.py` 预热阶段对每个 `move` 推拉过渡段每 `0.45s` 采样预热瓦片，避免推镜中途冷加载掉帧。
-- **3D 车头/船头朝向硬规则（杜绝横推）**：MapLibre Mercator 为左手系（`+X` 东、`+Y` 南、`+Z` 上），Three.js 模型局部 `-Z` 为车头/船头；经 `Rx(+π/2)` 后局部 `-Z` 指向南（`+Y`），因此 Z 轴航向角必须用 `mercatorYawForBearing(bearingRad) = Math.PI + bearingRad`（`mapstage-3d.test.mjs` 8 方位回归锁定），确保火车、船舰、编队与动态铁轨 100% 头部沿路径前进。
-- **3D 深入地形与高海拔贴合硬规则**：① 3D 具象镜头必须下钻到 `zoom 10.2–12.0`、`pitch 70°–75°`，禁止停在 `zoom 5–7` 的高空平盘；② `mapstage-3d.js` 每次绘制前按已加载 DEM 实时刷新高程，防止贝加尔湖/高原湖面等高海拔地形因冷缓存沉模；③ `badge3d` 必须用 `openEnded` 金属侧环 + 自动正对相机 `bearing`，杜绝 Mercator 深度缓冲 Z-fighting；④ 高俯角 `pitch ≥ 52°` 自动裁剪画面顶部 24% 天空区的远方地名，防止地名漂浮在天上。
-- **3D 物理碰撞与铁轨啮合硬规则**：
-  - **渲染前必跑 3D 物理碰撞检测**：浏览器轨道用 `MapStage3D.checkCollisions(story)` 校验，Blender 轨道自动对所有 `rail-build` / 航道 / 地标建立碰撞避让走廊与包围半径，确保千棵松林 0 穿模；运行时自动开启路线走廊避让与前向安全停靠。
-  - **火车必须严丝合缝贴合 3D 铁轨**：同一 `route` 同时配置 `rail-build` 与 `train` 时，双引擎均统一轨距、把车轮底面锁在钢轨顶面、多节车厢沿三维曲线独立铰接贴轨过弯并随坡度俯仰爬坡；同时在对应 2D `routes[]` 上加 `"hideIn3d": true` 隐藏底层平面虚线避免双轨重影。
-- **Blender 5.3+ 电影级 3D 踩坑沉淀（`runtime/blender_engine.py` 已固化）**：
-  - **物理天空 API**：Blender 5.3 已移除 `ShaderNodeTexSky.sky_type = "NISHITA"` 与 `dust_density`，必须用 `sky_type = "MULTIPLE_SCATTERING"`（仅设 `air_density`）。
-  - **绝不把体积散射挂在无限 World 上**：Cycles 中给无限 `World` 接 `VolumeScatter` 会 100% 吸干无限远太阳光导致画面全黑！必须用**有界 `AtmoHazeBox` 立方体网格 + 垂直 Z 高度衰减**模拟低空山谷薄雾。
-  - **sRGB → 线性色彩转换**：传入 `Principled BSDF` 的十六进制颜色必须经过 `srgb_to_linear()` 转换，否则在 `AgX - Punchy` 下所有深红/深蓝都会发粉发白。
-  - **地平线无缝延展与 DEM 去刺**：远景水面/山地裙边必须铺满 `size = 1600`（相机 `clip_end = 1200`）直抵 `0°` 数学地平线，杜绝天空下方出现灰缝；高原内陆湖（如贝加尔湖 `456.0`m）显式指定 `waterElevM`；DEM `DISPLACE` 后紧接轻度 `SMOOTH(factor=0.45, iterations=2)` 消除海岸单像素尖刺；船尾浪花用 `visible_shadow = False` 的渐隐半透明泡沫平面；Cycles 开 `sample_clamp_indirect = 4.0` 与 `volume_step_rate = 0.5` 配合 OptiX Denoiser（RTX 显卡 16–20 samples 即可出电影画质）。
-  - **2D 底图保持原样**：默认 2D 坚持原有 `parchment` / `paper` 暖纸经典风格不改动；仅在用户显式指定 `basemap: "satellite"` 时才启用 Sentinel-2 卫星底图并跳过羊皮纸泛黄滤镜。
+- **全景镜头校验**：截取交接前的 2D、叠化、全景首帧、运镜中段和退回 2D 五帧。比较地点、路线方向与纸色。全景首帧和回跳的首帧都应是完整立起的布景。检查纸件接地、火车过弯和镜头边缘。逐帧录制时使用全景本地时间，地图推镜瓦片仍由 `render-video.py` 按 0.45 秒间隔预热。
 - **配音与数字人实测沉淀**：豆包语音走官方 Seed-TTS 3.0 端点 `POST https://voice.cn-beijing.volces.com/api/v3/text-to-speech/{voice_id}/streaming`（`X-Api-Key`、`model_id: "doubao-seed-tts-3.0"`、不传 `language_code`）；单句字幕字数控制在对应时长 1.0–1.25x 语速内避免 `TRIMMED`；Vidu S3 非实时数字人放分屏下方 `pack.pip.src`；密钥一律放 gitignored `.env.local`。
 
 ## 校验

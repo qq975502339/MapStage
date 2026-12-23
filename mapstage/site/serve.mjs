@@ -13,6 +13,8 @@ const outDir = join(repoRoot, 'out');
 const reviewsDir = join(outDir, 'reviews');
 
 const MOUNTS = [
+  ['/papercraft/lib/', join(pkg, 'vendor/papercraft/assets/lib')],
+  ['/papercraft/template/', join(pkg, 'vendor/papercraft/assets/templates/popup-3d')],
   ['/studio/', join(pkg, 'tuner')],
   ['/references/', join(pkg, 'references')],
   ['/out/', outDir],

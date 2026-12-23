@@ -55,6 +55,23 @@ function rejects(story, re) {
 assert.deepEqual(schemaErrors(hexi), [], 'hexi example matches story.schema.json');
 assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
 {
+  const panoramaStory = JSON.parse(readFileSync(join(here, '..', '..', 'site', 'examples', 'story-siberian-rail-3d.json'), 'utf8'));
+  assert.deepEqual(schemaErrors(panoramaStory), []);
+  assert.equal(M.validateStory(panoramaStory).ok, true);
+  const palette = panoramaStory.look.paperPalette;
+  const look = M.resolveLook({}, panoramaStory);
+  assert.equal(look.paint.water, palette.water);
+  assert.equal(look.paint.background, palette.ground);
+  assert.equal(look.elevStops[2].color, palette.ground);
+  assert.equal(look.hillshade.shadowColor, palette.shadow);
+  const overlapping = clone(panoramaStory);
+  overlapping.panoramas.push({ id: 'overlap', src: 'panorama.html', t0: 10, t1: 16 });
+  rejects(overlapping, /无重叠/);
+  const tooLong = clone(panoramaStory);
+  tooLong.panoramas[0].fade = 8;
+  rejects(tooLong, /fade/);
+}
+{
   const bad = clone(hexi);
   bad.routes[0].role = 'main';
   assert.ok(schemaErrors(bad).length > 0, 'schema catches bad role enum');

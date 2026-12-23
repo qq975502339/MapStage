@@ -12,9 +12,12 @@
     #stage { position: absolute; inset: 0; }
     .ui { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
           padding: 7px 10px; background: rgba(24, 19, 15, 0.88); color: #f5ebd6; border: 1px solid rgba(240,196,81,.35); border-radius: 8px; }
-    .ui button { font: inherit; padding: 4px 10px; border: 1px solid rgba(240,196,81,.4); border-radius: 5px; background: #2c231b; color: inherit; cursor: pointer; }
+    .ui button, .ui a { font: inherit; padding: 4px 10px; border: 1px solid rgba(240,196,81,.4); border-radius: 5px; background: #2c231b; color: inherit; cursor: pointer; text-decoration: none; }
     .ui input[type=range] { flex: 1; min-width: 100px; accent-color: #c0272d; }
     .ui output { font: 12px ui-monospace, Consolas, monospace; min-width: 112px; text-align: right; }
+    #wrap.papercraft .ui { background: #f1e3c4; color: #51352a; border-color: #b99b73; border-bottom-width: 2px; border-radius: 2px; }
+    #wrap.papercraft .ui button, #wrap.papercraft .ui a { background: #e9d7ad; border-color: #b99b73; border-radius: 2px; }
+    #wrap.papercraft .ui input[type=range] { accent-color: #993e2e; }
   </style>
 </head>
 <body>
@@ -24,15 +27,14 @@
       <button id="play">播放</button>
       <input id="t" type="range" min="0" max="30" step="0.05" value="0" aria-label="时间">
       <output id="read">0.0s · 1891年</output>
+      <a id="variant" href="?story=story-siberian-rail-3d.json">纸艺 2D / 3D</a>
     </div>
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="../studio/assets/vector-paint.js"></script>
   <script src="../studio/assets/map-fx.js"></script>
   <script src="../studio/assets/tuner-vector.js"></script>
-  <script src="../studio/assets/mapstage-3d.js"></script>
   <script src="../studio/assets/mapstage-story.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
@@ -43,13 +45,17 @@
       .then((story) => MapStage.mount($('stage'), { story, storyBase: storyUrl, interactive: false, preserve: true }))
       .then((stage) => {
         window.stage = stage;
+        if (stage.mode === '2d-3d') {
+          $('wrap').classList.add('papercraft');
+          $('variant').href = '?story=story-siberian-rail.json';
+          $('variant').textContent = '原版 2D';
+        }
         $('t').max = stage.duration;
         const show = (t) => {
           stage.render(t);
           $('t').value = t;
           const era = stage.eraAt(t);
-          const pitch = stage.pitchAt ? Math.round(stage.pitchAt(t)) : 0;
-          const vtag = stage.mode === '2d-3d' ? (pitch >= 18 ? ` · 3D ${pitch}°` : ' · 2D') : '';
+          const vtag = stage.mode === '2d-3d' ? (stage.panoramaAlphaAt(t) > 0 ? ' · 纸艺全景' : ' · 2D') : '';
           $('read').textContent = t.toFixed(1) + 's · ' + (era ? era.label : '') + vtag;
         };
         $('t').oninput = () => show(Number($('t').value));

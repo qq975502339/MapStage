@@ -115,7 +115,7 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 |---|---|
 | `side` | `red` 红军 `#c0272d` · `enemy` 国民党军 / 马家军 `#5f7182` · `ally` 西路军等 `#7a1430` · `neutral`。**颜色表示「谁的行动」**：猜测的红军去向也用红色（虚线），不换色 |
 | `role` | `primary` 主线 · `reaction` 敌方反应 · `background` 背景 · `residual` 残影 · `callout` 只在弹窗里提 |
-| `style` | `march`（默认行进箭头）· `rail`（黑白相间铁轨）· `ruler`（双向测距虚线 + 公里胶囊，`label.text: "auto"` 自动算里程）· `flow`（发光弧线飞线）· `cut`（分割虚线）· `stitch`（垂直针脚缝合线）· `cordon`（红黑封锁警戒线）· `slash`（发光劈开/锯齿裂谷，配 `jitter`）· `river-glow`（水系发光高亮） |
+| `style` | `march`（默认行进箭头）· `rail`（印刷铁轨，配置有 `panoramas` 时使用线路 `color` 或默认铁锈红）· `ruler`（双向测距虚线 + 公里胶囊，`label.text: "auto"` 自动算里程）· `flow`（发光弧线飞线）· `cut`（分割虚线）· `stitch`（垂直针脚缝合线）· `cordon`（红黑封锁警戒线）· `slash`（发光劈开/锯齿裂谷，配 `jitter`）· `river-glow`（水系发光高亮） |
 | `color` / `bend` | 可选自定义色值与贝塞尔弧度覆盖 |
 | `via` / `coords` | 经停点 id 列表，或直接给坐标数组。二选一 |
 | `curve` | `auto`：只有两点或近共线（≤ 0.4°）才加弧；`none`：真实线形（河段、封锁线） |
@@ -220,3 +220,9 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 - [ ] 路线 `hold` 不超过下一段 `draw[0]`
 - [ ] `full` 时间段内合规自检全过
 - [ ] 镜头相邻关键帧间至少隔 `move` 秒（一句一动）
+
+## 纸艺全景
+
+`mode: "2d-3d"` 的 story 默认用 Papercraft 制作全景，由 `panoramas` 编排镜头。设置 `look.basemap: "paper"`、`look.terrain: false` 和共用的 `look.paperPalette`。七个印刷色分别是 `ground`、`water`、`cream`、`ink`、`rail`、`ridge` 与 `shadow`。地图机位由 `shots` 编排，沿平面地图推进到对位点，再交接给完整立起的纸景。每段需要唯一 `id`、同源 `src`、`t0` 和 `t1`。时间段按顺序排列，互不重叠。可选 `fade` 控制每端的叠化时长，填 0 直接切镜。
+
+新建全景提供 `groundPrint()`，返回全景实际使用的底纸图像和按西北、东北、东南、西南排列的经纬度角点，供 2D 地图推到该处时复用。场景入口提供同步的 `window.mapstagePanorama.seek(localSeconds)`。异步初始化的场景就绪后向同源宿主发送 `mapstage-panorama-ready`。首次切入和回跳到本地时间 0 时，前景、中景和远景的纸件都应完整到位。用最终画幅检查主体周围是否有符合地点的配景、层次与留白。示例页、host 和 pack 都通过同一时间轴播放。参考 `site/examples/story-siberian-rail-3d.json`。

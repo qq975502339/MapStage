@@ -31,6 +31,9 @@ const MOUNTS = [
   { src: here, dest: '', skip: [/^serve\.mjs$/, /^build\.mjs$/] },
   { src: join(pkg, 'references'), dest: 'references', only: /\.md$/ },
   { src: join(pkg, 'tuner'), dest: 'studio', skip: [/^verify\.mjs$/] },
+  { src: join(pkg, 'vendor/papercraft/assets/lib'), dest: 'papercraft/lib', only: /^[^/]+\.js$/ },
+  { src: join(pkg, 'vendor/papercraft/assets/templates/popup-3d'), dest: 'papercraft/template', only: /^harness\.js$/ },
+  { src: join(pkg, 'vendor/papercraft'), dest: 'papercraft', only: /^LICENSE$/ },
 ];
 
 function tracked(dir) {
@@ -58,6 +61,7 @@ for (const m of MOUNTS) {
     if (SKIP.some((re) => re.test(rel))) continue;
     if (m.skip && m.skip.some((re) => re.test(rel))) continue;
     if (m.only && !m.only.test(rel)) continue;
+    if (!existsSync(join(m.src, rel))) continue;
     const to = join(outDir, m.dest, rel);
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(join(m.src, rel), to);
