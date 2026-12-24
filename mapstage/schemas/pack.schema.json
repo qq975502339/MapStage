@@ -13,6 +13,8 @@
     "layout": { "type": "string", "enum": ["full", "split"] },
     "splitZoomDelta": { "type": "number", "minimum": -2, "maximum": 2 },
     "topic": { "type": "string" },
+    "hideCardsInPanorama": { "type": "boolean" },
+    "avoidLabelOverlap": { "type": "boolean" },
     "hideStoryCards": {
       "type": "array",
       "items": { "type": "string", "enum": ["place", "name", "stamp", "pair", "table", "photo", "telegram", "doc"] }
@@ -54,6 +56,7 @@
           "text": { "type": "string" },
           "sub": { "type": "string" },
           "tag": { "type": "string" },
+          "tone": { "type": "string", "enum": ["gold", "red", "cyan", "dark"] },
           "tagColor": { "type": "string" },
           "solid": { "type": "boolean" },
           "rotate": { "type": "number" },
@@ -121,6 +124,10 @@
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "minLength": 1 },
+          "keepInPanorama": { "type": "boolean" },
+          "spark": { "type": "array", "items": { "type": "number" }, "minItems": 2 },
+          "year": { "type": "string" },
+          "note": { "type": "string" },
           "kind": { "type": "string", "enum": ["note", "bar-chart", "compare", "fact", "quote", "treaty"] },
           "slot": { "type": "string", "enum": ["tl", "bl", "tr", "br", "bottom", "center"] },
           "t0": { "type": "number", "minimum": 0 },
@@ -220,6 +227,7 @@
           "id": { "type": "string", "minLength": 1 },
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
+          "keepInPanorama": { "type": "boolean" },
           "archetype": { "type": "string" },
           "mood": { "type": "string", "enum": ["neutral", "happy", "serious", "shock", "smug"] },
           "accent": { "type": "string" },

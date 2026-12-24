@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,26 +95,37 @@ const Pack = require('./mapstage-pack.js');
   }).length >= 3);
 }
 
-// 4. 校验全部 6 个参考视频的 pack-*.json 符合 lintPack 与 pack.schema.json
-{
-  const schemaPath = join(here, '..', '..', 'schemas', 'pack.schema.json');
-  const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
-  const names = [
-    'pack-east-slavs',
-    'pack-siberian-rail',
-    'pack-siberian-rail-full',
-    'pack-transnistria',
-    'pack-belarus-ukraine',
-    'pack-kyiv-capital',
-    'pack-ningxia-history',
-  ];
-  for (const name of names) {
-    const pack = JSON.parse(readFileSync(join(here, '..', '..', 'site', 'examples', name + '.json'), 'utf8'));
-    assert.deepEqual(Pack.lintPack(pack), [], name + ' lint failed');
-    for (const k of Object.keys(pack)) {
-      assert.ok(k in schema.properties, name + ' unexpected key: ' + k);
-    }
+// Recursively check the schema keywords used by pack.schema.json, including nested unknown fields.
+function checkPack(value, spec, path) {
+  const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+  const types = [].concat(spec.type || type);
+  assert.ok(types.includes(type) || (types.includes('integer') && Number.isInteger(value)), path + ' type');
+  if (spec.enum) assert.ok(spec.enum.includes(value), path + ' enum');
+  if ('const' in spec) assert.equal(value, spec.const, path);
+  if ('minimum' in spec) assert.ok(value >= spec.minimum, path);
+  if ('exclusiveMinimum' in spec) assert.ok(value > spec.exclusiveMinimum, path);
+  if ('maximum' in spec) assert.ok(value <= spec.maximum, path);
+  if ('minLength' in spec) assert.ok(value.length >= spec.minLength, path);
+  if ('minItems' in spec) assert.ok(value.length >= spec.minItems, path);
+  if (type === 'array' && spec.items) value.forEach((item, i) => checkPack(item, spec.items, path + '[' + i + ']'));
+  if (type !== 'object') return;
+  for (const key of spec.required || []) assert.ok(Object.hasOwn(value, key), path + ' missing ' + key);
+  for (const [key, child] of Object.entries(value)) {
+    const rule = spec.properties?.[key] ?? spec.additionalProperties;
+    assert.notEqual(rule, false, path + ' unexpected ' + key);
+    if (typeof rule === 'object') checkPack(child, rule, path + '.' + key);
   }
 }
+const schema = JSON.parse(readFileSync(join(here, '../../schemas/pack.schema.json'), 'utf8'));
+const examples = join(here, '../../site/examples');
+for (const file of readdirSync(examples).filter(name => /^pack-.*\.json$/.test(name))) {
+  const pack = JSON.parse(readFileSync(join(examples, file), 'utf8'));
+  assert.deepEqual(Pack.lintPack(pack), [], file + ' lint failed');
+  checkPack(pack, schema, file);
+}
+const ov = { id: 'x', kind: 'fact', t0: 0, t1: 1, keepInPanorama: true };
+checkPack(ov, schema.properties.overlays.items, 'overlay');
+assert.throws(() => checkPack({ ...ov, keepIn3d: true }, schema.properties.overlays.items, 'overlay'), /unexpected/);
+assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.overlays.items, 'overlay'), /type/);
 
 console.log('mapstage-pack.test ok');

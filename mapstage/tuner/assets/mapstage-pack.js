@@ -408,8 +408,6 @@
     '.mp-pip video,.mp-pip img{width:100%;height:100%;object-fit:cover;display:block}' +
     '.mp-pip-ph{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;' +
     'background:radial-gradient(circle at 50% 35%,#3d342c,#1c1713);color:#f5ebd6;text-align:center}' +
-    '.mp-pip-bars{display:flex;align-items:flex-end;gap:calc(var(--mp-u)*4);height:calc(var(--mp-u)*24);margin-top:calc(var(--mp-u)*8)}' +
-    '.mp-pip-bar{width:calc(var(--mp-u)*5);border-radius:3px;background:#ffd447}' +
     '.mp-pip-lbl{position:absolute;left:0;right:0;bottom:0;padding:calc(var(--mp-u)*3) 0;text-align:center;' +
     'background:rgba(16,12,9,.72);font-weight:700;font-size:calc(var(--mp-u)*18);color:rgba(245,235,214,.85)}' +
     // 通用趣味人物小气泡贴纸 bubbles[]（适配任意历史/地理/现代主题，零外图纯矢量）
@@ -651,15 +649,7 @@
       '<circle cx="32" cy="22" r="11" fill="#e6cfa0" fill-opacity="0.82"/>' +
       '<path d="M12 56 C12 43 21 37 32 37 C43 37 52 43 52 56" fill="#3a4c63" fill-opacity="0.9"/>' +
       '<path d="M26 37 L32 45 L38 37" fill="#f5ebd6" fill-opacity="0.85"/></svg>';
-    var bars = el('div', 'mp-pip-bars');
-    var barEls = [];
-    for (var i = 0; i < 5; i++) {
-      var br = el('div', 'mp-pip-bar');
-      bars.appendChild(br);
-      barEls.push(br);
-    }
-    ph.appendChild(bars);
-    return { ph: ph, barEls: barEls, lbl: label ? el('div', 'mp-pip-lbl', label) : null };
+    return { ph: ph, lbl: label ? el('div', 'mp-pip-lbl', label) : null };
   }
 
   /**
@@ -730,6 +720,7 @@
         if (c.sub) wrap.appendChild(el('div', 'mp-call-sub', c.sub));
       } else if (style === 'pill') {
         var pl = el('div', 'mp-call-pill');
+        if (c.tone) pl.style.borderColor = c.tone === 'dark' ? '#756857' : ACCENT_COLORS[c.tone];
         if (c.tag) {
           var tg = el('span', 'mp-call-tag', c.tag);
           if (c.tagColor) tg.style.background = colorOf(c.tagColor, '#b8251e');
@@ -741,6 +732,11 @@
         wrap.appendChild(pl);
       } else if (style === 'stamp') {
         var st = el('div', 'mp-call-stamp', c.text);
+        var ink = { gold: '#8c5b07', red: '#b81d18', cyan: '#11667a', dark: '#2a2119' }[c.tone];
+        if (ink) {
+          if (c.solid) st.style.background = ink;
+          else st.style.color = st.style.borderColor = ink;
+        }
         if (c.solid) st.setAttribute('data-solid', '1');
         if (c.sub) st.appendChild(el('small', '', c.sub));
         wrap.appendChild(st);
@@ -789,6 +785,11 @@
 
     // 5. 紧凑型补充卡片 overlays[]
     var ovMounts = (pack.overlays || []).map(function (ov) {
+      // Accept legacy short forms without mutating pack data used by the editor.
+      ov = Object.assign({}, ov);
+      if (!ov.sparkline && Array.isArray(ov.spark)) ov.sparkline = { values: ov.spark };
+      if (!ov.kicker && ov.year) ov.kicker = ov.year;
+      if (!ov.sub && ov.note) ov.sub = ov.note;
       var box = el('div', 'mp-ov');
       var slot = ov.slot || 'tl';
       box.setAttribute('data-slot', slot);
@@ -987,38 +988,73 @@
     var pipCfg = pack.pip ? Object.assign({}, pack.pip) : {};
     if (opts.pip != null) pipCfg.enabled = !!opts.pip;
     var pipVideo = null;
-    var pipBars = [];
-    var floatPipEl = null;
+    var pipImage = null;
+    var pipSlot = null;
+    var pipTime = 0;
+    var imageReady = null;
+
+    // Live rendering can run faster than video decoding. Keep the latest requested
+    // time and catch up after seeked instead of cancelling a seek on every frame.
+    function syncPresenter() {
+      if (!pipVideo || pipVideo.readyState < 1 || pipVideo.seeking) return;
+      var target = Math.min(pipVideo.duration, pipTime);
+      if (Math.abs(pipVideo.currentTime - target) > 0.001) pipVideo.currentTime = target;
+    }
+
+    function waitPresenterFrame() {
+      if (pipVideo.error) return Promise.reject(new Error('口播视频加载失败：' + pipCfg.src));
+      if (pipVideo.readyState >= 2 && !pipVideo.seeking) return Promise.resolve();
+      return new Promise(function (resolve, reject) {
+        var timer = setTimeout(function () { finish(new Error('口播视频加载超时：' + pipCfg.src)); }, 15000);
+        var events = ['loadeddata', 'seeked', 'error'];
+        function finish(err) {
+          clearTimeout(timer);
+          events.forEach(function (name) { pipVideo.removeEventListener(name, check); });
+          if (err) reject(err);
+          else resolve();
+        }
+        function check() {
+          if (pipVideo.error) finish(new Error('口播视频加载失败：' + pipCfg.src));
+          else if (pipVideo.readyState >= 2 && !pipVideo.seeking) finish();
+        }
+        events.forEach(function (name) { pipVideo.addEventListener(name, check); });
+      });
+    }
 
     function mountPresenterMedia(slotEl) {
-      if (pipCfg.src && /\.(mp4|webm|mov)(\?|$)/i.test(pipCfg.src)) {
+      pipSlot = slotEl;
+      if (pipCfg.src && /\.(mp4|webm|mov)([?#]|$)/i.test(pipCfg.src)) {
         pipVideo = document.createElement('video');
         pipVideo.src = opts.baseUrl ? new URL(pipCfg.src, opts.baseUrl).href : pipCfg.src;
         pipVideo.muted = true;
         pipVideo.playsInline = true;
         pipVideo.preload = 'auto';
+        pipVideo.addEventListener('loadedmetadata', syncPresenter);
+        pipVideo.addEventListener('seeked', syncPresenter);
         slotEl.appendChild(pipVideo);
       } else if (pipCfg.src) {
         var img = document.createElement('img');
         img.src = opts.baseUrl ? new URL(pipCfg.src, opts.baseUrl).href : pipCfg.src;
+        pipImage = img;
         img.alt = pipCfg.label || '口播';
         slotEl.appendChild(img);
       } else {
         var phObj = buildPresenterPlaceholder(pipCfg.label || '口播槽位');
         slotEl.appendChild(phObj.ph);
         if (phObj.lbl) slotEl.appendChild(phObj.lbl);
-        pipBars = phObj.barEls;
       }
     }
 
     if (layout === 'split') {
       var tz = el('div', 'mp-talk-zone');
-      var ts = el('div', 'mp-talk-slot');
-      mountPresenterMedia(ts);
-      tz.appendChild(ts);
+      if (pipCfg.enabled !== false) {
+        var ts = el('div', 'mp-talk-slot');
+        mountPresenterMedia(ts);
+        tz.appendChild(ts);
+      }
       rootEl.appendChild(tz);
     } else if (pipCfg.enabled) {
-      floatPipEl = el('div', 'mp-pip');
+      var floatPipEl = el('div', 'mp-pip');
       var shape = pipCfg.shape || 'rounded';
       var pos = pipCfg.position || 'tr';
       var sizePx = Math.round((pipCfg.widthPct || 0.22) * w);
@@ -1036,6 +1072,52 @@
       curPanoramaAlpha = clamp01(Number(v) || 0);
       if (curPanoramaAlpha > 0.5) rootEl.setAttribute('data-panorama', '1');
       else rootEl.removeAttribute('data-panorama');
+    }
+
+    // Layout is recomputed from the projected marker positions. Never feed last frame's
+    // displacement into the next one. Keep point labels attached to their geographic anchor.
+    function arrangeLabels() {
+      var map = container.querySelector('.ms-map');
+      if (!map || curPanoramaAlpha >= 0.34) return;
+      var box = map.getBoundingClientRect();
+      var occupied = [];
+      container.querySelectorAll('.mp-ov,.mp-bub,.mp-call,.mp-topic,.mp-banner,.mp-pip,.ms-era-badge,.ms-card,.mp-cap-wrap').forEach(function (node) {
+        var rect = node.getBoundingClientRect();
+        if (rect.width && rect.height) occupied.push(rect);
+      });
+      var labels = Array.from(map.querySelectorAll('.ms-label,.ms-reg-label,.ms-ruler-label')).filter(function (node) {
+        return node.style.visibility !== 'hidden';
+      });
+      labels.forEach(function (node) { node.style.translate = ''; node.style.flexDirection = ''; });
+      var items = labels.map(function (node) {
+        var point = node.classList.contains('ms-label') && !['geo', 'region'].includes(node.dataset.tier);
+        return { node: node, rect: node.getBoundingClientRect(), point: point,
+          priority: point ? (node.dataset.state === 'active' ? 0 : 1) : 2 };
+      }).sort(function (a, b) { return a.priority - b.priority; });
+      items.forEach(function (item) {
+        var node = item.node, r = item.rect, left = node.dataset.side === 'left';
+        var anchor = item.point ? (left ? r.right - 5 : r.left + 5) : (r.left + r.right) / 2;
+        if (!r.width || anchor < box.left || anchor > box.right || r.bottom < box.top || r.top > box.bottom) return;
+        var flip = (left ? 1 : -1) * (r.width - 10);
+        var shifts = item.point ? [[0,0],[flip,0]] : [[0,0]];
+        var step = r.height + 7;
+        for (var k = 1; k <= (item.point ? 0 : 4); k++) {
+          shifts.push([0,k * step],[0,-k * step]);
+          shifts.push([k * 24,0],[-k * 24,0]);
+        }
+        for (var shift of shifts) {
+          var x = shift[0], y = shift[1];
+          var rect = { left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y };
+          if (rect.left < box.left + 2 || rect.right > box.right - 2 || rect.top < box.top + 2 || rect.bottom > box.bottom - 2) continue;
+          if (occupied.some(function (b) { return rect.left < b.right + 4 && rect.right > b.left - 4 &&
+            rect.top < b.bottom + 4 && rect.bottom > b.top - 4; })) continue;
+          if (item.point && x) node.style.flexDirection = left ? 'row' : 'row-reverse';
+          node.style.translate = x + 'px ' + y + 'px';
+          occupied.push(rect);
+          return;
+        }
+        occupied.push(r);
+      });
     }
 
     function render(t, extra) {
@@ -1150,40 +1232,33 @@
         m.av.style.transform = 'translateY(' + bob + 'px)';
       });
 
-      // 口播动画指示（或悬浮窗显隐）
-      if (floatPipEl) {
+      // 两种版式共享同一个口播时间窗。没有素材时只显示静态占位符。
+      if (pipSlot) {
         var p0 = pipCfg.t0 != null ? pipCfg.t0 : 0;
         var p1 = pipCfg.t1 != null ? pipCfg.t1 : pack.duration;
-        floatPipEl.style.display = inWindow(t, p0, p1, pack.duration) ? 'block' : 'none';
+        pipSlot.style.display = inWindow(t, p0, p1, pack.duration) ? 'block' : 'none';
+        pipTime = Math.max(0, Math.min(t, p1) - p0);
+        syncPresenter();
       }
-      if (pipBars.length) {
-        var speaking = !!cap;
-        pipBars.forEach(function (br, idx) {
-          var wave = speaking ? (0.32 + 0.68 * Math.abs(Math.sin(t * 9.2 + idx * 1.15))) : 0.16;
-          br.style.height = Math.round(wave * 100) + '%';
-        });
-      }
-
+      if (pack.avoidLabelOverlap !== false) arrangeLabels();
       return t;
     }
 
-    function seek(t, extra) {
+    async function seek(t, extra) {
       render(t, extra);
-      if (pipVideo && pipVideo.readyState >= 1) {
-        var target = Math.max(0, Math.min(pipVideo.duration || t, t - (pipCfg.t0 || 0)));
-        if (Math.abs(pipVideo.currentTime - target) > 0.01) {
-          return new Promise(function (res) {
-            var done = function () { pipVideo.removeEventListener('seeked', done); res(t); };
-            pipVideo.addEventListener('seeked', done, { once: true });
-            pipVideo.currentTime = target;
-            setTimeout(done, 1200);
-          });
-        }
+      if (pipVideo) await waitPresenterFrame();
+      if (pipImage) {
+        if (!imageReady) imageReady = pipImage.decode();
+        await imageReady;
       }
-      return Promise.resolve(t);
+      return t;
     }
 
     function destroy() {
+      if (pipVideo) {
+        pipVideo.removeEventListener('loadedmetadata', syncPresenter);
+        pipVideo.removeEventListener('seeked', syncPresenter);
+      }
       rootEl.remove();
       if (hideStyleEl) hideStyleEl.remove();
       container.classList.remove('mp-root-active');

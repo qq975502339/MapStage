@@ -4,7 +4,7 @@
  *   node runtime/verify-shoot.mjs http://127.0.0.1:8770
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from './lib/pw.mjs';
@@ -80,6 +80,14 @@ try {
 
   // 6) 区间越界要报错，不要静默
   await assert.rejects(shoot({ ...common, out: B, i0: 10, i1: 99 }), /帧区间不合法/);
+  // 7) 中断后目录里可能仍有上一版的同名帧，必须完整覆盖。
+  const statePath = join(A, 'shoot.json');
+  const state = () => JSON.parse(readFileSync(statePath, 'utf8'));
+  writeFileSync(statePath, JSON.stringify({ ...state(), retakePending: true }));
+  const resumed = await shoot({ ...common, out: A });
+  assert.equal(resumed.shot, resumed.total);
+  assert.equal(resumed.skipped, 0);
+  assert.equal(state().retakePending, undefined);
   console.log('verify-shoot ok');
 } finally {
   rmSync(root, { recursive: true, force: true });

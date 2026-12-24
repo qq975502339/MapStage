@@ -87,6 +87,24 @@ function readBody(req, maxBytes = 20 * 1024 * 1024) {
   });
 }
 
+// Reserve exact filenames and declared story ids even when their owner already
+// has a preferred cut. Ties at the same priority are ambiguous: leave them unassigned.
+export function matchVideos(projects, videos) {
+  const names = new Set(videos);
+  const claims = new Map();
+  const choices = projects.map(({ id, storyId }) => {
+    const files = [id + '.mp4', storyId && storyId + '.mp4', id + '-phase3-voiced.mp4', id + '-complete.mp4'];
+    files.forEach((file, rank) => {
+      if (!file || !names.has(file)) return;
+      const best = claims.get(file);
+      if (!best || rank < best.rank) claims.set(file, { id, rank });
+      else if (rank === best.rank && best.id !== id) best.id = null;
+    });
+    return files;
+  });
+  return choices.map((files, i) => files.find(file => claims.get(file)?.id === projects[i].id) || '');
+}
+
 function listProjects() {
   const exDir = join(here, 'examples');
   const packs = existsSync(exDir) ? readdirSync(exDir).filter((f) => /^pack-.*\.json$/i.test(f)).sort() : [];
@@ -101,22 +119,26 @@ function listProjects() {
       title = p.topic || p.id || slug;
       duration = p.duration || 0;
     } catch {}
-    // 匹配对应的成片 MP4
-    const candidates = [
-      slug === 'siberian-rail-full' ? 'siberian-rail-complete.mp4' : '',
-      `${slug}.mp4`,
-      `${slug}-phase3-voiced.mp4`,
-      `${slug}-complete.mp4`,
-    ].filter(Boolean);
-    const matchedVideo = candidates.find((v) => videos.includes(v)) || '';
+    let storyId = '';
+    if (storyFile) {
+      try { storyId = JSON.parse(readFileSync(join(here, storyFile), 'utf8')).id || ''; } catch {}
+    }
     return {
-      id: slug,
+      id: slug, storyId,
       title,
       duration,
       pack: `examples/${pf}`,
       story: storyFile,
-      video: matchedVideo ? `/out/${matchedVideo}` : '',
+      video: '',
     };
+  });
+  matchVideos(items, videos).forEach((name, i) => {
+    if (!name) return;
+    const project = items[i];
+    const modified = statSync(join(outDir, name)).mtimeMs;
+    project.video = '/out/' + encodeURIComponent(name);
+    project.videoUpdated = modified;
+    project.videoOlder = [project.pack, project.story].some(file => file && statSync(join(here, file)).mtimeMs > modified);
   });
   return { projects: items, videos: videos.map((v) => `/out/${v}`) };
 }

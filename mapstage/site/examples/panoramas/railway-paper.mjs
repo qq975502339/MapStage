@@ -1,3 +1,5 @@
+import { bindMapCamera } from '../../assets/panorama-camera.mjs';
+export { matchDistance, mapPixelsPerUnit } from '../../assets/panorama-camera.mjs';
 import * as THREE from 'three';
 import { makeCard, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
 
@@ -30,6 +32,7 @@ export function waterInk(P2, color) {
 export function projectRailway(center, scale) {
   const longitudeScale = scale * Math.cos(center[1] * Math.PI / 180);
   const project = ([lng, lat]) => [(lng - center[0]) * longitudeScale, (center[1] - lat) * scale];
+  project.scale = scale;
   project.unproject = ([x, z]) => [center[0] + x / longitudeScale, center[1] - z / scale];
   return project;
 }
@@ -37,16 +40,6 @@ export function projectRailway(center, scale) {
 export function smooth(a, b, t) {
   const u = THREE.MathUtils.clamp((t - a) / (b - a), 0, 1);
   return u * u * (3 - 2 * u);
-}
-
-// MapLibre 在给定 zoom 下，每个纸景世界单位横向占多少屏幕像素（含纬度余弦）。
-export function mapPixelsPerUnit(zoom, lat, scale) {
-  return (512 * Math.pow(2, zoom) / 360) / (scale * Math.cos(lat * Math.PI / 180));
-}
-
-// 反算 3D 开场相机到目标的距离，使画面横向尺度与 2D 地图镜头一致（与 frame.h 同单位）。
-export function matchDistance(frame, zoom, lat, scale) {
-  return (frame.h / 2) / (Math.tan(frame.fovY * Math.PI / 360) * mapPixelsPerUnit(zoom, lat, scale));
 }
 
 export function createPaperParts(H, C) {
@@ -84,14 +77,16 @@ export function createRailway(H, curve, C, parts, { bridgeAt = null, cars = 3 } 
   const rail = new THREE.Group();
   H.scene.add(rail);
   const railParts = new Map();
+  const baseParts = new Map();
   const modelMatrix = new THREE.Object3D();
-  function railBoard(panel, w, h, d, color, x, y, z) {
+  function railBoard(panel, w, h, d, color, x, y, z, group = railParts) {
     modelMatrix.position.set(x, y, z);
     modelMatrix.scale.set(w, h, d);
     modelMatrix.updateMatrix();
-    if (!railParts.has(color)) railParts.set(color, []);
-    railParts.get(color).push(new THREE.Matrix4().multiplyMatrices(panel, modelMatrix.matrix));
+    if (!group.has(color)) group.set(color, []);
+    group.get(color).push(new THREE.Matrix4().multiplyMatrices(panel, modelMatrix.matrix));
   }
+  const railCounts = new Map();
   const ties = Math.ceil(length / 0.78);
   for (let i = 0; i < ties; i++) {
     const u = (i + 0.5) / ties;
@@ -101,23 +96,31 @@ export function createRailway(H, curve, C, parts, { bridgeAt = null, cars = 3 } 
     panel.rotation.y = Math.atan2(v.x, v.z);
     panel.updateMatrix();
     const step = length / ties;
-    railBoard(panel.matrix, 1.93, 0.105, step * 0.98, C.stone, 0, deckY - 0.16, 0);
+    railBoard(panel.matrix, 1.93, 0.105, step * 0.98, C.stone, 0, deckY - 0.16, 0, baseParts);
     railBoard(panel.matrix, 1.88, 0.10, 0.21, C.deck, 0, deckY - 0.075, 0);
     for (const x of [-0.65, 0.65]) railBoard(panel.matrix, 0.095, 0.11, step * 1.09, C.rail, x, deckY, 0);
     if (bridgeAt != null && Math.abs(u - bridgeAt) < 0.078) {
       for (const x of [-1.05, 1.05]) {
-        railBoard(panel.matrix, 0.16, 0.19, step * 1.07, C.ochre, x, deckY + 0.25, 0);
-        railBoard(panel.matrix, 0.16, 0.12, step * 1.06, C.rust, x, deckY + 0.85, 0);
-        railBoard(panel.matrix, 0.11, 0.72, 0.115, C.rail, x, deckY + 0.50, 0);
+        railBoard(panel.matrix, 0.16, 0.19, step * 1.07, C.ochre, x, deckY + 0.25, 0, baseParts);
+        railBoard(panel.matrix, 0.16, 0.12, step * 1.06, C.rust, x, deckY + 0.85, 0, baseParts);
+        railBoard(panel.matrix, 0.11, 0.72, 0.115, C.rail, x, deckY + 0.50, 0, baseParts);
       }
     }
+    for (const [color, matrices] of railParts) {
+      if (!railCounts.has(color)) railCounts.set(color, new Uint32Array(ties + 1));
+      railCounts.get(color)[i + 1] = matrices.length;
+    }
   }
+  const batches = [];
   const unitBoard = new THREE.BoxGeometry(1, 1, 1);
-  for (const [color, matrices] of railParts) {
+  for (const group of [baseParts, railParts]) for (const [color, matrices] of group) {
     const batch = new THREE.InstancedMesh(unitBoard, stock(color), matrices.length);
     matrices.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
     batch.castShadow = batch.receiveShadow = true;
     rail.add(batch);
+    if (group === railParts) batches.push({ batch, counts: railCounts.get(color) });
+    // Bounds are for the complete line, even when the first frame only contains a section.
+    batch.computeBoundingSphere();
   }
 
   const train = new THREE.Group();
@@ -217,7 +220,13 @@ export function createRailway(H, curve, C, parts, { bridgeAt = null, cars = 3 } 
       puff.scale.setScalar(Math.sin(Math.PI * f) * (0.72 + f));
     }
   }
-  return { pose, engine: sections[0].car };
+  // Matrices were appended in route order. Advance the sleepers and rails together, independent of seek direction.
+  function layTrack(progress) {
+    const fraction = THREE.MathUtils.clamp(progress, 0, 1);
+    const built = Math.round(ties * fraction);
+    for (const { batch, counts } of batches) batch.count = counts[built];
+  }
+  return { pose, layTrack, engine: sections[0].car };
 }
 
 // MapLibre receives the same painted ground sheet as the panorama, with a soft
@@ -257,16 +266,20 @@ export function startBuiltPanorama(H, duration, sheet, project) {
   }
   standEverything();
   H.onRestart(standEverything);
+  const setView = bindMapCamera(H, project, project.scale, duration);
   H.start();
   const timeline = window.__papercraft;
   const api = {
     paperStock: () => H.paper.sheet.toDataURL('image/webp', 0.85),
     groundPrint: () => groundPrint(H, sheet, project),
-    seek(seconds) {
-      const target = THREE.MathUtils.clamp(seconds, 0, duration);
+    seek(seconds, view) {
+      // A clip may be reused with a different duration. Drive actors and camera by the same clock.
+      const ratio = view ? duration / view.duration : 1;
+      setView(view ? { ...view, duration, fade: view.fade * ratio } : null);
+      const target = THREE.MathUtils.clamp(seconds * ratio, 0, duration);
       if (target < timeline.time) timeline.restart();
       timeline.step(target - timeline.time, 1);
-      return target;
+      return target / ratio;
     },
   };
   if (window.parent !== window) api.seek(0);

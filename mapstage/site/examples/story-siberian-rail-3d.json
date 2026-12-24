@@ -30,7 +30,7 @@
     {
       "id": "russia",
       "geojson": "geo/siberian/russia-eurasia.geojson",
-      "labelLngLat": [84.0, 61.5],
+      "labelLngLat": [94.0, 60.8],
       "states": [
         { "t0": 0, "t1": 6.4, "fill": "#c9806a", "opacity": 0.36, "stroke": "#993e2e", "strokeWidth": 1.9, "label": "沙皇俄国", "labelColor": "#6b4a36", "labelSize": 22 },
         { "t0": 32.8, "t1": 36.0, "fill": "#c9806a", "opacity": 0.36, "stroke": "#993e2e", "strokeWidth": 1.9, "label": "欧亚大动脉", "labelColor": "#6b4a36", "labelSize": 22 }
@@ -39,7 +39,7 @@
     {
       "id": "dongbei",
       "geojson": "geo/siberian/dongbei.geojson",
-      "labelLngLat": [125.8, 45.2],
+      "labelLngLat": [124.4, 47.5],
       "states": [
         { "t0": 22.4, "t1": 26.8, "fill": "#d19a5c", "opacity": 0.38, "stroke": "#b06a32", "strokeWidth": 1.9, "label": "中国东北", "labelColor": "#6b4a36", "labelSize": 19 }
       ]
@@ -47,9 +47,9 @@
   ],
   "eras": [
     { "t0": 0, "t1": 6.0, "label": "1891年 · 欧亚全局" },
-    { "t0": 6.0, "t1": 15.0, "label": "1893年 · 深入乌拉尔山谷" },
-    { "t0": 15.0, "t1": 22.5, "label": "1900年 · 贝加尔绝壁天堑" },
-    { "t0": 22.5, "t1": 26.5, "label": "1896年 · 借道中东铁路" },
+    { "t0": 6.0, "t1": 15.3, "label": "1893年 · 深入乌拉尔山谷" },
+    { "t0": 15.3, "t1": 22.5, "label": "1900年代 · 贝加尔绝壁天堑" },
+    { "t0": 22.5, "t1": 26.5, "label": "1896年 · 借道中东铁路", "hideSites": ["baikal", "irkutsk", "novosibirsk", "chelyabinsk", "moscow"] },
     { "t0": 26.5, "t1": 32.5, "label": "1904年 · 旅顺港群山炮战" },
     { "t0": 32.5, "t1": 36.0, "label": "1916年 · 全线贯通" }
   ],
@@ -67,7 +67,7 @@
     {
       "id": "ural-gorge-rail", "role": "background", "style": "rail", "color": "#993e2e",
       "coords": [[59.52, 55.10], [59.62, 55.14], [59.72, 55.17], [59.82, 55.20], [59.92, 55.23]],
-      "curve": "none", "draw": [6.0, 7.2], "hold": 15.2, "width": 3.0
+      "curve": "none", "draw": [6.0, 9.88], "hold": 15.2, "width": 3.0
     },
     {
       "id": "baikal-cliff-rail", "role": "background", "style": "rail", "color": "#993e2e",
@@ -82,18 +82,23 @@
     {
       "id": "cer-rail", "role": "primary", "style": "rail", "color": "#993e2e",
       "via": ["chita", "manzhouli", "harbin", "vladivostok"],
-      "curve": "none", "draw": [22.8, 25.0], "hold": 36, "width": 3.6
+      "curve": "none", "draw": [22.8, 25.0], "hold": 32.55, "width": 3.6
     },
     {
       "id": "smr-rail", "role": "primary", "style": "rail",
       "via": ["harbin", "lushun"],
-      "curve": "none", "draw": [24.2, 26.2], "hold": 36, "width": 3.2
+      "curve": "none", "draw": [24.2, 26.2], "hold": 32.55, "width": 3.2
+    },
+    {
+      "id": "amur-final", "role": "primary", "style": "rail", "color": "#993e2e",
+      "coords": [[113.5, 52.05], [116.58, 51.85], [118.98, 53.73], [123.94, 53.98], [128.12, 51.38], [130.4, 50.25], [135.08, 48.48], [131.89, 43.12]],
+      "curve": "none", "draw": [33.85, 35.45], "hold": 36, "width": 3.4
     },
     {
       "id": "amur-detour", "role": "background", "style": "ruler", "color": "#8f1d16",
       "coords": [[113.5, 52.05], [120.5, 53.6], [127.5, 50.3], [135.08, 48.48], [131.89, 43.12]],
       "curve": "none", "draw": [22.6, 24.4], "hold": 26.8, "width": 2.6,
-      "label": { "text": "绕黑龙江北岸 · 多修约580公里", "mode": "visible" }
+      "label": { "text": "北线绕行", "mode": "visible" }
     }
   ],
   "markers": [
@@ -116,18 +121,18 @@
     { "t": 0, "active": ["moscow", "vladivostok"] },
     { "t": 7.0, "active": ["zlatoust"] },
     { "t": 15.8, "active": ["slyudyanka"] },
-    { "t": 22.5, "active": ["chita", "harbin", "vladivostok"] },
+    { "t": 22.5, "active": ["harbin", "vladivostok", "lushun"] },
     { "t": 27.0, "active": ["lushun"] },
     { "t": 32.8, "active": ["moscow", "novosibirsk", "vladivostok"] }
   ],
   "shots": [
     { "t": 0.0,  "center": [86.0, 54.0],     "zoom": 2.45, "pitch": 0, "bearing": 0 },
-    { "t": 5.6,  "center": [86.0, 54.0],     "zoom": 2.60, "pitch": 0, "bearing": 0, "move": 0.8 },
+    { "t": 5.6,  "center": [86.0, 54.0],     "zoom": 2.54, "pitch": 0, "bearing": 0, "move": 0.8 },
     { "t": 7.2,  "center": [59.67, 55.17],   "zoom": 9.85, "pitch": 26, "bearing": 0, "move": 1.4 },
     { "t": 15.3, "center": [103.925, 51.605],"zoom": 9.86, "pitch": 26, "bearing": 166, "cut": true, "fade": 0.2 },
     { "t": 23.6, "center": [124.8, 46.2],    "zoom": 4.10, "pitch": 0, "bearing": 0, "move": 1.30 },
     { "t": 26.2, "center": [124.8, 46.2],    "zoom": 4.15, "pitch": 0, "bearing": 0, "move": 0.8 },
     { "t": 27.7, "center": [121.26, 38.787], "zoom": 11.80, "pitch": 26, "bearing": 0, "move": 1.45 },
-    { "t": 34.2, "center": [90.0, 53.0],     "zoom": 2.50, "pitch": 0, "bearing": 0, "move": 1.65 }
+    { "t": 34.2, "center": [86.0, 53.0],     "zoom": 2.43, "pitch": 0, "bearing": 0, "move": 1.65 }
   ]
 }

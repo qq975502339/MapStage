@@ -65,8 +65,8 @@ node runtime/render.mjs final   --out ../out/hexi                               
 | 命令 | 做什么 |
 | --- | --- |
 | `preview --story <json> --out <dir> [--audio a.mp3]` | 960×540@10fps 截帧 → QA → mp4（crf23）→ 接触表 `preview-contact.jpg` |
-| `approve --out <dir>` | 记下确认的是哪一份 story + preset（指纹）。预览 QA 没过会拒绝，除非 `--allow-qa-fail` |
-| `final --out <dir>` | 1920×1080@30fps，crf18。没确认、或确认之后 story / preset 又改过，直接拒绝，要求重出预览 |
+| `approve --out <dir>` | 记录 story、preset 和全景依赖的指纹。预览 QA 没过会拒绝，除非 `--allow-qa-fail` |
+| `final --out <dir>` | 1920×1080@30fps，crf18。没确认、或确认之后 story、preset 或全景依赖又改过，直接拒绝，要求重出预览 |
 | `status --out <dir>` | 看当前走到哪一步 |
 
 `--layers map,hud` 用 ffmpeg 把地图层和 HUD 层叠合。`node runtime/verify-render.mjs http://127.0.0.1:8770` 校验这些闸门。
@@ -92,7 +92,7 @@ node runtime/shoot.mjs --out ../out/hexi --i0 40 --i1 60       # 只重拍 [40, 
 | `--force` | 忽略旧帧和旧清单，全部重拍 |
 | `--swiftshader` | CPU 软件光栅，逐字节可复现（比默认慢） |
 
-- 输出目录里的 `shoot.json` 记录 story + preset 指纹、fps、尺寸、图层、格式。续拍时指纹或设置对不上就**拒绝**，不让新旧画面混进同一个序列。
+- 输出目录里的 `shoot.json` 记录 story、preset 和全景依赖 指纹、fps、尺寸、图层、格式。续拍时指纹或设置对不上就**拒绝**，不让新旧画面混进同一个序列。
 - 每帧先写 `.part` 再改名，中途被杀不会留下半张图。
 - 截帧前自动 `precache()`；有 seek 触发 12 s idle 超时放行时，结束时会提醒。
 - 验收：`node runtime/verify-shoot.mjs http://127.0.0.1:8770`（续拍 / 局部重拍 / 混帧保护 / 分层 / 两次独立会话逐字节一致）。

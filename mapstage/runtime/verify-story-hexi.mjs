@@ -19,6 +19,7 @@ await page.waitForFunction(() => window.stage && window.__mapstageSeek, null, { 
 const out = await page.evaluate(async () => {
   const times = [0, 2, 4, 6, 8, 10, 12, 14, 16];
   const stage = window.stage;
+  if (window.__mapstageSeekFast !== stage.seekFast) throw new Error('纯地图宿主未暴露 seekFast');
   await stage.precache();
   // preserveDrawingBuffer 已打开；PNG 无损，比 seek-contract 的 JPEG 更严
   const grab = () => stage.map.getCanvas().toDataURL('image/png');

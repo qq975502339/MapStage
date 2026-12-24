@@ -37,6 +37,7 @@
     }
     .mode-seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
     .mode-seg button { background: transparent; border: none; padding: 5px 10px; cursor: pointer; color: var(--muted); font-weight: 700; }
+    .mode-seg button:disabled { opacity: .45; cursor: default; }
     .mode-seg button.active { background: var(--gold); color: #19140e; }
     .btn {
       background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
@@ -208,6 +209,10 @@
     <div class="brand"><span class="dot"></span>MapStage 审片与局部返修台</div>
     <div class="top-ctrl">
       <select id="projSel" class="proj-sel" title="切换工程"></select>
+      <div class="mode-seg" aria-label="审片来源">
+        <button id="btnVideo" type="button">成片</button>
+        <button id="btnLive" type="button">实时预览</button>
+      </div>
       <button id="btnCopyMd" class="btn primary" title="自动保存标注并复制结构化返修清单，直接贴进对话框">📋 复制返修清单</button>
       <span id="saveStatus" class="save-status"></span>
     </div>
@@ -742,25 +747,41 @@
     return lines.join('\n');
   }
 
+  var livePoll;
+  var loadId = 0;
   async function loadProject(proj) {
+    var request = ++loadId;
+    clearInterval(livePoll);
+    liveFrame.onload = null;
+    state.liveReady = false;
+    liveFrame.removeAttribute('src');
+    $('btnVideo').disabled = $('btnLive').disabled = true;
     setPlaying(false);
     closeComposer();
+    var pack = proj.pack ? await (await fetch('/' + proj.pack)).json() : null;
+    var story = proj.story ? await (await fetch('/' + proj.story)).json() : null;
+    if (request !== loadId) return;
     state.project = proj;
-    state.pack = proj.pack ? await (await fetch('/' + proj.pack.replace(/^\//, ''))).json() : null;
-    state.story = proj.story ? await (await fetch('/' + proj.story.replace(/^\//, ''))).json() : null;
+    state.pack = pack;
+    state.story = story;
     state.duration = (state.pack && state.pack.duration) || (state.story && state.story.duration) || 30;
     state.t = 0;
 
     // 读取已有标注
     try {
       var rv = await (await fetch('/api/reviews?id=' + encodeURIComponent(proj.id))).json();
+      if (request !== loadId) return;
       state.notes = Array.isArray(rv.notes) ? rv.notes : [];
     } catch {
+      if (request !== loadId) return;
       state.notes = [];
     }
-
+    $('btnVideo').disabled = !proj.video;
+    $('btnLive').disabled = !(proj.story && proj.pack);
+    $('btnVideo').textContent = proj.videoOlder ? '成片 · 配置已更新' : '成片';
+    $('btnVideo').title = proj.video ? proj.video + ' · ' + new Date(proj.videoUpdated).toLocaleString() : '尚无成片';
     if (proj.video) {
-      vid.src = proj.video;
+      vid.src = proj.video + '?v=' + proj.videoUpdated;
       setMode('video');
     } else {
       vid.removeAttribute('src');
@@ -773,6 +794,10 @@
   function setMode(mode) {
     setPlaying(false);
     state.mode = mode;
+    $('btnLive').classList.toggle('active', mode === 'live');
+    $('btnVideo').classList.toggle('active', mode === 'video');
+    state.duration = mode === 'video' && isFinite(vid.duration) && vid.duration > 0
+      ? vid.duration : (state.pack && state.pack.duration) || (state.story && state.story.duration) || 30;
     if (mode === 'video') {
       vid.style.display = 'block';
       liveFrame.style.display = 'none';
@@ -785,11 +810,17 @@
         if (!liveFrame.src || liveFrame.src.indexOf(target) < 0) {
           state.liveReady = false;
           liveFrame.onload = function () {
-            var poll = setInterval(function () {
+            clearInterval(livePoll);
+            livePoll = setInterval(function () {
+              if (liveFrame.contentWindow.__mapstageError) {
+                clearInterval(livePoll);
+                toast(liveFrame.contentWindow.__mapstageError);
+                return;
+              }
               if (liveFrame.contentWindow && liveFrame.contentWindow.__mapstageReady) {
-                clearInterval(poll);
+                clearInterval(livePoll);
                 state.liveReady = true;
-                seekTo(state.t);
+                if (state.mode === 'live') seekTo(state.t);
               }
             }, 200);
           };
@@ -861,7 +892,9 @@
   window.addEventListener('mouseup', function () { scrubbing = false; });
 
   vid.addEventListener('loadedmetadata', function () {
+    if (state.mode !== 'video') return;
     if (vid.duration && isFinite(vid.duration)) state.duration = vid.duration;
+    if (state.t > 0) seekTo(state.t);
     updateTimeUi();
   });
   vid.addEventListener('timeupdate', function () {
@@ -872,6 +905,8 @@
   });
   vid.addEventListener('ended', function () { setPlaying(false); });
 
+  $('btnVideo').onclick = function () { setMode('video'); };
+  $('btnLive').onclick = function () { setMode('live'); };
   $('btnPlay').onclick = function () { setPlaying(!state.playing); };
   $('btnBack5').onclick = function () { seekTo(state.t - 5); };
   $('btnBack1').onclick = function () { seekTo(state.t - 1); };
@@ -961,7 +996,10 @@
       sel.appendChild(opt);
     });
     sel.onchange = function () { loadProject(state.projects[Number(sel.value)]); };
-    var wantId = q.get('id') || 'siberian-rail-full';
+    var latest = state.projects.filter(function (p) { return p.video; }).sort(function (a, b) {
+      return b.videoUpdated - a.videoUpdated;
+    })[0];
+    var wantId = q.get('id') || (latest && latest.id);
     var idx = state.projects.findIndex(function (p) { return p.id === wantId; });
     if (idx < 0) idx = 0;
     if (state.projects[idx]) {

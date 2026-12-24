@@ -35,6 +35,10 @@ const MODES = {
   final: { width: 1920, height: 1080, fps: 30, quality: 92 },
 };
 
+// JPEG and PNG captures are full range. Convert samples as well as tagging the stream.
+export const VIDEO_FILTER = 'scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p';
+export const VIDEO_TAGS = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
+
 export function parseLayers(spec) {
   const names = String(spec || 'full').split(',').map((s) => s.trim()).filter(Boolean);
   const ok = new Set(['full', 'map', 'hud']);
@@ -177,7 +181,7 @@ export async function shoot(raw) {
       const proc = spawn(ff, [
         '-hide_banner', '-loglevel', 'error', '-y',
         '-f', 'image2pipe', '-vcodec', codec, '-framerate', String(o.fps), '-i', '-',
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', o.mode === 'final' ? '18' : '22',
+        '-vf', VIDEO_FILTER, ...VIDEO_TAGS, '-c:v', 'libx264', '-crf', o.mode === 'final' ? '18' : '22',
         '-preset', o.mode === 'final' ? 'medium' : 'veryfast', '-movflags', '+faststart', o.pipe,
       ], { stdio: ['pipe', 'ignore', 'pipe'] });
       let ffErr = '';
@@ -207,15 +211,20 @@ export async function shoot(raw) {
       width: o.width, height: o.height, layers: o.layers, ext: o.ext, quality: o.quality, mode: o.mode,
     };
     const prev = readManifest(o.out);
-    if (prev && !o.force) {
-      const diff = ['hash', 'fps', 'width', 'height', 'ext'].filter((k) => prev[k] !== manifest[k])
+    if (prev) {
+      const diff = ['hash', 'fps', 'width', 'height', 'ext', 'quality'].filter((k) => prev[k] !== manifest[k])
         .concat(JSON.stringify(prev.layers) !== JSON.stringify(manifest.layers) ? ['layers'] : []);
-      if (diff.length) {
+      if (diff.length && (!o.force || i0 !== 0 || i1 !== total)) {
         throw new Error('输出目录里已有的帧和这次设置不一致（' + diff.join(', ') + '）。' +
           '删掉 ' + o.out + ' 里的旧帧，或加 --force 全部重拍。');
       }
     }
-    writeFileSync(join(o.out, 'shoot.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+    // A forced retake can be interrupted while old frames still exist. Never mark
+    // those frames as reusable under the new hash until the last write succeeds.
+    const pending = prev?.retakePending || (o.force && i0 === 0 && i1 === total);
+    if (pending && (i0 !== 0 || i1 !== total)) throw new Error('上次全量重拍中断，先完成全量重拍再局部返修');
+    const saveManifest = data => atomicWrite(join(o.out, 'shoot.json'), JSON.stringify(data, null, 2) + '\n');
+    saveManifest(pending ? { ...manifest, retakePending: true } : manifest);
 
     if (o.precache) await page.evaluate(() => window.stage.precache());
 
@@ -224,7 +233,7 @@ export async function shoot(raw) {
     const frames = i1 - i0;
     for (let f = i0; f < i1; f++) {
       const files = o.layers.map((l) => ({ layer: l, path: join(o.out, frameFile(l, f, o.ext)) }));
-      if (!o.force && !ranged && files.every((x) => existsSync(x.path))) { skipped++; continue; }
+      if (prev && !pending && !o.force && !ranged && files.every((x) => existsSync(x.path))) { skipped++; continue; }
 
       let lastErr;
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -251,6 +260,7 @@ export async function shoot(raw) {
       shot++;
       if (o.onProgress) o.onProgress({ done: shot + skipped, frames, frame: f });
     }
+    if (pending) saveManifest(manifest);
     await page.evaluate(() => document.documentElement.classList.remove('ms-layer-map', 'ms-layer-hud'));
 
     return {

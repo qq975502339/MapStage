@@ -7,8 +7,8 @@
  *   node runtime/render.mjs status  --out ../out/hexi
  *
  * preview   960x540 @10fps：截帧 → QA → mp4 (crf23) → 接触表 preview-contact.jpg → 写 state.json
- * approve   记下「用户确认的是哪一份 story + preset」（指纹）。预览 QA 没过不允许确认，除非 --allow-qa-fail
- * final     只有 approve 过、且 story + preset 指纹没变才开跑；否则拒绝，要求重出预览。
+ * approve   记下「用户确认的是哪一份 story、preset 和全景依赖」（指纹）。预览 QA 没过不允许确认，除非 --allow-qa-fail
+ * final     只有 approve 过、且 story、preset 和全景依赖的指纹没变才开跑；否则拒绝，要求重出预览。
  *           截帧 → QA → mp4 (crf18)。终版 QA 不过也保留成品，但退出码为 1
  *
  * 选项：--base（默认 http://127.0.0.1:8770）  --layers full|map,hud（map,hud 由 ffmpeg 叠合）
@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { storyFingerprint } from './lib/fingerprint.mjs';
 import { qa, summarize } from './qa.mjs';
-import { shoot } from './shoot.mjs';
+import { shoot, VIDEO_FILTER, VIDEO_TAGS } from './shoot.mjs';
 
 const ENCODE = { preview: { crf: 23, preset: 'veryfast' }, final: { crf: 18, preset: 'slow' } };
 
@@ -43,17 +43,18 @@ function ffmpeg(args) {
 export function encode(dir, manifest, outFile, { crf, preset, audio }) {
   const fps = String(manifest.fps);
   const split = manifest.layers.includes('map');
-  const args = [];
-  if (split) {
-    args.push('-framerate', fps, '-i', join(dir, 'm%05d.' + manifest.ext));
-    if (manifest.layers.includes('hud')) args.push('-framerate', fps, '-i', join(dir, 'h%05d.png'));
-    if (manifest.layers.includes('hud')) args.push('-filter_complex', '[0:v][1:v]overlay=format=auto,format=yuv420p[v]', '-map', '[v]');
-    else args.push('-pix_fmt', 'yuv420p');
-  } else {
-    args.push('-framerate', fps, '-i', join(dir, 'f%05d.' + manifest.ext), '-pix_fmt', 'yuv420p');
-  }
-  if (audio) args.push('-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest');
-  args.push('-c:v', 'libx264', '-crf', String(crf), '-preset', preset, '-movflags', '+faststart', outFile);
+  const hud = split && manifest.layers.includes('hud');
+  const pattern = (split ? 'm' : 'f') + '%05d.' + manifest.ext;
+  const args = ['-framerate', fps, '-i', join(dir, pattern)];
+  if (hud) args.push('-framerate', fps, '-i', join(dir, 'h%05d.png'));
+  if (audio) args.push('-i', audio);
+  if (hud) {
+    args.push('-filter_complex', '[0:v][1:v]overlay=format=rgb,' + VIDEO_FILTER + '[v]', '-map', '[v]');
+  } else args.push('-map', '0:v:0', '-vf', VIDEO_FILTER);
+  if (audio) args.push('-map', hud ? '2:a:0' : '1:a:0', '-af', 'apad', '-c:a', 'aac', '-b:a', '192k');
+  // Limit both streams to the manifest, even if an older longer take left trailing frames.
+  args.push('-t', String(manifest.frames / manifest.fps), ...VIDEO_TAGS,
+    '-c:v', 'libx264', '-crf', String(crf), '-preset', preset, '-movflags', '+faststart', outFile);
   ffmpeg(args);
 }
 
@@ -110,7 +111,7 @@ export async function final(o) {
   if (!st.approved) throw new Error('预览还没被确认：用户看完后跑 approve，才能出终版。');
   const fp = await storyFingerprint(o.base || st.base, st.story);
   if (fp.hash !== st.approvedHash) {
-    throw new Error('确认之后 story / preset 又改过了（指纹 ' + st.approvedHash + ' → ' + fp.hash + '）。重出预览并重新确认，不要拿改过的数据出终版。');
+    throw new Error('确认之后 story、preset 或全景依赖又改过了（指纹 ' + st.approvedHash + ' → ' + fp.hash + '）。重出预览并重新确认，不要拿改过的数据出终版。');
   }
   const base = o.base || st.base;
   const dir = join(out, 'final');

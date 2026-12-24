@@ -26,6 +26,7 @@
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "src": { "type": "string", "minLength": 1 },
+          "dependencies": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "动态加载的同源资源，路径相对 story，参与续拍指纹。" },
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
           "fade": { "type": "number", "minimum": 0 }

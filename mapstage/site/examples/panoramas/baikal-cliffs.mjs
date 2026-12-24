@@ -342,6 +342,14 @@ for (const side of [-1, 1]) {
 }
 board(ferry, 2.26, 0.10, 8.2, '#46606b', 0, 1.16, -0.4);
 board(ferry, 1.88, 0.13, 1.03, C.deck, 0, 1.13, 4.08);
+// 船艏甲板上的窄轨与两轴货车，跟随船体整体运动。
+for (const x of [-0.48, 0.48]) board(ferry, 0.09, 0.08, 2.86, C.ink, x, 1.26, 3.0);
+for (const z of [2.35, 3.58]) board(ferry, 1.33, 0.33, 0.32, C.ink, 0, 1.45, z);
+board(ferry, 1.52, 1.14, 2.12, '#b53726', 0, 2.12, 2.96);
+board(ferry, 1.73, 0.13, 2.22, '#e3c299', 0, 2.75, 2.96);
+for (const x of [-0.77, 0.77]) {
+  for (const z of [2.19, 2.94, 3.69]) board(ferry, 0.06, 0.81, 0.42, '#73352e', x, 2.1, z);
+}
 ferry.scale.setScalar(1.14);
 const cabin = boxFold({ w: 2.05, d: 3.16, wallH: 1.18, roofH: 0.32, paper: H.paper,
   paints: {
@@ -391,9 +399,9 @@ const snowFlakes = Array.from({ length: 26 }, (_, i) => {
 });
 
 H.onStep((time) => {
-  const move = smooth(0.3, 5.6, time);
+  const move = smooth(2.9, 5.49, time);
   railway.pose(0.28 + 0.47 * move, time);
-  const fraction = 0.22 + move * 0.53;
+  const fraction = 0.22 + smooth(0.48, 3.32, time) * 0.53;
   const p = ferryCurve.getPointAt(fraction), v = ferryCurve.getTangentAt(fraction);
   ferry.position.set(p.x, Math.sin(time * 2.3) * 0.027, p.z);
   ferry.rotation.y = Math.atan2(v.x, v.z);
@@ -439,6 +447,8 @@ H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus,
     fitShadow(lights, shadowTarget);
   }
   const engine = railway.engine.position;
-  setFocus(engine.x, 1.4, engine.z + 1.2);
+  const follow = smooth(2.72, 3.55, time);
+  const focus = ferry.position.clone().lerp(engine, follow);
+  setFocus(focus.x, 1.65, focus.z);
 });
 startBuiltPanorama(H, 5.97, ground, project);

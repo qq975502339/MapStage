@@ -88,16 +88,8 @@ const ground = H.printGround(({ g, X, Z, ppu, washes, torn, bandOf, water, line,
     torn([[x - w / 2, z - d / 2], [x + w / 2, z - d * .44], [x + w / 2, z + d / 2],
       [x - w / 2, z + d / 2]], '#b0b4a4');
   }
-  // 道砟 + 铁轨 + 枕木
+  // 纸上只印勘测路基。钢轨、枕木由 layTrack 按施工进度逐段落下。
   line(plan, 2.08, '#9aa093');
-  line(plan, 0.65, C.rust);
-  g.strokeStyle = C.light;
-  g.lineWidth = 0.14 * ppu;
-  for (let i = 0; i < span.length; i += 3) {
-    const p = span[i], v = curve.getTangentAt(i / (span.length - 1));
-    g.beginPath(); g.moveTo(X(p.x + v.z * 0.76), Z(p.z - v.x * 0.76));
-    g.lineTo(X(p.x - v.z * 0.76), Z(p.z + v.x * 0.76)); g.stroke();
-  }
   // 雾带：河面与低洼处一层淡白
   for (const [x, z, w] of [[-6, -34, 22], [9, 2, 26], [-18, 30, 24], [14, 46, 28]]) {
     torn([[x - w, z - 3.2], [x - w * 0.4, z - 4.6], [x + w * 0.6, z - 3.4], [x + w, z - 2.2],
@@ -295,6 +287,12 @@ for (const [x, z, yaw, scale] of [[-6.4, 12.8, 0.3, 1.0], [-5.2, 15.4, -0.2, 1.1
 dress.flock({ x: -26, y: 8.2, z: -16, dx: 3.4, dz: 0.4, count: 5, scale: 0.46 });
 
 const railway = createRailway(H, curve, C, parts, { bridgeAt });
+// 桥头工班。避开桥跨和列车限界。
+for (const [u, side, coat] of [[0.33, 1, '#bb652d'], [0.36, 1, '#30485c'],
+  [0.39, -1, '#b35b2b'], [0.61, 1, '#925029'], [0.64, -1, '#30485c']]) {
+  const p = curve.getPointAt(u), v = curve.getTangentAt(u);
+  dress.person(p.x + side * v.z * 1.9, p.z - side * v.x * 1.9, coat, -0.24, 0.91);
+}
 const fogBanks = Array.from({ length: 5 }, (_, i) => {
   const shape = P2.shape.cloud(P2.rng(180 + i), { w: 9 + i * 1.6, h: 2.4 + (i % 2) * 0.7 });
   const mist = parts.card(shape, (P) => {
@@ -307,7 +305,8 @@ const fogBanks = Array.from({ length: 5 }, (_, i) => {
 });
 
 H.onStep((time) => {
-  railway.pose(0.26 + smooth(0.65, 6.9, time) * 0.49, time);
+  railway.layTrack(0.31 + 0.69 * smooth(0.48, 3.42, time));
+  railway.pose(0.26 + smooth(3.25, 7.32, time) * 0.49, time);
   for (const puff of chimneySmoke) {
     const i = chimneySmoke.indexOf(puff);
     const f = (time * 0.24 + i / chimneySmoke.length) % 1;
@@ -346,6 +345,8 @@ H.setCameraController((t, _dt, { camera, target, lights, fitShadow, setFocus, sh
     fitShadow(lights, shadowTarget);
   }
   const engine = railway.engine.position;
-  setFocus(engine.x, 1.3, engine.z);
+  const front = curve.getPointAt(0.32 + 0.32 * smooth(0.48, 2.4, t));
+  front.lerp(engine, smooth(2.25, 3.45, t));
+  setFocus(front.x, 1.3, front.z);
 });
 startBuiltPanorama(H, 7.9, ground, project);

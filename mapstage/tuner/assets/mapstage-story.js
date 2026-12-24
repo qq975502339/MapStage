@@ -91,6 +91,10 @@
       if (!clip || typeof clip !== 'object') { errors.push(label + ' 必须是对象'); return; }
       if (typeof clip.id !== 'string' || !clip.id.trim() || ids.has(clip.id)) errors.push(label + ' 需要唯一 id');
       ids.add(clip.id);
+      if (clip.dependencies !== undefined && (!Array.isArray(clip.dependencies) ||
+          clip.dependencies.some(function (url) { return typeof url !== 'string' || !url.trim(); }))) {
+        errors.push(label + ' 的 dependencies 需要资源路径数组');
+      }
       if (typeof clip.src !== 'string' || !clip.src.trim()) errors.push(label + ' 缺少 Papercraft 场景地址 src');
       if (!Number.isFinite(clip.t0) || !Number.isFinite(clip.t1) || clip.t0 < end ||
           clip.t1 <= clip.t0 || clip.t1 > story.duration) errors.push(label + ' 时间段必须有序、无重叠且在片长内');
@@ -101,7 +105,7 @@
     });
   }
 
-  function mountPanoramas(container, clips, storyBase) {
+  function mountPanoramas(container, clips, storyBase, map) {
     var sources = new Map();
     var timeline = clips.map(function (clip) {
       var url = new URL(clip.src, storyBase || document.baseURI);
@@ -114,12 +118,12 @@
         frame.title = clip.id;
         frame.tabIndex = -1;
         frame.setAttribute('aria-hidden', 'true');
-        var source = { frame: frame, api: null, lastTime: null };
+        var source = { frame: frame, api: null, lastView: null };
         source.ready = new Promise(function (resolve, reject) {
           var timer = setTimeout(function () {
             root.removeEventListener('message', announced);
             reject(new Error('Papercraft 场景加载超时：' + clip.src));
-          }, 45000);
+          }, 90000);
           function loaded() {
             var api = frame.contentWindow.mapstagePanorama;
             if (!api || typeof api.seek !== 'function') return;
@@ -143,11 +147,14 @@
     function activeAt(t) {
       return timeline.find(function (item) { return t >= item.clip.t0 && t < item.clip.t1; });
     }
+    function fadeOf(clip) {
+      return clip.fade === undefined ? Math.min(0.4, (clip.t1 - clip.t0) / 2) : clip.fade;
+    }
     function alphaAt(t, item) {
       item = item || activeAt(t);
       if (!item) return 0;
       var clip = item.clip;
-      var fade = clip.fade === undefined ? Math.min(0.4, (clip.t1 - clip.t0) / 2) : clip.fade;
+      var fade = fadeOf(clip);
       return fade ? smoothstep(Math.min(t - clip.t0, clip.t1 - t) / fade) : 1;
     }
     return {
@@ -171,9 +178,15 @@
           source.frame.style.visibility = visible ? 'visible' : 'hidden';
           if (!visible) return;
           var local = t - item.clip.t0;
-          if (source.lastTime !== local) {
-            source.api.seek(local);
-            source.lastTime = local;
+          // 传递最终机位（包括分屏、fit、限幅），不依赖原始 shots 中的 zoom。
+          var view = { center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(),
+            bearing: map.getBearing(), fov: map.transform.fov || 36.86989765,
+            width: container.clientWidth, height: container.clientHeight,
+            fade: fadeOf(item.clip), duration: item.clip.t1 - item.clip.t0, id: item.clip.id };
+          var key = JSON.stringify([local, view]);
+          if (source.lastView !== key) {
+            source.api.seek(local, view);
+            source.lastView = key;
           }
           source.frame.style.opacity = alpha.toFixed(4);
         });
@@ -1235,7 +1248,9 @@
       var fill = fills[index];
       stops.push({ h: height - 15, color: previous });
       stops.push({ h: height, color: mix(fill, paper.ink, 0.16) });
-      stops.push({ h: height + 18, color: fill });
+      // 迎光面留出一道窄纸边，背光面保留上一档的暗线。
+      stops.push({ h: height + 12, color: mix(fill, paper.cream, 0.68) });
+      stops.push({ h: height + 32, color: fill });
       previous = fill;
     });
     return stops;
@@ -2514,7 +2529,7 @@
             var routeMap = indexById(routes);
             var customIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
             var markers = (story.markers || []).map(function (mk) { return mountMarker(map, mk, routeMap, story.duration, mapEl, customIcons, opts.storyBase); });
-            var panorama = mountPanoramas(el, panoramas, opts.storyBase);
+            var panorama = mountPanoramas(el, panoramas, opts.storyBase, map);
             var labels = sites.map(function (s) { return mountLabel(map, s); });
             var cards = (story.cards || []).map(function (c) { return mountCard(cardLayer, c); });
             var eraEl = null;
@@ -2535,6 +2550,7 @@
 
             var lastRegChanged = false;
             var lastMapChanged = true;
+            var lastCamChanged = true;
             var lastCamKey = '';
             // 全景叠化期间把 2D 路线、标记、标签按 1 - alpha 淡出，避免和 3D 纸景双影。
             var routeOverlay = map.getStyle().layers.reduce(function (list, layer) {
@@ -2590,7 +2606,7 @@
               }
               var curZoom = cam ? cam.zoom : map.getZoom();
               // 纸艺底图本身是干净卡纸，只留一点纤维纹理，避免古卷做旧感。
-              if (paper) mapEl.style.setProperty('--ms-paper-stock-op', '0.08');
+              if (paper) mapEl.style.setProperty('--ms-paper-stock-op', String(0.08 * (1 - smoothstep((curZoom - 7) / 2))));
               var regChanged = false;
               regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));
@@ -2623,6 +2639,7 @@
               });
               // 区域填色/显隐变化时清掉 3D 地形贴图缓存并重绘，防止沿用上一时刻颜色
               lastRegChanged = regChanged;
+              lastCamChanged = camChanged;
               lastMapChanged = camChanged || regChanged || routeChanged;
               if (regChanged) {
                 clearTerrainRtt();
@@ -2705,7 +2722,7 @@
                 .then(function () { return tt; });
             }
 
-            // 预热后的长片逐帧极速 seek：仅在区域变色或瓦片未就绪时才等待 waitIdle，其余帧同步标点并单帧重绘即返回
+            // 预热后，机位、区域或照明变化和瓦片未就绪时等待 idle，静止镜头只需单帧重绘。
             function seekFast(t) {
               var tt = render(t);
               if (panorama.alphaAt(tt) === 1) return singleRaf().then(function () { return tt; });
@@ -2713,9 +2730,11 @@
               var tout = opts.timeoutMs || 12000;
               var tilesOk = (typeof map.areTilesLoaded === 'function' ? map.areTilesLoaded() : true) &&
                 (!map.getSource('openmaptiles') || map.isSourceLoaded('openmaptiles'));
-              if (lastRegChanged || !tilesOk || lookCfg.lights) {
+              // Immediately after jumpTo, areTilesLoaded can still describe the old viewport.
+              // Let MapLibre register the new tile set before capturing a moving shot.
+              if (lastCamChanged || lastRegChanged || !tilesOk || lookCfg.lights) {
                 return Fx.waitIdle(map, { force: true, timeoutMs: tout }).then(function () {
-                  if (!tilesOk) return waitSource(map, 'openmaptiles', Math.min(tout, 6000));
+                  if (lastCamChanged || !tilesOk) return waitSource(map, 'openmaptiles', Math.min(tout, 6000));
                 }).then(function () {
                   if (lastRegChanged && regions.length && map.terrain) {
                     clearTerrainRtt();
@@ -2807,6 +2826,7 @@
             render(0);
             if (opts.expose !== false) {
               root.__mapstageSeek = seek;
+              root.__mapstageSeekFast = seekFast;
               root.__mapstageDuration = story.duration;
             }
             panorama.ready.then(function () {

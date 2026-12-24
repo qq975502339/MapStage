@@ -346,7 +346,7 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
   const site = join(root, '..', 'site');
   const siteRequired = [
     'index.html', 'serve.mjs', 'host.html', 'pack.html', 'docs/index.html', 'examples/index.html', 'examples/examples.js',
-    'assets/site.css', 'assets/site.js', 'assets/md.js', 'assets/stage-kit.js', 'assets/favicon.svg',
+    'assets/panorama-camera.mjs', 'assets/story-fingerprint.mjs', 'assets/site.css', 'assets/site.js', 'assets/md.js', 'assets/stage-kit.js', 'assets/favicon.svg',
   ];
   for (const rel of siteRequired) {
     if (!existsSync(join(site, rel))) {
@@ -400,7 +400,7 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
       }
     }
   }
-  for (const test of ['md.test.mjs', 'stage-kit.test.mjs']) {
+  for (const test of ['md.test.mjs', 'stage-kit.test.mjs', 'panorama.test.mjs']) {
     const run = spawnSync(process.execPath, [join(site, 'assets', test)], { encoding: 'utf8' });
     if (run.stdout) process.stdout.write(run.stdout);
     if (run.stderr) process.stderr.write(run.stderr);

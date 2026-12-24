@@ -11,7 +11,7 @@ MapStage + MapStagePack 确定性视频导出器（Python Playwright + FFmpeg）
 可选参数：
   --width 720 --height 960 --fps 24 --crf 18
   --pip 0|1              是否显示口播画中画槽位
-  --audio bgm.mp3        可选混入音频轨道（循环/裁切至视频等长）
+  --audio bgm.mp3        使用完整时间轴音轨（随片段裁切，尾部不足补静音）
   --contact sheet.jpg    同时输出 8 帧关键节点拼图便于目检
   --from 0 --to 30       只渲染指定片段（秒）
 """
@@ -120,6 +120,10 @@ def main():
     ap.add_argument("--to", dest="t_to", type=float, default=None)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = ap.parse_args()
+    if args.fps <= 0:
+        ap.error("--fps 必须为正数")
+    if args.t_to is not None and args.t_to <= max(0, args.t_from):
+        ap.error("--to 必须大于起始时间")
 
     ffmpeg = find_ffmpeg()
     out_mp4 = Path(args.out).resolve()
@@ -202,7 +206,7 @@ def main():
 
             print(f"[load] {url} ({args.width}x{args.height} @ {args.fps}fps)", flush=True)
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
-            page.wait_for_function("() => window.__mapstageReady === true || !!window.__mapstageError", timeout=90000)
+            page.wait_for_function("() => window.__mapstageReady === true || !!window.__mapstageError", timeout=150000)
             boot_err = page.evaluate("() => window.__mapstageError || ''")
             if boot_err:
                 raise RuntimeError(f"页面启动失败: {boot_err}")
@@ -210,7 +214,9 @@ def main():
             duration = float(page.evaluate("() => window.__mapstageDuration || 30"))
             t_start = max(0.0, args.t_from)
             t_end = duration if args.t_to is None else min(duration, args.t_to)
-            total_frames = max(1, int(round((t_end - t_start) * args.fps)) + 1)
+            if t_start >= t_end:
+                raise ValueError(f"片段起点 {t_start}s 超出片长 {duration}s")
+            total_frames = max(1, int(round((t_end - t_start) * args.fps)))
 
             # 预热所有关键机位与 地图推拉过渡段瓦片（过渡段每 0.45s 采样一次，避免推镜中途掉帧加载）
             warm_step = 4.0 if (t_end - t_start) > 90 else 1.5
@@ -246,10 +252,14 @@ def main():
                 ff_cmd += [
                     "-i", str(Path(audio_file).resolve()),
                     "-map", "0:v:0", "-map", "1:a:0",
-                    "-shortest",
+                    # 音频跟随画面选段。短配音不能截断尾部画面，也不能循环旁白。
+                    "-af", f"atrim=start={t_start},asetpts=PTS-STARTPTS,apad,atrim=duration={total_frames / args.fps}",
                     "-c:a", "aac", "-profile:a", "aac_low", "-ar", "44100", "-ac", "2", "-b:a", "192k",
                 ]
             ff_cmd += [
+                # 将截图的全范围颜色转换到播放器通用的 BT.709 视频范围。
+                "-vf", "scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p",
+                "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(args.crf),
                 "-movflags", "+faststart", str(out_mp4),
             ]
