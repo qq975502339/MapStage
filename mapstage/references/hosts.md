@@ -64,6 +64,8 @@ node runtime/render.mjs final   --out ../out/hexi                               
 
 有包装或自定义画幅时使用 `runtime/render-video.py`，按需传入 `--pack` 和 `--audio`，用 `--width`、`--height`、`--fps` 明确预览与终版规格，保持相同宽高比。该脚本不检查批准状态，agent 负责记录用户对预览的确认。生成 Vidu 数字人的授权须单独明确，可与审片合并询问。
 
+`pack.json` 还可选带 `media[]`（实拍/档案素材，`layout: frame / full / backdrop / pip`）、`pip.shots[]`（数字人多形态时间轴）与 `safeArea.bottomPct`（平台底部安全区）；配置和校验见 [sourcing.md](sourcing.md)、[presenter.md](presenter.md)。交片前跑 `runtime/make-credits.mjs <pack.json>` 生成 `CREDITS.md`。
+
 | 命令 | 做什么 |
 | --- | --- |
 | `preview --story <json> --out <dir> [--audio a.mp3]` | 960×540@10fps 截帧 → QA → mp4（crf23）→ 接触表 `preview-contact.jpg` |

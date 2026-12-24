@@ -2513,6 +2513,7 @@
             }
             registerRegionPatterns(map);
             var shots = resolveShots(story, map, sitesById, routesById, size);
+            var zoomDelta = isNum(opts.zoomDelta) ? opts.zoomDelta : 0;
             var beforeWater = regionBeforeId(map);
             var regions = (story.regions || []).map(function (reg) {
               return mountRegion(map, reg, resolveRegionGeoJSON(reg, fetchedGeo), story.duration, beforeWater, paper);
@@ -2593,6 +2594,7 @@
             function render(t) {
               t = Math.max(0, Math.min(story.duration, t));
               var cam = shots.length ? cameraAt(shots, t) : null;
+              if (cam && zoomDelta) cam = Object.assign({}, cam, { zoom: cam.zoom + zoomDelta });
               var camChanged = false;
               if (cam) {
                 var ck = cam.center[0].toFixed(5) + ',' + cam.center[1].toFixed(5) + ',' +
@@ -2793,6 +2795,8 @@
               seek: seek,
               seekFast: seekFast,
               render: render,
+              resize: function () { if (map && map.resize) map.resize(); },
+              setZoomDelta: function (d) { zoomDelta = isNum(d) ? d : 0; },
               precache: precache,
               check: check,
               destroy: function () {

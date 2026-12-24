@@ -39,6 +39,18 @@ const required = [
   '../schemas/pack.schema.json',
   '../site/examples/story-hexi.json',
   '../site/examples/play-sanguo.json',
+  '../runtime/make-credits.mjs',
+  '../runtime/check-rhythm.mjs',
+  '../runtime/sourcing/footage.py',
+  '../runtime/sourcing/env_util.py',
+  '../runtime/sourcing/commons_photo.py',
+  '../runtime/sourcing/commons_logo.py',
+  '../runtime/sourcing/snap_news.mjs',
+  '../runtime/sourcing/cut_img.py',
+  '../runtime/sourcing/matte.py',
+  '../runtime/sourcing/matte_clean.py',
+  '../references/sourcing.md',
+  '../references/presenter.md',
 ];
 
 let ok = true;
@@ -338,6 +350,40 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
   if (run.status !== 0) {
     console.error('FAIL ' + test);
     ok = false;
+  }
+}
+
+// 实拍素材台账：CREDITS.md 生成器 + 文档覆盖 media[] / pip.shots[] 说明
+{
+  const { creditsMarkdown } = await import('../runtime/make-credits.mjs');
+  const md = creditsMarkdown({
+    id: 'verify-credits',
+    media: [{ id: 'm1', kind: 'photo', t0: 0, t1: 2, label: '资料照', credit: '作者 / CC BY 4.0', license: 'cc-by', source: 'https://example.com/m1' }],
+  });
+  if (!md.includes('verify-credits') || !md.includes('| m1 |') || !md.includes('CC BY 4.0') || !md.includes('00:00.0–00:02.0')) {
+    console.error('FAIL make-credits.mjs output missing media id / credit / time range');
+    ok = false;
+  } else {
+    console.log('OK  make-credits.mjs renders media credits table');
+  }
+  const empty = creditsMarkdown({ id: 'empty', media: [] });
+  if (!empty.includes('未使用实拍/档案素材')) {
+    console.error('FAIL make-credits.mjs empty pack message');
+    ok = false;
+  }
+  const sourcingDoc = readFileSync(join(root, '..', 'references', 'sourcing.md'), 'utf8');
+  const presenterDoc = readFileSync(join(root, '..', 'references', 'presenter.md'), 'utf8');
+  for (const [name, text, needles] of [
+    ['references/sourcing.md', sourcingDoc, ['footage.py', 'commons_photo.py', 'media[]', 'CREDITS.md', 'check-rhythm.mjs']],
+    ['references/presenter.md', presenterDoc, ['pip.shots', 'split', 'window', 'build-avatar.py', 'check-rhythm.mjs']],
+  ]) {
+    const missing = needles.filter((n) => !text.includes(n));
+    if (missing.length) {
+      console.error('FAIL ' + name + ' missing ' + missing.join(', '));
+      ok = false;
+    } else {
+      console.log('OK  ' + name + ' covers ' + needles.join(' / '));
+    }
   }
 }
 

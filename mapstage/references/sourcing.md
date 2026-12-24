@@ -1,0 +1,117 @@
+# 实拍素材获取与出处
+
+MapStage 的地图/纸艺全景是主舞台，实拍素材只作穿插证据：片头钩子、历史档案影像、人物/装备特写、新闻现场、官方画面。参考自 `wallstreet-explainer` 的素材流程，规则按 MapStage 的合规与竖屏版式改写。
+
+## 优先级与版权
+
+取素材从高到低：
+
+1. 官方发布/官方频道原片（政府、军方、企业官网、官方账号）
+2. 纪录片、档案影像
+3. 新闻台画面（原声、新闻条本身是证据时）
+4. 新闻/报告原文截图
+5. Wikimedia Commons 自由许可照片、logo
+6. 生成图/生成道具（必须标「AI 生成」）
+
+- 只做评论、解读性引用，不整段搬运；每条出处写进 `CREDITS.md`（由 `runtime/make-credits.mjs` 从 `pack.media[]` 生成）。
+- Commons 只取 `public domain / CC0 / CC BY / CC BY-SA`，NC/ND 直接拒绝。
+- 历史题材默认只用档案照、纪录片/官方影像短片段；现当代政经、时事类再放开新闻台画面和原声。
+- 新闻画面用 `extract` 的 `zoom/ax/ay` 裁掉台标；`资料画面 / 资料照 / AI 生成` 角标强制标注。
+- 叠加 MapStage 合规：毛主席不放单人照、惨烈细节改写、敏感人物与事件不用。
+- 素材文件与下载目录不入库（放工程 `assets/` 或仓库 `out/`），只保留下载清单、`counts.json` 与 `CREDITS.md`。
+
+## 工具（`mapstage/runtime/sourcing/`）
+
+### footage.py：找片、下片、挑镜、抽帧、剪原声
+
+```bash
+python mapstage/runtime/sourcing/footage.py search "关键词" -n 8
+python mapstage/runtime/sourcing/footage.py get <id或url> --section 00:01:10-00:01:18 -o clip
+python mapstage/runtime/sourcing/footage.py get <id或url> --audio -o voice
+python mapstage/runtime/sourcing/footage.py sheet clip.mp4 --step 2 --from 0 --to 30
+python mapstage/runtime/sourcing/footage.py scenes clip.mp4 --from 0 --to 30
+python mapstage/runtime/sourcing/footage.py extract clips.json [名字…]
+python mapstage/runtime/sourcing/footage.py wave clip.mp4 10 20
+```
+
+`clips.json`：
+
+```json
+{
+  "out": "assets/clips",
+  "clips": {
+    "archival": ["clip.mp4", 59.6, 2.4],
+    "broll": ["clip.mp4", 101.6, 1.95, { "zoom": 1.2, "ax": 0.85, "ay": 0 }]
+  }
+}
+```
+
+- `extract` 抽成 30fps 帧序列 `assets/clips/<名>/0001.jpg…`，并把帧数写入 `assets/clips/counts.json`；`pack.media[]` 的 `frames` 必须与它一致。
+- `zoom/ax/ay` 用来裁台标或角标：`zoom` 是放大倍数，`ax/ay` 是保留区域的锚点（0 左/上，1 右/下）。
+- yt-dlp 查找顺序：`YTDLP_BIN` → 桌面 `yt-dlp/yt-dlp.exe` → `PATH`。
+- 踩过的坑：yt-dlp 过旧会被 YouTube 403；`--section` 片段偶尔音轨解码错误，原声用 `wave` 查一遍；原片可能有数字静音（-80dB 以下）；抽帧出点别压在镜头切点上。
+
+### commons_photo.py：自由许可照片
+
+```bash
+python mapstage/runtime/sourcing/commons_photo.py search "宁夏 长城" --n 8
+python mapstage/runtime/sourcing/commons_photo.py get "File:xxx.jpg" assets/photos/xxx.jpg
+```
+
+下载时写同名 `.json`，包含作者、许可、页面地址和中文署名行，可直接抄进 `pack.media[].credit`。
+
+### commons_logo.py：品牌/机构 logo
+
+```bash
+python mapstage/runtime/sourcing/commons_logo.py assets/logos "某机构=File:xxx.svg" --w 512
+```
+
+logo 即使文件是公有领域仍是商标，仅用于指称所讨论对象，不改色、不暗示背书；结果追加到 `assets/logos/CREDITS.txt`。
+
+### snap_news.mjs：新闻/报告原文截图
+
+```bash
+node mapstage/runtime/sourcing/snap_news.mjs jobs.json [只截的id…]
+```
+
+`jobs.json` 每条 `{ "id": "xxx", "url": "https://…", "find": ["关键词"], "off": 140 }`。输出 `<jobs 同目录>/docs/<id>.png` 和 `docs/news.json`（标题与关键词坐标，供荧光笔用）。复用仓库根 `.preview-tools` 的 Playwright。被验证码拦住就不要硬截，改用核实过的文字自己排版，不放真实网站标志和名字。
+
+### 可选：抠像与生图
+
+| 脚本 | 用途 | 依赖 |
+|---|---|---|
+| `cut_img.py <图> <输出.png>` | 把照片里的人/物抠成透明 PNG | onnxruntime + Pillow + 本机 `~/.rembg/models/isnet-general-use` |
+| `matte.py <帧目录> <输出目录>` | 逐帧抠人像（挂墙、叠地图） | onnxruntime + Pillow + 同模型 |
+| `matte_clean.py <抠像目录>` | 去零碎、算头肩中心 | opencv |
+
+真实照片优先；生成道具必须标「AI 生成」，不能冒充实拍。
+
+## 分镜与确认
+
+- 拆分镜表新增「素材」列：`地图 / 全景 / 实拍片段 / 档案照 / 原文截图 / 生成道具`，写清来源档位与入点。
+- 先拼联系表、出 3–4 张关键样帧，方向确认后再做整片。
+- `pack.media[]` 字段：`id / kind(clip|photo) / src / frames / fps / t0 / t1 / layout(frame|full|backdrop|pip) / fit / zoom / ax / ay / label / credit / source / license`。
+- `credit` 与 `license` 必填；`label` 至少写「资料画面」「资料照」「AI 生成」之一（由 `verify.mjs` 与 `lintPack` 检查）。
+
+## 素材节奏（导演自检）
+
+实拍是穿插证据，不是底图。分镜时按导演视角安排：**地图 → 实拍短段 → 回地图/主持人**，不要让素材挂住不放，也不要同一素材连着播。
+
+- 单条素材建议停 1.5–6 秒；超过 8 秒告警，短于 1.5 秒告警。
+- 同一 `src` 不紧挨重复，中间至少留 0.5 秒地图段。
+- 全片实拍占比：历史/地理类建议 ≤35%（默认）；时事类可在 `pack.json` 写 `"genre": "current"` 放宽到 50%。
+- 主持形态切换 + 素材进出，每 30 秒建议 ≤10 次。
+
+```bash
+node mapstage/runtime/check-rhythm.mjs <pack.json>
+```
+
+有告警先调整时间窗/分镜；确需保留（例如关键档案影像必须完整看 8 秒以上）在交付说明里写明理由。
+
+## 出处清单
+
+```bash
+node mapstage/runtime/make-credits.mjs <pack.json> [-o CREDITS.md]
+```
+
+从 `pack.media[]` 生成 Markdown 出处表：时间窗、id、类型、标注、出处、许可、原始链接。交片时附在工程目录。

@@ -29,6 +29,7 @@
   };
 
   var LAYOUTS = ['full', 'split'];
+  var GENRES = ['history', 'current'];
   var CALLOUT_STYLES = ['headline', 'pill', 'stamp', 'timeline'];
   var OVERLAY_KINDS = ['note', 'bar-chart', 'compare', 'fact', 'quote', 'treaty'];
   var OVERLAY_SLOTS = ['tl', 'bl', 'tr', 'br', 'bottom', 'center'];
@@ -36,6 +37,12 @@
   var BUBBLE_MOODS = ['neutral', 'happy', 'serious', 'shock', 'smug'];
   var BUBBLE_SLOTS = ['br', 'bl', 'mr', 'ml', 'tr', 'tl'];
   var PIP_POSITIONS = ['tr', 'br', 'bl', 'tl'];
+  var PIP_MODES = ['split', 'pip', 'window'];
+  var PIP_SIDES = ['left', 'right'];
+  var PIP_SHAPES = ['rounded', 'circle'];
+  var MEDIA_KINDS = ['clip', 'photo'];
+  var MEDIA_LAYOUTS = ['frame', 'full', 'backdrop', 'pip'];
+  var MEDIA_FITS = ['cover', 'contain'];
 
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
   function easeOutCubic(x) { var c = clamp01(x); return 1 - Math.pow(1 - c, 3); }
@@ -124,12 +131,185 @@
     return list.filter(function (b) { return inWindow(t, b.t0, b.t1, dur); });
   }
 
+  function activeMediaAt(pack, t) {
+    var list = (pack && pack.media) || [];
+    var dur = pack && pack.duration;
+    return list.filter(function (m) { return inWindow(t, m.t0, m.t1, dur); });
+  }
+
+  // 实拍/档案素材：clip 用帧序列（0001.jpg 起），photo 用静态图。返回从 1 开始的帧号。
+  function mediaFrameAt(m, t) {
+    var fps = isNum(m.fps) ? m.fps : 30;
+    var frames = Math.max(1, Math.floor(m.frames || 1));
+    var idx = Math.floor(Math.max(0, t - m.t0) * fps) + 1;
+    return Math.max(1, Math.min(frames, idx));
+  }
+
+  function pipShotsOf(pack) {
+    if (!pack || !pack.pip || !Array.isArray(pack.pip.shots)) return [];
+    return pack.pip.shots.slice().sort(function (a, b) { return a.t0 - b.t0; });
+  }
+
+  // 取 t 时刻的活跃出镜段。没有 pip.shots[] 时按旧行为（split 底区 / 悬浮小窗）合成一段。
+  function pipShotAt(pack, t) {
+    if (!pack) return null;
+    var dur = pack.duration;
+    var cfg = (pack.pip && typeof pack.pip === 'object') ? pack.pip : {};
+    if (Array.isArray(cfg.shots) && cfg.shots.length) {
+      var list = pipShotsOf(pack);
+      for (var i = 0; i < list.length; i++) if (inWindow(t, list[i].t0, list[i].t1, dur)) return list[i];
+      return null;
+    }
+    if (pack.layout === 'split' ? cfg.enabled === false : !cfg.enabled) return null;
+    var p0 = cfg.t0 != null ? cfg.t0 : 0;
+    var p1 = cfg.t1 != null ? cfg.t1 : dur;
+    if (!inWindow(t, p0, p1, dur)) return null;
+    return {
+      t0: p0, t1: p1,
+      mode: pack.layout === 'split' ? 'split' : 'pip',
+      position: cfg.position, shape: cfg.shape, widthPct: cfg.widthPct,
+      side: cfg.side, src: cfg.src, label: cfg.label, _fallback: true,
+    };
+  }
+
+  function baseLayoutOf(pack, override) {
+    if (override === 'split' || override === 'full') return override;
+    return pack && pack.layout === 'split' ? 'split' : 'full';
+  }
+
+  // 当前时刻是否正有一条全屏实拍（layout === 'full'）在播；在播时版式强制满屏、主持人自动缩右上圆窗。
+  function mediaFullAt(pack, t) {
+    var media = pack && Array.isArray(pack.media) ? pack.media : [];
+    for (var i = 0; i < media.length; i++) {
+      var m = media[i];
+      if (m && m.layout === 'full' && isNum(m.t0) && isNum(m.t1) && t >= m.t0 - 1e-6 && t < m.t1 - 1e-6) return m;
+    }
+    return null;
+  }
+
+  // 计算 t 时刻口播视频的播放秒数：该段有独立 shot.src 时从段起点起算，共用顶层 pip.src 时连续播（避免切形态口型重播）。
+  function presenterTimeAt(pack, shot, t) {
+    var cfg = (pack && pack.pip && typeof pack.pip === 'object') ? pack.pip : {};
+    if (shot && shot.src) return Math.max(0, t - (isNum(shot.t0) ? shot.t0 : 0));
+    var baseT0 = isNum(cfg.t0) ? cfg.t0 : 0;
+    var baseT1 = isNum(cfg.t1) ? cfg.t1 : (pack && isNum(pack.duration) ? pack.duration : t);
+    return Math.max(0, Math.min(t, baseT1) - baseT0);
+  }
+
+  // 任意时刻的实际版式：主持人用 split 时是「地图 64% + 底部口播区」；pip/window 时是满屏地图；
+  // 全屏实拍在播时强制满屏；没配置 shots（旧行为）时沿用基础 layout。这样一条片里可以按段落自由混用两种版式。
+  function layoutAt(pack, t, baseLayout) {
+    var base = baseLayoutOf(pack, baseLayout);
+    if (mediaFullAt(pack, t)) return 'full';
+    if (pack && pack.pip && Array.isArray(pack.pip.shots) && pack.pip.shots.length) {
+      var shot = pipShotAt(pack, t);
+      if (shot) return shot.mode === 'split' ? 'split' : 'full';
+      return 'full';
+    }
+    return base;
+  }
+
+  // 数字人展示节奏告警（不进 lintPack 硬错误）：每段至少 3 秒；30 秒内换形态不超过 4–5 次。
+  function pipRhythmIssues(pack) {
+    var list = pipShotsOf(pack);
+    var issues = [];
+    list.forEach(function (s, i) {
+      var d = s.t1 - s.t0;
+      if (isNum(d) && d < 3 - 1e-6) {
+        issues.push('pip.shots[' + i + ']（' + s.mode + '）只停 ' + d.toFixed(1) + ' 秒，少于 3 秒');
+      }
+    });
+    var reported = false;
+    list.forEach(function (s, i) {
+      var count = list.filter(function (o) { return o.t0 >= s.t0 - 1e-6 && o.t0 < s.t0 + 30 - 1e-6; }).length;
+      if (count > 5) {
+        if (!reported) {
+          issues.push('从 ' + (i + 1) + ' 段起 30 秒内换了 ' + count + ' 次形态，超过 4–5 次');
+          reported = true;
+        }
+      } else {
+        reported = false;
+      }
+    });
+    return issues;
+  }
+
+  // 导演节奏告警：数字人节奏 + 实拍素材时长/占比/连续/与全屏主持人冲突 + 30 秒总切换次数。
+  // 都是建议级告警（不进 lintPack 硬错误），供 check-rhythm.mjs、审片和自检使用。
+  function rhythmIssues(pack) {
+    var issues = pipRhythmIssues(pack);
+    if (!pack || typeof pack !== 'object') return issues;
+    var dur = isNum(pack.duration) ? pack.duration : 0;
+    var shots = pipShotsOf(pack);
+    var media = (Array.isArray(pack.media) ? pack.media : [])
+      .filter(function (m) { return m && isNum(m.t0) && isNum(m.t1) && m.t1 > m.t0; })
+      .sort(function (a, b) { return a.t0 - b.t0; });
+
+    media.forEach(function (m) {
+      var d = m.t1 - m.t0;
+      if (d < 1.5 - 1e-6) issues.push('media[' + m.id + '] 只停 ' + d.toFixed(1) + ' 秒，过短（建议 1.5–6 秒）');
+      else if (d > 8 + 1e-6) issues.push('media[' + m.id + '] 停 ' + d.toFixed(1) + ' 秒，过长（建议 1.5–6 秒，连续不超过 8 秒）');
+      else if (d > 6 + 1e-6) issues.push('media[' + m.id + '] 停 ' + d.toFixed(1) + ' 秒，偏长（建议 1.5–6 秒）');
+    });
+
+    for (var i = 1; i < media.length; i++) {
+      if (media[i].src && media[i].src === media[i - 1].src && media[i].t0 - media[i - 1].t1 < 0.5) {
+        issues.push('media[' + media[i].id + '] 与上一条使用同一 src 且紧挨，中间建议留地图段');
+      }
+    }
+
+    if (dur > 0 && media.length) {
+      var spans = media.map(function (m) { return [Math.max(0, m.t0), Math.min(dur, m.t1)]; })
+        .filter(function (s) { return s[1] > s[0]; })
+        .sort(function (a, b) { return a[0] - b[0]; });
+      var covered = 0, curStart = null, curEnd = null;
+      spans.forEach(function (s) {
+        if (curEnd == null || s[0] > curEnd + 1e-6) {
+          if (curEnd != null) covered += curEnd - curStart;
+          curStart = s[0]; curEnd = s[1];
+        } else if (s[1] > curEnd) curEnd = s[1];
+      });
+      if (curEnd != null) covered += curEnd - curStart;
+      var ratio = covered / dur;
+      var limit = pack.genre === 'current' ? 0.5 : 0.35;
+      if (ratio > limit + 1e-6) {
+        issues.push('实拍素材占全片 ' + Math.round(ratio * 100) + '%，超过' +
+          (pack.genre === 'current' ? '时事类' : '历史/地理类') + '建议上限 ' + Math.round(limit * 100) + '%' +
+          (pack.genre === 'current' ? '' : '（时事类可设 genre: "current" 放宽到 50%）'));
+      }
+    }
+
+    var events = [];
+    shots.forEach(function (s) { if (isNum(s.t0)) events.push(s.t0); });
+    media.forEach(function (m) {
+      events.push(m.t0);
+      if (!(dur > 0) || m.t1 < dur - 1e-6) events.push(m.t1);
+    });
+    events.sort(function (a, b) { return a - b; });
+    var uniq = [];
+    events.forEach(function (ev) { if (!uniq.length || ev - uniq[uniq.length - 1] > 0.05) uniq.push(ev); });
+    var reported = false;
+    uniq.forEach(function (ev) {
+      var count = uniq.filter(function (x) { return x >= ev - 1e-6 && x < ev + 30 - 1e-6; }).length;
+      if (count > 10) {
+        if (!reported) {
+          issues.push('从 ' + ev.toFixed(1) + ' 秒起 30 秒内有 ' + count + ' 次切换（主持形态 + 素材进出），超过 10 次');
+          reported = true;
+        }
+      } else {
+        reported = false;
+      }
+    });
+    return issues;
+  }
+
   function lintPack(pack) {
     var errs = [];
     if (!pack || typeof pack !== 'object') return ['pack 必须是对象'];
     if (pack.version !== 1) errs.push('pack.version 必须是 1');
     if (!isNum(pack.duration) || pack.duration <= 0) errs.push('pack.duration 必须是正数（秒）');
     if (pack.layout && LAYOUTS.indexOf(pack.layout) < 0) errs.push('pack.layout 只能是 full / split');
+    if (pack.genre != null && GENRES.indexOf(pack.genre) < 0) errs.push('pack.genre 只能是 history / current');
     var dur = pack.duration;
 
     if (pack.banner != null) {
@@ -224,10 +404,76 @@
       });
     }
 
+    if (pack.safeArea != null) {
+      if (typeof pack.safeArea !== 'object' || Array.isArray(pack.safeArea)) errs.push('safeArea 必须是对象');
+      else if (pack.safeArea.bottomPct != null && (!isNum(pack.safeArea.bottomPct) || pack.safeArea.bottomPct < 0 || pack.safeArea.bottomPct > 0.4)) {
+        errs.push('safeArea.bottomPct 应在 0–0.4（屏高比例）');
+      }
+    }
+
     if (pack.pip != null && typeof pack.pip === 'object') {
       if (pack.pip.position && PIP_POSITIONS.indexOf(pack.pip.position) < 0) {
         errs.push('pip.position 只能是 tr / br / bl / tl');
       }
+      if (pack.pip.side && PIP_SIDES.indexOf(pack.pip.side) < 0) errs.push('pip.side 只能是 left / right');
+      if (pack.pip.shape && PIP_SHAPES.indexOf(pack.pip.shape) < 0) errs.push('pip.shape 只能是 rounded / circle');
+      if (pack.pip.shots != null) {
+        if (!Array.isArray(pack.pip.shots)) errs.push('pip.shots 必须是数组');
+        else {
+          pack.pip.shots.forEach(function (s, i) {
+            var tag = 'pip.shots[' + i + ']';
+            if (!s || typeof s !== 'object') { errs.push(tag + ' 必须是对象'); return; }
+            if (!isNum(s.t0) || !isNum(s.t1) || s.t0 < 0 || s.t1 <= s.t0 || (isNum(dur) && s.t1 > dur)) {
+              errs.push(tag + '：t0/t1 不合法');
+            }
+            if (PIP_MODES.indexOf(s.mode) < 0) errs.push(tag + '：mode 只能是 split / pip / window');
+            if (s.position && PIP_POSITIONS.indexOf(s.position) < 0) errs.push(tag + '：position 只能是 tr / br / bl / tl');
+            if (s.side && PIP_SIDES.indexOf(s.side) < 0) errs.push(tag + '：side 只能是 left / right');
+            if (s.shape && PIP_SHAPES.indexOf(s.shape) < 0) errs.push(tag + '：shape 只能是 rounded / circle');
+            if (s.widthPct != null && (!isNum(s.widthPct) || s.widthPct < 0.12 || s.widthPct > 0.45)) {
+              errs.push(tag + '：widthPct 应在 0.12–0.45');
+            }
+            if (s.src != null && (typeof s.src !== 'string' || !s.src)) errs.push(tag + '：src 必须是非空字符串');
+          });
+          var sortedShots = pipShotsOf(pack);
+          for (var si = 1; si < sortedShots.length; si++) {
+            if (sortedShots[si].t0 < sortedShots[si - 1].t1 - 1e-6) {
+              errs.push('pip.shots：第 ' + (si + 1) + ' 段时间与上一段重叠');
+            }
+          }
+        }
+      }
+    }
+
+    var media = pack.media || [];
+    if (!Array.isArray(media)) errs.push('media 必须是数组');
+    else {
+      var seenMedia = {};
+      media.forEach(function (m, i) {
+        var tag = 'media[' + ((m && m.id) || i) + ']';
+        if (!m || typeof m !== 'object') { errs.push('media[' + i + '] 必须是对象'); return; }
+        if (!m.id) errs.push('media[' + i + ']：缺 id');
+        else if (seenMedia[m.id]) errs.push('media id 重复：' + m.id);
+        else seenMedia[m.id] = true;
+        if (MEDIA_KINDS.indexOf(m.kind) < 0) errs.push(tag + '：kind 只能是 clip / photo');
+        if (typeof m.src !== 'string' || !m.src) errs.push(tag + '：缺 src');
+        if (MEDIA_LAYOUTS.indexOf(m.layout) < 0) errs.push(tag + '：layout 只能是 frame / full / backdrop / pip');
+        if (!isNum(m.t0) || !isNum(m.t1) || m.t0 < 0 || m.t1 <= m.t0 || (isNum(dur) && m.t1 > dur)) {
+          errs.push(tag + '：t0/t1 不合法');
+        }
+        if (m.kind === 'clip' && (!Number.isInteger(m.frames) || m.frames < 1)) {
+          errs.push(tag + '：clip 必须提供正整数 frames（帧序列帧数）');
+        }
+        if (m.fps != null && (!isNum(m.fps) || m.fps <= 0)) errs.push(tag + '：fps 不合法');
+        if (!m.label || !String(m.label).trim()) errs.push(tag + '：缺 label（如 资料画面 / 资料照 / AI 生成）');
+        if (!m.credit || !String(m.credit).trim()) errs.push(tag + '：缺 credit（署名/出处）');
+        if (typeof m.license !== 'string' || !m.license.trim()) errs.push(tag + '：缺 license');
+        if (m.position && PIP_POSITIONS.indexOf(m.position) < 0) errs.push(tag + '：position 只能是 tr / br / bl / tl');
+        if (m.fit && MEDIA_FITS.indexOf(m.fit) < 0) errs.push(tag + '：fit 只能是 cover / contain');
+        if (m.zoom != null && (!isNum(m.zoom) || m.zoom < 1)) errs.push(tag + '：zoom 需 >= 1');
+        if (m.ax != null && (!isNum(m.ax) || m.ax < 0 || m.ax > 1)) errs.push(tag + '：ax 应在 0–1');
+        if (m.ay != null && (!isNum(m.ay) || m.ay < 0 || m.ay > 1)) errs.push(tag + '：ay 应在 0–1');
+      });
     }
 
     return errs;
@@ -246,7 +492,7 @@
 
   // ── CSS（零 transition/animation，完全对标 6 个参考视频视觉比例）──
   var CSS =
-    '.mp-layer{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden;--mp-u:1px;' +
+    '.mp-layer{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden;--mp-u:1px;--mp-safe-b:0px;' +
     'font-family:"PingFang SC","Microsoft YaHei","Noto Serif SC",sans-serif}' +
     // 左上极简主题胶囊（像原片「斯大林为何迁都」「宁夏为什么没并进甘肃？」）
     '.mp-topic{position:absolute;left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*20);z-index:6;' +
@@ -310,8 +556,8 @@
     '.mp-cap-scrim{position:absolute;left:0;right:0;bottom:0;height:calc(var(--mp-u)*220);z-index:3;' +
     'background:linear-gradient(to top,rgba(16,13,10,.82) 0%,rgba(16,13,10,.42) 55%,rgba(16,13,10,0) 100%)}' +
     '.mp-split .mp-cap-scrim{display:none}' +
-    '.mp-cap-wrap{position:absolute;left:50%;bottom:calc(var(--mp-u)*72);transform:translateX(-50%);' +
-    'width:94%;text-align:center;display:none;z-index:6}' +
+    '.mp-cap-wrap{position:absolute;left:50%;bottom:calc(var(--mp-u)*72 + var(--mp-safe-b,0px));transform:translateX(-50%);' +
+    'width:94%;text-align:center;display:none;z-index:10}' +
     '.mp-split .mp-cap-wrap{bottom:auto;top:64%;transform:translate(-50%,-50%)}' +
     '.mp-cap-box{display:inline-block;max-width:100%;text-wrap:balance;padding:calc(var(--mp-u)*2) calc(var(--mp-u)*8)}' +
     '.mp-cap-seg{font-weight:900;font-size:calc(var(--mp-u)*39);line-height:1.28;letter-spacing:.02em;color:#ffffff;' +
@@ -322,7 +568,7 @@
     '.mp-cap-seg[data-accent=red]{color:#ff5247}' +
     '.mp-cap-seg[data-accent=cyan]{color:#5ce1ff}' +
     // 底部极简细章节进度条（高仅 ~38u，绝不抢戏）
-    '.mp-chapters{position:absolute;left:0;right:0;bottom:0;height:calc(var(--mp-u)*42);' +
+    '.mp-chapters{position:absolute;left:0;right:0;bottom:var(--mp-safe-b,0px);height:calc(var(--mp-u)*42);' +
     'background:rgba(16,13,10,.86);border-top:calc(var(--mp-u)*1) solid rgba(244,197,66,.18);' +
     'display:flex;align-items:center;padding:0 calc(var(--mp-u)*14);gap:calc(var(--mp-u)*4);z-index:7}' +
     '.mp-ch{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:center}' +
@@ -340,9 +586,9 @@
     'box-shadow:0 calc(var(--mp-u)*10) calc(var(--mp-u)*26) rgba(0,0,0,.48),inset 0 calc(var(--mp-u)*1) 0 rgba(255,244,214,.14)}' +
     '.mp-ov[data-slot=tl]{left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*168);width:calc(var(--mp-u)*420)}' +
     '.mp-ov[data-slot=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*168);width:calc(var(--mp-u)*420)}' +
-    '.mp-ov[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*158);width:calc(var(--mp-u)*430)}' +
-    '.mp-ov[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*158);width:calc(var(--mp-u)*430)}' +
-    '.mp-ov[data-slot=bottom]{left:50%;bottom:calc(var(--mp-u)*158);width:calc(var(--mp-u)*780)}' +
+    '.mp-ov[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*158 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*430)}' +
+    '.mp-ov[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*158 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*430)}' +
+    '.mp-ov[data-slot=bottom]{left:50%;bottom:calc(var(--mp-u)*158 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*780)}' +
     '.mp-ov[data-slot=center]{left:50%;top:44%;width:calc(var(--mp-u)*660)}' +
     '.mp-ov[data-kind=bar-chart][data-slot=bl],.mp-ov[data-kind=bar-chart][data-slot=tl]{width:calc(var(--mp-u)*470)}' +
     '.mp-ov[data-kind=treaty][data-slot=bl],.mp-ov[data-kind=treaty][data-slot=tl]{width:calc(var(--mp-u)*475)}' +
@@ -389,7 +635,7 @@
     '.mp-quote-txt{font-weight:700;font-size:calc(var(--mp-u)*24);line-height:1.4;color:#fff8ec;' +
     'border-left:calc(var(--mp-u)*5) solid #ffd447;padding-left:calc(var(--mp-u)*12)}' +
     // 分屏口播底区（layout === 'split'，顶部柔光过渡到深炭演播室背景，不留生硬横线）
-    '.mp-talk-zone{position:absolute;left:0;right:0;top:64%;bottom:0;z-index:2;' +
+    '.mp-talk-zone{position:absolute;left:0;right:0;top:64%;bottom:var(--mp-safe-b,0px);z-index:2;' +
     'background:radial-gradient(ellipse at 50% 42%,#342c26 0%,#1f1a16 68%,#15120f 100%);' +
     'box-shadow:0 calc(var(--mp-u)*-18) calc(var(--mp-u)*32) rgba(21,18,15,.85);' +
     'display:flex;align-items:center;justify-content:center;' +
@@ -398,23 +644,49 @@
     'border:calc(var(--mp-u)*2) solid rgba(244,197,66,.35);background:#251f1b;box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.5)}' +
     '.mp-talk-slot video,.mp-talk-slot img{width:100%;height:100%;object-fit:cover;display:block}' +
     // full 模式悬浮口播小窗
-    '.mp-pip{position:absolute;display:none;z-index:5;overflow:hidden;border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);' +
+    '.mp-pip{position:absolute;display:none;z-index:8;overflow:hidden;border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);' +
     'background:#1b1612;box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
     '.mp-pip[data-shape=rounded]{border-radius:calc(var(--mp-u)*16)}.mp-pip[data-shape=circle]{border-radius:50%}' +
     '.mp-pip[data-pos=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*84)}' +
     '.mp-pip[data-pos=tl]{left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*84)}' +
-    '.mp-pip[data-pos=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*168)}' +
-    '.mp-pip[data-pos=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*168)}' +
+    '.mp-pip[data-pos=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*168 + var(--mp-safe-b,0px))}' +
+    '.mp-pip[data-pos=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*168 + var(--mp-safe-b,0px))}' +
     '.mp-pip video,.mp-pip img{width:100%;height:100%;object-fit:cover;display:block}' +
     '.mp-pip-ph{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;' +
     'background:radial-gradient(circle at 50% 35%,#3d342c,#1c1713);color:#f5ebd6;text-align:center}' +
     '.mp-pip-lbl{position:absolute;left:0;right:0;bottom:0;padding:calc(var(--mp-u)*3) 0;text-align:center;' +
     'background:rgba(16,12,9,.72);font-weight:700;font-size:calc(var(--mp-u)*18);color:rgba(245,235,214,.85)}' +
+    // 实拍/档案素材层 media[]（带标注与署名；clip 为帧序列，photo 为静态图）
+    '.mp-media{position:absolute;display:none;overflow:hidden;z-index:4;box-sizing:border-box}' +
+    '.mp-media[data-layout=full]{inset:0;z-index:3;background:#000}' +
+    '.mp-media[data-layout=backdrop]{inset:0;z-index:1}' +
+    '.mp-media[data-layout=backdrop]::after{content:"";position:absolute;inset:0;background:rgba(12,10,8,.58)}' +
+    '.mp-media[data-layout=frame]{left:50%;top:45%;transform:translate(-50%,-50%);width:84%;height:44%;z-index:4;' +
+    'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.85);border-radius:calc(var(--mp-u)*10);' +
+    'box-shadow:0 calc(var(--mp-u)*10) calc(var(--mp-u)*28) rgba(0,0,0,.55);background:#14110e}' +
+    '.mp-media[data-layout=pip]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*168);width:30%;height:24%;z-index:4;' +
+    'border:calc(var(--mp-u)*2) solid rgba(244,197,66,.75);border-radius:calc(var(--mp-u)*10);background:#14110e}' +
+    '.mp-media-el{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.mp-media-label{position:absolute;left:0;top:0;padding:calc(var(--mp-u)*3) calc(var(--mp-u)*10);' +
+    'background:rgba(16,12,9,.78);color:#ffd447;font-weight:700;font-size:calc(var(--mp-u)*17);letter-spacing:.04em}' +
+    '.mp-media-credit{position:absolute;right:0;bottom:0;max-width:88%;padding:calc(var(--mp-u)*2) calc(var(--mp-u)*8);' +
+    'background:rgba(16,12,9,.62);color:rgba(245,235,214,.78);font-size:calc(var(--mp-u)*13);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.mp-media[data-layout=full] .mp-media-label{left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*78);border-radius:calc(var(--mp-u)*5)}' +
+    '.mp-media[data-layout=full] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-u)*48 + var(--mp-safe-b,0px));border-radius:calc(var(--mp-u)*4)}' +
+    '.mp-split .mp-media[data-layout=full],.mp-split .mp-media[data-layout=backdrop]{bottom:36%}' +
+    '.mp-split .mp-media[data-layout=frame]{top:32%;height:40%}' +
+    // 数字人展示形态：window 竖窗（复用同一个 .mp-talk-slot；避让顶栏与底部字幕；不做主持人全屏）
+    '.mp-presenter-window{position:absolute;top:calc(var(--mp-u)*86);bottom:calc(var(--mp-u)*196 + var(--mp-safe-b,0px));width:34%;z-index:8;background:#1b1612;overflow:hidden;display:none;' +
+    'border:calc(var(--mp-u)*2.5) solid rgba(244,197,66,.8);border-radius:calc(var(--mp-u)*14);box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
+    '.mp-presenter-window[data-side=right]{right:calc(var(--mp-u)*22)}' +
+    '.mp-presenter-window[data-side=left]{left:calc(var(--mp-u)*22)}' +
+    '.mp-split .mp-presenter-window{top:6%;bottom:calc(36% + var(--mp-u)*30)}' +
+    '.mp-presenter-window .mp-talk-slot,.mp-pip .mp-talk-slot{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:transparent}' +
     // 通用趣味人物小气泡贴纸 bubbles[]（适配任意历史/地理/现代主题，零外图纯矢量）
     '.mp-bub{position:absolute;display:none;z-index:6;align-items:flex-end;gap:calc(var(--mp-u)*8);pointer-events:none}' +
     '.mp-bub[data-side=right]{flex-direction:row-reverse}' +
-    '.mp-bub[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*152)}' +
-    '.mp-bub[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*152)}' +
+    '.mp-bub[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*152 + var(--mp-safe-b,0px))}' +
+    '.mp-bub[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*152 + var(--mp-safe-b,0px))}' +
     '.mp-bub[data-slot=mr]{right:calc(var(--mp-u)*22);top:46%}' +
     '.mp-bub[data-slot=ml]{left:calc(var(--mp-u)*22);top:46%}' +
     '.mp-bub[data-slot=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*170)}' +
@@ -664,13 +936,18 @@
     ensureCss();
 
     if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
-    var layout = opts.layout || pack.layout || 'full';
+    var layout = baseLayoutOf(pack, opts.layout);
     var rootEl = el('div', 'mp-layer' + (layout === 'split' ? ' mp-split' : ''));
     var w = container.clientWidth || 720;
     var h = container.clientHeight || 960;
     var unit = h > w ? Math.min(w, h) / 1080 : w / 1920;
     container.style.setProperty('--mp-u', unit + 'px');
     rootEl.style.setProperty('--mp-u', unit + 'px');
+    var safePx = 0;
+    if (pack.safeArea && isNum(pack.safeArea.bottomPct) && pack.safeArea.bottomPct > 0) {
+      safePx = Math.round(h * pack.safeArea.bottomPct);
+    }
+    rootEl.style.setProperty('--mp-safe-b', safePx + 'px');
     container.appendChild(rootEl);
     container.classList.add('mp-root-active');
 
@@ -984,14 +1261,46 @@
       return { b: b, el: wrap, av: av, side: side };
     });
 
-    // 6. 口播区（split 模式下固定在底 36%；full 模式下按 pip.enabled 悬浮）
+    // 5.6 实拍/档案素材层 media[]（帧序列 / 照片，带标注与署名）
+    function resolveMediaUrl(u) { return opts.baseUrl ? new URL(u, opts.baseUrl).href : u; }
+    var mediaMounts = (pack.media || []).map(function (m) {
+      var box = el('div', 'mp-media');
+      box.setAttribute('data-layout', m.layout || 'frame');
+      box.setAttribute('data-kind', m.kind);
+      if (m.fit) box.setAttribute('data-fit', m.fit);
+      var img = document.createElement('img');
+      img.className = 'mp-media-el';
+      img.alt = m.label || m.id || '';
+      if (m.fit === 'contain') img.style.objectFit = 'contain';
+      else if (m.fit === 'cover') img.style.objectFit = 'cover';
+      if (m.kind === 'photo') img.src = resolveMediaUrl(m.src);
+      box.appendChild(img);
+      if (m.label) box.appendChild(el('div', 'mp-media-label', m.label));
+      if (m.credit) box.appendChild(el('div', 'mp-media-credit', m.credit));
+      rootEl.appendChild(box);
+      var rawPrefix = String(m.src || '').replace(/\/?$/, '/');
+      var prefix = opts.baseUrl ? new URL(rawPrefix, opts.baseUrl).href : rawPrefix;
+      return { m: m, el: box, img: img, lastFrame: 0, prefix: prefix };
+    });
+
+    // 6. 口播区 / 数字人（兼容旧 split 底区·悬浮窗；pip.shots[] 支持 split/pip/window）
     var pipCfg = pack.pip ? Object.assign({}, pack.pip) : {};
     if (opts.pip != null) pipCfg.enabled = !!opts.pip;
+    var hasShots = Array.isArray(pipCfg.shots) && pipCfg.shots.length > 0;
+    var shotModes = hasShots ? pipCfg.shots.map(function (s) { return s.mode; }) : [];
     var pipVideo = null;
     var pipImage = null;
     var pipSlot = null;
     var pipTime = 0;
     var imageReady = null;
+    var curSrc = null;
+    var talkZoneEl = null;
+    var pipBoxEl = null;
+    var windowBoxEl = null;
+    var slotEl = null;
+
+    function resolvePresenterUrl(u) { return opts.baseUrl ? new URL(u, opts.baseUrl).href : u; }
+    function isVideoSrc(u) { return /\.(mp4|webm|mov)([?#]|$)/i.test(u || ''); }
 
     // Live rendering can run faster than video decoding. Keep the latest requested
     // time and catch up after seeked instead of cancelling a seek on every frame.
@@ -1002,68 +1311,96 @@
     }
 
     function waitPresenterFrame() {
-      if (pipVideo.error) return Promise.reject(new Error('口播视频加载失败：' + pipCfg.src));
+      if (!pipVideo) return Promise.resolve();
+      if (pipVideo.error) return Promise.reject(new Error('口播视频加载失败：' + curSrc));
       if (pipVideo.readyState >= 2 && !pipVideo.seeking) return Promise.resolve();
       return new Promise(function (resolve, reject) {
-        var timer = setTimeout(function () { finish(new Error('口播视频加载超时：' + pipCfg.src)); }, 15000);
+        var v = pipVideo;
+        var timer = setTimeout(function () { finish(new Error('口播视频加载超时：' + curSrc)); }, 15000);
         var events = ['loadeddata', 'seeked', 'error'];
         function finish(err) {
           clearTimeout(timer);
-          events.forEach(function (name) { pipVideo.removeEventListener(name, check); });
+          events.forEach(function (name) { v.removeEventListener(name, check); });
           if (err) reject(err);
           else resolve();
         }
         function check() {
-          if (pipVideo.error) finish(new Error('口播视频加载失败：' + pipCfg.src));
-          else if (pipVideo.readyState >= 2 && !pipVideo.seeking) finish();
+          if (v.error) finish(new Error('口播视频加载失败：' + curSrc));
+          else if (v.readyState >= 2 && !v.seeking) finish();
         }
-        events.forEach(function (name) { pipVideo.addEventListener(name, check); });
+        events.forEach(function (name) { v.addEventListener(name, check); });
       });
     }
 
-    function mountPresenterMedia(slotEl) {
-      pipSlot = slotEl;
-      if (pipCfg.src && /\.(mp4|webm|mov)([?#]|$)/i.test(pipCfg.src)) {
-        pipVideo = document.createElement('video');
-        pipVideo.src = opts.baseUrl ? new URL(pipCfg.src, opts.baseUrl).href : pipCfg.src;
-        pipVideo.muted = true;
-        pipVideo.playsInline = true;
-        pipVideo.preload = 'auto';
-        pipVideo.addEventListener('loadedmetadata', syncPresenter);
-        pipVideo.addEventListener('seeked', syncPresenter);
-        slotEl.appendChild(pipVideo);
-      } else if (pipCfg.src) {
+    function setPresenterMedia(src) {
+      if (!pipSlot) return;
+      src = src || '';
+      if (src === curSrc) return;
+      curSrc = src;
+      pipSlot.innerHTML = '';
+      pipVideo = null;
+      pipImage = null;
+      imageReady = null;
+      if (src && isVideoSrc(src)) {
+        var v = document.createElement('video');
+        v.src = resolvePresenterUrl(src);
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = 'auto';
+        v.addEventListener('loadedmetadata', syncPresenter);
+        v.addEventListener('seeked', syncPresenter);
+        pipVideo = v;
+        pipSlot.appendChild(v);
+      } else if (src) {
         var img = document.createElement('img');
-        img.src = opts.baseUrl ? new URL(pipCfg.src, opts.baseUrl).href : pipCfg.src;
+        img.src = resolvePresenterUrl(src);
         pipImage = img;
         img.alt = pipCfg.label || '口播';
-        slotEl.appendChild(img);
+        pipSlot.appendChild(img);
       } else {
         var phObj = buildPresenterPlaceholder(pipCfg.label || '口播槽位');
-        slotEl.appendChild(phObj.ph);
-        if (phObj.lbl) slotEl.appendChild(phObj.lbl);
+        pipSlot.appendChild(phObj.ph);
+        if (phObj.lbl) pipSlot.appendChild(phObj.lbl);
       }
     }
 
-    if (layout === 'split') {
-      var tz = el('div', 'mp-talk-zone');
-      if (pipCfg.enabled !== false) {
-        var ts = el('div', 'mp-talk-slot');
-        mountPresenterMedia(ts);
-        tz.appendChild(ts);
-      }
-      rootEl.appendChild(tz);
-    } else if (pipCfg.enabled) {
-      var floatPipEl = el('div', 'mp-pip');
-      var shape = pipCfg.shape || 'rounded';
-      var pos = pipCfg.position || 'tr';
-      var sizePx = Math.round((pipCfg.widthPct || 0.22) * w);
-      floatPipEl.setAttribute('data-shape', shape);
-      floatPipEl.setAttribute('data-pos', pos);
-      floatPipEl.style.width = sizePx + 'px';
-      floatPipEl.style.height = (shape === 'circle' ? sizePx : Math.round(sizePx * 1.22)) + 'px';
-      mountPresenterMedia(floatPipEl);
-      rootEl.appendChild(floatPipEl);
+    function mountPresenterMedia(slotElLocal) {
+      pipSlot = slotElLocal;
+      var firstSrc = pipCfg.src || (hasShots ? ((pipShotsOf(pack)[0] || {}).src || '') : '');
+      curSrc = null;
+      setPresenterMedia(firstSrc);
+    }
+
+    var needTalkZone = (layout === 'split' && pipCfg.enabled !== false) || shotModes.indexOf('split') >= 0;
+    if (needTalkZone) {
+      talkZoneEl = el('div', 'mp-talk-zone');
+      rootEl.appendChild(talkZoneEl);
+    }
+    var hasFullMedia = Array.isArray(pack.media) && pack.media.some(function (m) { return m && m.layout === 'full'; });
+    var needPipBox = (layout !== 'split' && pipCfg.enabled) || shotModes.indexOf('pip') >= 0
+      || (hasFullMedia && !!pack.pip && pipCfg.enabled !== false);
+    if (needPipBox) {
+      pipBoxEl = el('div', 'mp-pip');
+      var shape0 = pipCfg.shape || 'rounded';
+      var pos0 = pipCfg.position || 'tr';
+      var widthPct0 = pipCfg.widthPct || 0.22;
+      pipBoxEl.setAttribute('data-shape', shape0);
+      pipBoxEl.setAttribute('data-pos', pos0);
+      pipBoxEl.style.width = Math.round(widthPct0 * w) + 'px';
+      pipBoxEl.style.height = (shape0 === 'circle' ? Math.round(widthPct0 * w) : Math.round(widthPct0 * w * 1.22)) + 'px';
+      rootEl.appendChild(pipBoxEl);
+    }
+    if (shotModes.indexOf('window') >= 0) {
+      windowBoxEl = el('div', 'mp-presenter-window');
+      windowBoxEl.setAttribute('data-side', pipCfg.side || 'right');
+      rootEl.appendChild(windowBoxEl);
+    }
+    var anyPresenter = needTalkZone || needPipBox || shotModes.indexOf('window') >= 0;
+    if (anyPresenter) {
+      slotEl = el('div', 'mp-talk-slot');
+      var home = talkZoneEl || pipBoxEl || windowBoxEl || rootEl;
+      home.appendChild(slotEl);
+      mountPresenterMedia(slotEl);
     }
 
     var curPanoramaAlpha = 0;
@@ -1122,6 +1459,7 @@
 
     function render(t, extra) {
       t = Math.max(0, Math.min(pack.duration, t));
+      rootEl.classList.toggle('mp-split', layoutAt(pack, t, layout) === 'split');
       if (extra && extra.panoramaAlpha != null) setPanoramaAlpha(extra.panoramaAlpha);
       var hideInPanorama = pack.hideCardsInPanorama !== false;
       var cardPanoramaAlpha = hideInPanorama ? (1 - curPanoramaAlpha) : 1;
@@ -1232,20 +1570,140 @@
         m.av.style.transform = 'translateY(' + bob + 'px)';
       });
 
-      // 两种版式共享同一个口播时间窗。没有素材时只显示静态占位符。
+      // 实拍/档案素材层：按时间显示照片或帧序列，自动带标注与署名
+      mediaMounts.forEach(function (mm) {
+        var m = mm.m;
+        var on = inWindow(t, m.t0, m.t1, pack.duration) && cardPanoramaAlpha > 0.03;
+        mm.el.style.display = on ? 'block' : 'none';
+        if (!on) return;
+        var enter = easeOutCubic((t - m.t0) / 0.25);
+        var exit = (m.t1 < pack.duration && t > m.t1 - 0.18) ? clamp01((m.t1 - t) / 0.18) : 1;
+        mm.el.style.opacity = (enter * exit * cardPanoramaAlpha).toFixed(3);
+        if (m.kind === 'clip') {
+          var idx = mediaFrameAt(m, t);
+          if (idx !== mm.lastFrame) {
+            mm.lastFrame = idx;
+            mm.img.src = mm.prefix + String(idx).padStart(4, '0') + '.' + (m.ext || 'jpg');
+          }
+        }
+        if (isNum(m.zoom) && m.zoom > 1) {
+          var ax = isNum(m.ax) ? m.ax : 0.5;
+          var ay = isNum(m.ay) ? m.ay : 0.5;
+          mm.img.style.transformOrigin = (ax * 100).toFixed(1) + '% ' + (ay * 100).toFixed(1) + '%';
+          mm.img.style.transform = 'scale(' + m.zoom + ')';
+        }
+      });
+
+      // 数字人 / 口播：pip.shots[] 多形态；没有 shots 时沿用旧行为（split 底区 / 悬浮小窗）
+      // 全屏实拍（media layout:"full"）在播期间，主持人自动缩到右上角圆窗；实拍结束按原形态恢复。
       if (pipSlot) {
-        var p0 = pipCfg.t0 != null ? pipCfg.t0 : 0;
-        var p1 = pipCfg.t1 != null ? pipCfg.t1 : pack.duration;
-        pipSlot.style.display = inWindow(t, p0, p1, pack.duration) ? 'block' : 'none';
-        pipTime = Math.max(0, Math.min(t, p1) - p0);
-        syncPresenter();
+        var shot = hasShots ? pipShotAt(pack, t) : null;
+        var fullMediaOn = !!mediaFullAt(pack, t);
+        if (hasShots) {
+          var autoPip = !!(fullMediaOn && shot);
+          var activeMode = shot ? (autoPip ? 'pip' : shot.mode) : '';
+          if (talkZoneEl) talkZoneEl.style.display = activeMode === 'split' ? 'flex' : 'none';
+          if (pipBoxEl) {
+            if (activeMode === 'pip') {
+              var sh = autoPip ? 'circle' : ((shot && shot.shape) || pipCfg.shape || 'rounded');
+              var ps = autoPip ? 'tr' : ((shot && shot.position) || pipCfg.position || 'tr');
+              var wp = autoPip ? 0.22 : ((shot && shot.widthPct) || pipCfg.widthPct || 0.22);
+              pipBoxEl.setAttribute('data-shape', sh);
+              pipBoxEl.setAttribute('data-pos', ps);
+              pipBoxEl.style.width = Math.round(wp * w) + 'px';
+              pipBoxEl.style.height = (sh === 'circle' ? Math.round(wp * w) : Math.round(wp * w * 1.22)) + 'px';
+              pipBoxEl.style.display = 'block';
+            } else {
+              pipBoxEl.style.display = 'none';
+            }
+          }
+          if (windowBoxEl) {
+            if (activeMode === 'window') {
+              var winW = (shot && isNum(shot.widthPct)) ? shot.widthPct : (isNum(pipCfg.widthPct) ? pipCfg.widthPct : 0.34);
+              windowBoxEl.setAttribute('data-side', (shot && shot.side) || pipCfg.side || 'right');
+              windowBoxEl.style.width = Math.round(winW * w) + 'px';
+              windowBoxEl.style.display = 'block';
+            } else {
+              windowBoxEl.style.display = 'none';
+            }
+          }
+          if (shot) {
+            var wantParent = activeMode === 'split' ? talkZoneEl : activeMode === 'window' ? windowBoxEl : (pipBoxEl || talkZoneEl || rootEl);
+            if (wantParent && slotEl.parentNode !== wantParent) wantParent.appendChild(slotEl);
+            setPresenterMedia(shot.src || pipCfg.src);
+            pipSlot.style.display = 'block';
+            pipTime = presenterTimeAt(pack, shot, t);
+            syncPresenter();
+          } else {
+            pipSlot.style.display = 'none';
+            pipTime = 0;
+          }
+        } else {
+          var p0 = pipCfg.t0 != null ? pipCfg.t0 : 0;
+          var p1 = pipCfg.t1 != null ? pipCfg.t1 : pack.duration;
+          var showLegacy = inWindow(t, p0, p1, pack.duration);
+          var autoLegacy = !!(fullMediaOn && showLegacy);
+          if (autoLegacy && pipBoxEl) {
+            if (talkZoneEl) talkZoneEl.style.display = 'none';
+            pipBoxEl.setAttribute('data-shape', 'circle');
+            pipBoxEl.setAttribute('data-pos', 'tr');
+            pipBoxEl.style.width = Math.round(0.22 * w) + 'px';
+            pipBoxEl.style.height = Math.round(0.22 * w) + 'px';
+            pipBoxEl.style.display = 'block';
+            if (slotEl && slotEl.parentNode !== pipBoxEl) pipBoxEl.appendChild(slotEl);
+          } else {
+            if (talkZoneEl) talkZoneEl.style.display = 'flex';
+            if (pipBoxEl) {
+              var shapeL = pipCfg.shape || 'rounded';
+              var posL = pipCfg.position || 'tr';
+              var wpL = pipCfg.widthPct || 0.22;
+              pipBoxEl.setAttribute('data-shape', shapeL);
+              pipBoxEl.setAttribute('data-pos', posL);
+              pipBoxEl.style.width = Math.round(wpL * w) + 'px';
+              pipBoxEl.style.height = (shapeL === 'circle' ? Math.round(wpL * w) : Math.round(wpL * w * 1.22)) + 'px';
+              pipBoxEl.style.display = layout === 'split' ? 'none' : 'block';
+            }
+            var homeL = layout === 'split' ? (talkZoneEl || rootEl) : (pipBoxEl || rootEl);
+            if (slotEl && homeL && slotEl.parentNode !== homeL) homeL.appendChild(slotEl);
+          }
+          pipSlot.style.display = showLegacy ? 'block' : 'none';
+          pipTime = Math.max(0, Math.min(t, p1) - p0);
+          syncPresenter();
+        }
       }
       if (pack.avoidLabelOverlap !== false) arrangeLabels();
       return t;
     }
 
+    function waitMediaFrames() {
+      var waits = [];
+      mediaMounts.forEach(function (mm) {
+        if (mm.el.style.display === 'none') return;
+        var img = mm.img;
+        if (img.complete && img.naturalWidth > 0) {
+          if (img.decode) waits.push(img.decode().catch(function () {}));
+          return;
+        }
+        waits.push(new Promise(function (resolve) {
+          var done = false;
+          function finish() {
+            if (done) return;
+            done = true;
+            img.removeEventListener('load', finish);
+            img.removeEventListener('error', finish);
+            resolve();
+          }
+          img.addEventListener('load', finish);
+          img.addEventListener('error', finish);
+          setTimeout(finish, 8000);
+        }));
+      });
+      return Promise.all(waits);
+    }
+
     async function seek(t, extra) {
       render(t, extra);
+      await waitMediaFrames();
       if (pipVideo) await waitPresenterFrame();
       if (pipImage) {
         if (!imageReady) imageReady = pipImage.decode();
@@ -1268,6 +1726,7 @@
     return {
       pack: pack,
       layout: layout,
+      layoutAt: function (t) { return layoutAt(pack, t, layout); },
       duration: pack.duration,
       rootEl: rootEl,
       setPanoramaAlpha: setPanoramaAlpha,
@@ -1288,6 +1747,15 @@
     chaptersStateAt: chaptersStateAt,
     activeOverlaysAt: activeOverlaysAt,
     activeBubblesAt: activeBubblesAt,
+    activeMediaAt: activeMediaAt,
+    mediaFrameAt: mediaFrameAt,
+    pipShotAt: pipShotAt,
+    layoutAt: layoutAt,
+    mediaFullAt: mediaFullAt,
+    presenterTimeAt: presenterTimeAt,
+    pipShotsOf: pipShotsOf,
+    pipRhythmIssues: pipRhythmIssues,
+    rhythmIssues: rhythmIssues,
     buildAvatarSvg: buildAvatarSvg,
     ACCENT_COLORS: ACCENT_COLORS,
     LAYOUTS: LAYOUTS,

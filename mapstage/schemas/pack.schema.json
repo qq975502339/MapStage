@@ -11,6 +11,19 @@
     "id": { "type": "string", "minLength": 1 },
     "duration": { "type": "number", "exclusiveMinimum": 0 },
     "layout": { "type": "string", "enum": ["full", "split"] },
+    "genre": {
+      "type": "string",
+      "enum": ["history", "current"],
+      "description": "题材类型，用于节奏检查的实拍占比上限：history 默认 35%，current 放宽到 50%。不写按 history。"
+    },
+    "safeArea": {
+      "type": "object",
+      "description": "平台底部安全区：写了 bottomPct 就把字幕、章节条、split 底区与贴底浮层按屏高比例上移。",
+      "additionalProperties": false,
+      "properties": {
+        "bottomPct": { "type": "number", "minimum": 0, "maximum": 0.4 }
+      }
+    },
     "splitZoomDelta": { "type": "number", "minimum": -2, "maximum": 2 },
     "topic": { "type": "string" },
     "hideCardsInPanorama": { "type": "boolean" },
@@ -245,13 +258,63 @@
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean" },
+        "side": { "type": "string", "enum": ["left", "right"] },
         "position": { "type": "string", "enum": ["tr", "br", "bl", "tl"] },
         "shape": { "type": "string", "enum": ["rounded", "circle"] },
         "widthPct": { "type": "number", "minimum": 0.12, "maximum": 0.45 },
         "t0": { "type": "number", "minimum": 0 },
         "t1": { "type": "number", "exclusiveMinimum": 0 },
         "src": { "type": "string" },
-        "label": { "type": "string" }
+        "label": { "type": "string" },
+        "shots": {
+          "type": "array",
+          "description": "数字人出镜段：按时间切换形态；每种形态建议停 3 秒以上、30 秒内不超过 4–5 次。",
+          "items": {
+            "type": "object",
+            "required": ["t0", "t1", "mode"],
+            "additionalProperties": false,
+            "properties": {
+              "t0": { "type": "number", "minimum": 0 },
+              "t1": { "type": "number", "exclusiveMinimum": 0 },
+              "mode": { "type": "string", "enum": ["split", "pip", "window"] },
+              "position": { "type": "string", "enum": ["tr", "br", "bl", "tl"] },
+              "shape": { "type": "string", "enum": ["rounded", "circle"] },
+              "widthPct": { "type": "number", "minimum": 0.12, "maximum": 0.45 },
+              "side": { "type": "string", "enum": ["left", "right"] },
+              "src": { "type": "string" },
+              "label": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "media": {
+      "type": "array",
+      "description": "实拍/档案素材层：本机素材路径或帧序列目录（相对工程），每条必须带标注、署名与许可。",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "src", "t0", "t1", "layout", "label", "credit", "license"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["clip", "photo"] },
+          "src": { "type": "string", "minLength": 1 },
+          "t0": { "type": "number", "minimum": 0 },
+          "t1": { "type": "number", "exclusiveMinimum": 0 },
+          "layout": { "type": "string", "enum": ["frame", "full", "backdrop", "pip"] },
+          "position": { "type": "string", "enum": ["tr", "br", "bl", "tl"] },
+          "fit": { "type": "string", "enum": ["cover", "contain"] },
+          "zoom": { "type": "number", "minimum": 1 },
+          "ax": { "type": "number", "minimum": 0, "maximum": 1 },
+          "ay": { "type": "number", "minimum": 0, "maximum": 1 },
+          "frames": { "type": "integer", "minimum": 1 },
+          "fps": { "type": "number", "exclusiveMinimum": 0 },
+          "ext": { "type": "string" },
+          "label": { "type": "string", "minLength": 1 },
+          "credit": { "type": "string", "minLength": 1 },
+          "source": { "type": "string" },
+          "license": { "type": "string", "minLength": 1 }
+        }
       }
     }
   }

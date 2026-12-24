@@ -56,24 +56,28 @@
         collectText(pack);
       }
       var layout = q.get('layout') || (pack && pack.layout) || 'full';
-      stageEl.setAttribute('data-layout', layout);
+      var splitZoomDelta = (pack && pack.splitZoomDelta != null) ? pack.splitZoomDelta : -0.45;
+      // 一条片可按 pip.shots[].mode 与全屏实拍（media layout:"full"）混用 split 与 full，统一走 MapStagePack.layoutAt。
+      function packLayoutAt(t) {
+        if (pack && window.MapStagePack && typeof MapStagePack.layoutAt === 'function') {
+          return MapStagePack.layoutAt(pack, t, layout);
+        }
+        return layout;
+      }
+      var initialLayout = packLayoutAt(0);
+      stageEl.setAttribute('data-layout', initialLayout);
 
       var stage = null;
       var bgVideo = null;
       if (storyParam) {
         var storyUrl = new URL(storyParam, location.href);
         var story = await (await fetch(storyUrl)).json();
-        // split 版式地图区高度为 64%，对手动 zoom 镜头自动微调焦距确保完整构图与合规全图
-        if (layout === 'split' && Array.isArray(story.shots)) {
-          var dz = (pack && pack.splitZoomDelta != null) ? pack.splitZoomDelta : -0.45;
-          story = JSON.parse(JSON.stringify(story));
-          story.shots.forEach(function (s) {
-            if (typeof s.zoom === 'number') s.zoom = Number((s.zoom + dz).toFixed(3));
-          });
-        }
         var preset = {};
         if (story.preset) preset = await (await fetch(new URL(story.preset, storyUrl))).json();
-        stage = await MapStage.mount(mapBox, { preset: preset, story: story, storyBase: storyUrl.href, preserve: true, expose: false });
+        stage = await MapStage.mount(mapBox, {
+          preset: preset, story: story, storyBase: storyUrl.href, preserve: true, expose: false,
+          zoomDelta: initialLayout === 'split' ? splitZoomDelta : 0,
+        });
         window.stage = stage;
         collectText([story.sites, story.regions, story.eras, story.routes, story.markers, story.cards, story.beats]);
       } else if (videoParam) {
@@ -114,22 +118,37 @@
       }
 
       window.__mapstageDuration = duration;
+      var lastLayout = initialLayout;
+      function applyLayout(t) {
+        var want = packCtrl ? packCtrl.layoutAt(t) : packLayoutAt(t);
+        if (want !== lastLayout) {
+          lastLayout = want;
+          stageEl.setAttribute('data-layout', want);
+          if (stage && stage.setZoomDelta) stage.setZoomDelta(want === 'split' ? splitZoomDelta : 0);
+          if (stage && stage.resize) stage.resize();
+          if (window.__mapstageInfo) window.__mapstageInfo.layout = want;
+        }
+        return want;
+      }
       function packOpts(t) {
         return { panoramaAlpha: stage ? stage.panoramaAlphaAt(t) : 0 };
       }
       window.__mapstageSeek = async function (t) {
+        applyLayout(t);
         if (stage) await stage.seek(t);
         if (bgVideo) await seekVideo(t);
         if (packCtrl) await packCtrl.seek(t, packOpts(t));
         return t;
       };
       window.__mapstageSeekFast = async function (t) {
+        applyLayout(t);
         if (stage) await stage.seekFast(t);
         if (bgVideo) await seekVideo(t);
         if (packCtrl) await packCtrl.seek(t, packOpts(t));
         return t;
       };
       window.__mapstageRender = function (t) {
+        applyLayout(t);
         if (stage) stage.render(t);
         if (packCtrl) packCtrl.render(t, packOpts(t));
         return t;
@@ -138,7 +157,7 @@
         duration: duration,
         fps: (stage && stage.fps) || 30,
         mode: (stage && stage.mode) || '2d',
-        layout: layout,
+        layout: initialLayout,
         width: innerWidth,
         height: innerHeight,
       };

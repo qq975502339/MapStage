@@ -222,6 +222,21 @@ def main():
             warm_step = 4.0 if (t_end - t_start) > 90 else 1.5
             warm_set = {round(min(t_end, t_start + k * warm_step), 2) for k in range(int((t_end - t_start) / warm_step) + 2)} | {t_start, t_end}
             shots_meta = page.evaluate("() => (window.stage && window.stage.shots ? window.stage.shots.map(s => ({t:s.t, move:s.move||1.2, cut:!!s.cut})) : [])") or []
+            pack_cuts = page.evaluate("""() => {
+                const p = window.packStage && window.packStage.pack;
+                if (!p) return [];
+                const ts = [];
+                ((p.pip && p.pip.shots) || []).forEach(s => { ts.push(s.t0, s.t1); });
+                (p.media || []).forEach(m => { ts.push(m.t0, m.t1); });
+                return ts.filter(x => typeof x === 'number' && isFinite(x));
+            }""") or []
+            cut_boundaries = set()
+            for ct in pack_cuts:
+                if t_start <= ct <= t_end:
+                    warm_set.add(round(ct, 2))
+                    if ct + 0.05 <= t_end:
+                        warm_set.add(round(ct + 0.05, 2))
+                    cut_boundaries.add(round(ct, 3))
             for sm in shots_meta:
                 st = float(sm["t"])
                 if t_start <= st <= t_end:
@@ -284,8 +299,9 @@ def main():
             print(f"[render] {total_frames} frames ({t_start:.2f}s -> {t_end:.2f}s, mode={'fast' if use_fast else 'full'})...", flush=True)
             for i in range(total_frames):
                 t = min(t_end, t_start + i / args.fps)
-                # 极速模式下每 10 秒或首尾帧做一次完整 seek 兜底防漂移
-                fn = "__mapstageSeek" if (not use_fast or i == 0 or i == total_frames - 1 or (i % max(1, args.fps * 10) == 0)) else seek_fn
+                # 极速模式下每 10 秒、首尾帧、或版式/实拍切点附近做完整 seek，避免 64%↔100% resize 后底图未刷新
+                near_cut = any(abs(t - ct) <= 0.08 for ct in cut_boundaries)
+                fn = "__mapstageSeek" if (not use_fast or i == 0 or i == total_frames - 1 or near_cut or (i % max(1, args.fps * 10) == 0)) else seek_fn
                 page.evaluate(f"async () => {{ await window.{fn}({t:.4f}); }}")
                 if use_fast:
                     res_s = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 93})

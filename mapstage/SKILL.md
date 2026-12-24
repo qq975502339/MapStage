@@ -43,15 +43,17 @@ description: Use when the user requests MapStage or narrative map videos, previe
 
 1. **接收需求（A）。** 明确题材、起止与经停点（如适用）、时长或口播、画幅、模式、主持人安排、工程及用途。沿用同工程的已定配置。用户只给选题并委托策划时，主动提出叙事范围、路线、音色与版式，随稿一起确认。不要让用户选技术宿主、填坐标或写 JSON。
 2. **自动查证和备稿（需要时到 B）。** 查核年代、地点、数字、路线及来源。优先工程坐标表，外部地名检索结果交叉核实，使用 WGS84 `[lng, lat]`。示意位置用 `confidence: "C"` 和 `approx: true` 标明。存疑处列明依据和选项，随审稿或审片核对。歧义会改变叙事主线且无法自行查明时才提前询问。无稿时先按目标时长写稿。
-3. **自动拆分镜。** 按句列出起止时间、口播、地点、动作及结果、景别、镜头运动、字卡、音效。已有口播按实测时间切分，合成语音后再校准。普通分镜不单独报批。
+3. **自动拆分镜（导演分镜 + 节奏表）。** 按句列出起止时间、口播、地点、动作及结果、景别、镜头运动、字卡、音效，并标出素材（地图 / 全景 / 实拍片段 / 档案照 / 原文截图）与主持形态（split / pip / window），同时写明这一句的节奏作用（钩子 / 证据 / 过渡 / 结论）。必须按导演视角排节奏：地图为主体，主持人与实拍按段落轮换穿插；不能整片从头到尾一个版式不动（纯地图或明确无主持的片子除外）。规则见 [presenter.md](references/presenter.md) 和 [sourcing.md](references/sourcing.md)。已有口播按实测时间切分，合成语音后再校准。普通分镜不单独报批。
 4. **自动制作地图。** 编写 `story.json` 的 `sites`、`regions`、`eras`、`routes`、`markers`、`beats`、`shots`。用 `fit` 和安全区取景，校验古今地名、疆域状态、路线方向及显隐。按 [叙事规范](references/story-spec.md) 和 [底图规范](references/look.md) 自查。
 5. **自动按模式分流。** `story.mode: "2d"` 适合政经、外交、数据对比，默认暖纸底图和地形 1.0（夸张 ≤ 2.0），跳过全景。`"2d-3d"` 适合工程、险关、战役，使用 `look.basemap: "paper"`、`look.terrain: false` 和共用 `look.paperPalette`，按下文 Papercraft 流程逐场制作并接入 `panoramas`。旧 2D 工程可沿用并添加全景。
 6. **自动包装。** 编写 `pack.json` 的字幕、章节、金句、图表和信息卡。两种模式共用包装。竖屏主持人版可用 `layout: "split"`，底部 36% 留口播区，`pip: { "enabled": true, "label": "主讲人" }`。无素材时保持静态占位，禁止模拟口型、眨眼、音量条或自行用角色气泡顶替主持人。有现成授权视频时设 `pip.src`。满屏可用 `full` 加悬浮窗，明确无主持人则用 `full` 并关闭 pip、移除主持人气泡。
+   - **实拍/档案素材**：用 `pack.media[]`（`clip` 帧序列 / `photo` 静态图，`layout: frame / full / backdrop / pip`），每条必须带 `label`（资料画面 / 资料照 / AI 生成）、`credit`、`license`；单条建议 1.5–6 秒、不紧挨重复；全片占比历史/地理类 ≤35%，时事类可设 `"genre": "current"` 放宽到 50%。取素材、抽帧、出处见 [sourcing.md](references/sourcing.md)。`runtime/make-credits.mjs` 生成 `CREDITS.md`。
+   - **数字人形态**：一条片可按段落混用 `split`（地图 64% + 底部口播区）与 `pip / window`（满屏地图 + 圆窗/竖窗），用 `pack.pip.shots[]` 的 `mode` 按时间串联；不做主持人全屏（`mode: "full"` 会被 lint 拒绝）。每段至少停 3 秒、30 秒内不超过 4–5 次；平台底部留白用 `safeArea.bottomPct`（如 0.18）。规则见 [presenter.md](references/presenter.md)。
 7. **自动制作声音并校时。** 有录音时复用原声，无口播需求时跳过配音。需要合成语音时沿用已授权的服务和音色。可用 `runtime/build-audio.py` 生成旁白、音效、自动闪避的 BGM 和 `--srt` 字幕，需要数字人时另存 `--voice-only` 干音。使用 `--auto-align --write-pack <新文件>` 后还须主动同步故事时长、镜头、全景、章节、卡片及音效。检查逐句截断、错读、音量与首尾同步，修好再预览。
-8. **自动预览与自检。** 复用本地服务或从技能目录启动 `node site/serve.mjs`，通过 HTTP 加载。按最终画幅、版式和口播节奏生成完整预览。检查地图合规、错漏字、遮挡、空白瓦片、转场、反向拖动和音画同步。检查失败自行修复再渲染，通过后才进入 C。
+8. **自动预览与自检。** 复用本地服务或从技能目录启动 `node site/serve.mjs`，通过 HTTP 加载。按最终画幅、版式和口播节奏生成完整预览。检查地图合规、错漏字、遮挡、空白瓦片、转场、反向拖动和音画同步。交付前运行 `node mapstage/runtime/check-rhythm.mjs <pack.json>` 做导演节奏自检，逐条处理告警（保留的要在交付说明写明理由）；检查失败自行修复再渲染，通过后才进入 C。
 9. **人工审片（C）。** 给预览链接或本地 MP4，能使用审片台时同时给对应工程的 `review.html?id=<工程名>`。明确需要用户决定的事项。收到通过意见跳到第 11 步，不再询问是否开始渲染。
 10. **自动返修。** 根据自然语言、时间点或审片标注修改。时长不变且改动局限时用 `runtime/patch-video.py --ranges` 或 `--review`，检查拼接点。时间轴、全局样式或跨段依赖改变时重建受影响的时间轴、音轨与画面。新版预览标出改动区间，返回 C。只调字幕显示时间且原声未变时复用原配音和数字人，复查同步即可。改口播文字、语速或人声时才重做相应配音并核对数字人口型。仅重试同版本技术故障不重复审片。
-11. **接入口播（需要时到 D）。** 仅在用户需要新数字人、预览通过且本次授权齐备后，用 `runtime/build-avatar.py --image … --audio … --out … --write-pack …` 以定稿干音驱动 Vidu。长音频分段生成、轮询、下载、拼接，将结果写入该工程的 `pack.pip.src`。检查口型、接缝、裁切与首尾。复用已确认混音，避免重复配音或再用 `--avatar-image` 重复下单。静态占位与无主持人版直接进入第 12 步。
+11. **接入口播（需要时到 D）。** 仅在用户需要新数字人、预览通过且本次授权齐备后，用 `runtime/build-avatar.py --image … --audio … --out … --write-pack …` 以定稿干音驱动 Vidu。长音频分段生成、轮询、下载、拼接，将结果写入该工程的 `pack.pip.src`。有 `pack.pip.shots[]` 时改用 `--pack <pack.json>` 逐段生成（先 `--dry-run` 看段清单与动作时间轴，再正式跑；`--redo` 才重做），按输入哈希复用缓存、按 `task.json` 续查未完成任务，生成后回写各段 `src`。检查口型、接缝、裁切与首尾。复用已确认混音，避免重复配音或再用 `--avatar-image` 重复下单。静态占位与无主持人版直接进入第 12 步。
 12. **自动输出终版。** 预缓存机位，按确认的画幅、分辨率、帧率和音轨逐帧导出。核对实际文件归属、全片解码、时长、帧数、音视频轨、字幕、首中尾、各转场和返修点。审片台存在时检查它加载的是本次文件。发现问题自行修复复测。
 13. **人工验收（E）。** 交付检查过的文件和必要说明，保留可继续返修的工程与版本。
 
@@ -136,7 +138,7 @@ description: Use when the user requests MapStage or narrative map videos, previe
 ## 参考
 
 - 入门：[overview](references/overview.md) · [quickstart](references/quickstart.md) · [install](references/install.md)
-- 规范：[look](references/look.md) · [story-spec](references/story-spec.md) · [camera](references/camera.md) · [compliance](references/compliance.md) · [hosts](references/hosts.md)
+- 规范：[look](references/look.md) · [story-spec](references/story-spec.md) · [camera](references/camera.md) · [compliance](references/compliance.md) · [hosts](references/hosts.md) · [sourcing](references/sourcing.md) · [presenter](references/presenter.md)
 - API：[api.md](references/api.md)（`AntiqueMapFx` / `AntiqueVectorPaint` / `REGION_ISOLATE` / `MapStageKit`）
 - 参数与配置：[参数列表说明](references/参数列表说明.md) · [tested-config](references/tested-config.md) · [runtime-perf](references/runtime-perf.md) · [city-tier-schema](references/city-tier-schema.md) · [water-overlay](references/water-overlay.md) · [tuner-workflow](references/tuner-workflow.md)
 - 背景：[lessons-long-march](references/lessons-long-march.md)（规则从哪来）· [roadmap](references/roadmap.md)

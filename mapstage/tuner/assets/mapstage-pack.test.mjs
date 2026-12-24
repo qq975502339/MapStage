@@ -128,4 +128,188 @@ checkPack(ov, schema.properties.overlays.items, 'overlay');
 assert.throws(() => checkPack({ ...ov, keepIn3d: true }, schema.properties.overlays.items, 'overlay'), /unexpected/);
 assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.overlays.items, 'overlay'), /type/);
 
+// 4. media[] 与 pip.shots[]：lint、时间窗查询、帧号、节奏告警、schema
+{
+  const showcase = {
+    version: 1, id: 'media-pack', duration: 30, layout: 'full',
+    safeArea: { bottomPct: 0.18 },
+    pip: {
+      enabled: true, src: 'out/avatar.mp4',
+      shots: [
+        { t0: 0, t1: 5, mode: 'window', side: 'right' },
+        { t0: 5, t1: 10, mode: 'pip', position: 'tr', shape: 'circle', widthPct: 0.22 },
+        { t0: 10, t1: 15, mode: 'window', side: 'left' },
+        { t0: 18, t1: 26, mode: 'pip', position: 'br', shape: 'rounded', widthPct: 0.22 },
+      ],
+    },
+    media: [
+      {
+        id: 'clip-1', kind: 'clip', src: 'assets/clips/archival', t0: 3, t1: 6.5,
+        layout: 'frame', fit: 'contain', frames: 90, fps: 30, zoom: 1.2, ax: 0.85, ay: 0,
+        label: '资料画面', credit: '央视新闻 / 评论引用', source: 'https://example.com/a', license: 'editorial-reference',
+      },
+      {
+        id: 'photo-1', kind: 'photo', src: 'assets/photos/xxx.jpg', t0: 20, t1: 24,
+        layout: 'full', label: '资料照', credit: '作者 / CC BY-SA 4.0', license: 'cc-by-sa',
+      },
+    ],
+  };
+  assert.deepEqual(Pack.lintPack(showcase), []);
+  checkPack(showcase, schema, 'media-pack');
+  assert.deepEqual(Pack.pipRhythmIssues(showcase), []);
+
+  // 帧序列：从 1 开始，按 fps 取帧并夹在 frames 内
+  const clip = showcase.media[0];
+  assert.equal(Pack.mediaFrameAt(clip, 3), 1);
+  assert.equal(Pack.mediaFrameAt(clip, 3.1), 4);
+  assert.equal(Pack.mediaFrameAt(clip, 6.4), 90);
+  assert.equal(Pack.activeMediaAt(showcase, 4).map(m => m.id).join(','), 'clip-1');
+  assert.equal(Pack.activeMediaAt(showcase, 7).length, 0);
+
+  // 数字人出镜段：按时间取段；无 shots 时回落到旧行为
+  assert.equal(Pack.pipShotAt(showcase, 2).mode, 'window');
+  assert.equal(Pack.pipShotAt(showcase, 7).mode, 'pip');
+  assert.equal(Pack.pipShotAt(showcase, 12).mode, 'window');
+  assert.equal(Pack.pipShotAt(showcase, 16), null);
+  assert.equal(Pack.pipShotAt(showcase, 20).mode, 'pip');
+  const legacy = { version: 1, id: 'legacy', duration: 10, layout: 'split', pip: { enabled: true, t0: 1, t1: 5 } };
+  assert.equal(Pack.pipShotAt(legacy, 0.5), null);
+  assert.equal(Pack.pipShotAt(legacy, 3).mode, 'split');
+  const oldFull = { version: 1, id: 'old-full', duration: 10, layout: 'full', pip: { enabled: true, position: 'br' } };
+  assert.equal(Pack.pipShotAt(oldFull, 3).mode, 'pip');
+
+  // 节奏告警：少于 3 秒、30 秒内换超过 5 次
+  const rushed = {
+    version: 1, id: 'rushed', duration: 40,
+    pip: { shots: [0, 2, 4, 6, 8, 10, 12].map((t0, i) => ({ t0, t1: t0 + 2, mode: i % 2 ? 'pip' : 'split' })) },
+  };
+  assert.ok(Pack.pipRhythmIssues(rushed).some(msg => msg.includes('少于 3 秒')));
+  assert.ok(Pack.pipRhythmIssues(rushed).some(msg => msg.includes('超过 4–5 次')));
+
+  // 导演节奏检查：正常的数字人 + 实拍组合没有告警
+  const cleanRhythm = {
+    version: 1, id: 'clean-rhythm', duration: 30, layout: 'full',
+    pip: {
+      shots: [
+        { t0: 0, t1: 10, mode: 'pip', position: 'tr', shape: 'circle', widthPct: 0.22 },
+        { t0: 14, t1: 20, mode: 'window', side: 'right' },
+        { t0: 20, t1: 26, mode: 'pip', position: 'tr', shape: 'circle', widthPct: 0.22 },
+      ],
+    },
+    media: [{ id: 'p1', kind: 'photo', src: 'a.jpg', t0: 10, t1: 14, layout: 'frame', label: '资料照', credit: 'c', license: 'cc-by-sa' }],
+  };
+  assert.deepEqual(Pack.rhythmIssues(cleanRhythm), []);
+
+  // 节奏告警：素材过短/偏长/占比超限/同素材紧挨/30 秒切换过多
+  const longMedia = {
+    version: 1, id: 'long-media', duration: 20,
+    media: [
+      { id: 'short', kind: 'photo', src: 'a.jpg', t0: 0, t1: 1, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'long', kind: 'clip', src: 'b', t0: 2, t1: 11, layout: 'frame', frames: 270, label: '资料画面', credit: 'c', license: 'l' },
+    ],
+  };
+  const longIssues = Pack.rhythmIssues(longMedia);
+  assert.ok(longIssues.some(m => m.includes('过短')));
+  assert.ok(longIssues.some(m => m.includes('过长')));
+  assert.ok(longIssues.some(m => m.includes('超过历史/地理类建议上限')));
+
+  const adjacentSame = {
+    version: 1, id: 'adjacent', duration: 30,
+    media: [
+      { id: 'm1', kind: 'photo', src: 'same.jpg', t0: 5, t1: 8, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'm2', kind: 'photo', src: 'same.jpg', t0: 8.2, t1: 11, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  };
+  assert.ok(Pack.rhythmIssues(adjacentSame).some(m => m.includes('同一 src 且紧挨')));
+
+  const manyCuts = {
+    version: 1, id: 'many-cuts', duration: 40, genre: 'current',
+    media: [0, 3.5, 7, 10.5, 14, 17.5].map((t0, i) => ({
+      id: 'm' + i, kind: 'photo', src: 'p' + i + '.jpg', t0, t1: t0 + 2.5,
+      layout: 'frame', label: '资料照', credit: 'c', license: 'l',
+    })),
+  };
+  assert.ok(Pack.rhythmIssues(manyCuts).some(m => m.includes('次切换')));
+  assert.ok(!Pack.rhythmIssues(manyCuts).some(m => m.includes('建议上限')));
+
+  assert.ok(Pack.lintPack({ version: 1, id: 'bad-genre', duration: 10, genre: 'x' }).some(e => e.includes('genre')));
+
+  // lint 拦截：重叠、非法形态、素材缺署名/许可、clip 缺 frames、时间越界
+  assert.ok(Pack.lintPack({
+    version: 1, id: 'bad-pip', duration: 20,
+    pip: { shots: [{ t0: 0, t1: 6, mode: 'split' }, { t0: 5, t1: 10, mode: 'weird' }] },
+  }).length >= 2);
+  assert.ok(Pack.lintPack({
+    version: 1, id: 'no-full', duration: 20,
+    pip: { shots: [{ t0: 0, t1: 6, mode: 'full' }] },
+  }).some(e => e.includes('mode 只能是 split / pip / window')));
+  // 一条片里可以按段落自由混用 split / pip / window：主持人形态决定当时版式
+  const mixed = {
+    version: 1, id: 'mixed', duration: 30, layout: 'split',
+    pip: {
+      shots: [
+        { t0: 0, t1: 10, mode: 'split' },
+        { t0: 10, t1: 16, mode: 'window', side: 'right' },
+        { t0: 16, t1: 22, mode: 'pip', position: 'tr', shape: 'circle', widthPct: 0.22 },
+        { t0: 24, t1: 30, mode: 'split' },
+      ],
+    },
+  };
+  assert.deepEqual(Pack.lintPack(mixed), []);
+  assert.equal(Pack.layoutAt(mixed, 2, 'split'), 'split');
+  assert.equal(Pack.layoutAt(mixed, 12, 'split'), 'full');
+  assert.equal(Pack.layoutAt(mixed, 18, 'split'), 'full');
+  assert.equal(Pack.layoutAt(mixed, 23, 'split'), 'full');
+  assert.equal(Pack.layoutAt(mixed, 26, 'split'), 'split');
+  assert.equal(Pack.layoutAt(legacy, 3, 'split'), 'split');
+  assert.equal(Pack.layoutAt(oldFull, 3, 'full'), 'full');
+  // 全屏实拍在播时强制满屏（用于主持人自动缩右上圆窗），结束后回到原段落版式
+  const withFullMedia = {
+    version: 1, id: 'full-media', duration: 30,
+    pip: { shots: [{ t0: 0, t1: 30, mode: 'split' }] },
+    media: [{
+      id: 'm1', kind: 'photo', src: 'a.jpg', t0: 10, t1: 14,
+      layout: 'full', label: '资料照', credit: 'c', license: 'l',
+    }],
+  };
+  assert.deepEqual(Pack.lintPack(withFullMedia), []);
+  assert.equal(Pack.layoutAt(withFullMedia, 12, 'split'), 'full');
+  assert.equal(Pack.layoutAt(withFullMedia, 20, 'split'), 'split');
+  // 片头 t=0 就是全屏实拍时，layoutAt(0) 也应直接判定为 full
+  const openingFullMedia = {
+    version: 1, id: 'opening-full', duration: 20, layout: 'split',
+    pip: { shots: [{ t0: 0, t1: 20, mode: 'split' }] },
+    media: [{ id: 'm0', kind: 'photo', src: 'a.jpg', t0: 0, t1: 3, layout: 'full', label: '资料照', credit: 'c', license: 'l' }],
+  };
+  assert.equal(Pack.layoutAt(openingFullMedia, 0, 'split'), 'full');
+  // 共用顶层 pip.src 切形态时视频时间应连续播放，不跳回 0；仅各段独立 shot.src 才从 shot.t0 起算
+  const sharedSrcPack = {
+    version: 1, id: 'shared-src', duration: 30,
+    pip: {
+      src: 'out/avatar.mp4', t0: 1.0,
+      shots: [
+        { t0: 0, t1: 10, mode: 'split' },
+        { t0: 10, t1: 20, mode: 'pip', position: 'tr', shape: 'circle' },
+        { t0: 20, t1: 30, mode: 'window', side: 'right', widthPct: 0.3, src: 'out/s3.mp4' },
+      ],
+    },
+  };
+  assert.equal(Pack.presenterTimeAt(sharedSrcPack, sharedSrcPack.pip.shots[1], 14.5), 13.5);
+  assert.equal(Pack.presenterTimeAt(sharedSrcPack, sharedSrcPack.pip.shots[2], 24.5), 4.5);
+  const badMedia = {
+    version: 1, id: 'bad-media', duration: 10,
+    media: [
+      { id: 'a', kind: 'clip', src: 'x', t0: 0, t1: 5, layout: 'frame', label: '资料画面' },
+      { id: 'a', kind: 'photo', src: 'y.jpg', t0: 8, t1: 12, layout: 'grid', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  };
+  const badErrs = Pack.lintPack(badMedia);
+  assert.ok(badErrs.some(e => e.includes('id 重复')));
+  assert.ok(badErrs.some(e => e.includes('frames')));
+  assert.ok(badErrs.some(e => e.includes('缺 credit')));
+  assert.ok(badErrs.some(e => e.includes('缺 license')));
+  assert.ok(badErrs.some(e => e.includes('layout 只能是')));
+  assert.ok(badErrs.some(e => e.includes('t0/t1 不合法')));
+}
+
 console.log('mapstage-pack.test ok');

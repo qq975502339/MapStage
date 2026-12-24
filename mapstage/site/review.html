@@ -194,6 +194,36 @@
     .note-ops button { background: transparent; border: 1px solid var(--border); border-radius: 4px; padding: 2px 7px; font-size: 11px; cursor: pointer; color: #d8ccb7; }
     .note-ops button:hover { border-color: var(--gold); color: var(--gold); }
 
+    /* 右栏顶部切页：返修清单 / 素材与节奏 */
+    .pane-tabs { display: inline-flex; gap: 4px; }
+    .pane-tab {
+      background: transparent; border: 1px solid var(--border); border-radius: 5px;
+      padding: 2px 8px; font-size: 12px; font-weight: 800; color: var(--muted); cursor: pointer;
+    }
+    .pane-tab.active { background: rgba(255,212,71,0.18); border-color: var(--gold); color: var(--gold); }
+    .meta-panel { flex: 1; overflow-y: auto; padding: 10px; display: none; flex-direction: column; gap: 10px; }
+    .meta-panel.show { display: flex; }
+    .meta-sec { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; }
+    .meta-sec-hd { display: flex; align-items: center; justify-content: space-between; font-weight: 800; color: var(--gold); font-size: 12px; }
+    .rhy-ok { color: var(--green); font-weight: 700; font-size: 12px; }
+    .rhy-warn { background: rgba(224,72,62,0.12); border-left: 3px solid var(--red); padding: 5px 8px; border-radius: 4px; font-size: 12px; line-height: 1.45; color: #ffd4ce; }
+    .media-item {
+      border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 3px; background: rgba(0,0,0,0.18);
+    }
+    .media-item.active { border-color: var(--gold); background: rgba(255,212,71,0.1); }
+    .media-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+    .media-tag { background: rgba(255,212,71,0.16); color: var(--gold); padding: 1px 6px; border-radius: 4px; font-weight: 800; }
+    .media-credit { font-size: 12px; color: #fff8ec; line-height: 1.4; }
+    .media-sub { font-size: 11px; color: var(--muted); word-break: break-all; }
+    .media-sub a { color: var(--cyan); text-decoration: none; }
+    .shot-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .shot-chip {
+      background: rgba(0,0,0,0.24); border: 1px solid var(--border); border-radius: 5px;
+      padding: 3px 7px; font-size: 11px; cursor: pointer; color: #e6dac4;
+    }
+    .shot-chip.active { border-color: var(--gold); color: var(--gold); background: rgba(255,212,71,0.14); }
+
     .toast {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 99;
       background: #231d17; color: var(--gold); border: 1px solid var(--gold);
@@ -269,9 +299,15 @@
       </div>
     </main>
 
-    <!-- 右栏：标注编辑 + 返修清单 -->
+    <!-- 右栏：标注编辑 + 返修清单 / 素材与节奏 -->
     <aside class="pane">
-      <div class="pane-hd">返修问题清单 <small id="noteCount">0 条待修</small></div>
+      <div class="pane-hd">
+        <div class="pane-tabs">
+          <button id="tabNotes" type="button" class="pane-tab active">返修清单</button>
+          <button id="tabMedia" type="button" class="pane-tab">素材与节奏</button>
+        </div>
+        <small id="noteCount">0 条待修</small>
+      </div>
 
       <div id="composer" class="composer hidden">
         <div class="comp-top">
@@ -300,11 +336,13 @@
       </div>
 
       <div id="notesList" class="notes-list"></div>
+      <div id="metaPanel" class="meta-panel"></div>
     </aside>
   </div>
 </div>
 <div id="toast" class="toast"></div>
 
+<script src="studio/assets/mapstage-pack.js"></script>
 <script>
 (function () {
   var CATS = ['镜头构图', '2D/3D 视角', '地图图标', '图表卡片', '人物气泡', '字幕文案', '配音语速', '史实年代', '其他'];
@@ -375,6 +413,9 @@
     var cos = ((state.pack && state.pack.callouts) || []).filter(function (c) { return t >= c.t0 && t <= c.t1; }).map(function (c) { return stripMarkup(c.text); });
     var era = ((state.story && state.story.eras) || []).find(function (e) { return t >= e.t0 && t <= e.t1; });
     var mks = ((state.story && state.story.markers) || []).filter(function (m) { return t >= m.t0 && t <= m.t1; }).map(function (m) { return m.id + (m.icon ? ':' + m.icon : ':' + m.kind); });
+    var meds = ((state.pack && state.pack.media) || []).filter(function (m) { return t >= m.t0 && t < m.t1; });
+    var pipShot = (state.pack && window.MapStagePack && MapStagePack.pipShotAt) ? MapStagePack.pipShotAt(state.pack, t) : null;
+    var fullMed = (state.pack && window.MapStagePack && MapStagePack.mediaFullAt) ? MapStagePack.mediaFullAt(state.pack, t) : null;
     return {
       chapter: ch ? ch.ch.label : '',
       caption: cap ? stripMarkup(cap.text) : '',
@@ -383,6 +424,9 @@
       bubbles: bubs,
       callouts: cos,
       markers: mks,
+      media: meds,
+      pipShot: pipShot,
+      fullMedia: fullMed,
     };
   }
 
@@ -609,7 +653,143 @@
     if (ctx.overlays.length) pills.push('卡片: ' + ctx.overlays.join(', '));
     if (ctx.bubbles.length) pills.push('气泡: ' + ctx.bubbles.join(', '));
     if (ctx.markers.length) pills.push('图标: ' + ctx.markers.slice(0, 3).join(', '));
+    if (ctx.pipShot) pills.push('主持: ' + (ctx.fullMedia ? ctx.pipShot.mode + ' → 右上圆窗' : ctx.pipShot.mode));
+    if (ctx.media && ctx.media.length) {
+      pills.push('素材: ' + ctx.media.map(function (m) { return (m.label || m.id) + '(' + m.layout + ') · ' + (m.credit || ''); }).join(' | '));
+    }
     $('ctxBar').innerHTML = pills.map(function (p) { return '<span class="ctx-pill">' + p + '</span>'; }).join('');
+    highlightMetaPanel();
+  }
+
+  function renderMetaPanel() {
+    var box = $('metaPanel');
+    if (!box) return;
+    box.innerHTML = '';
+    var pack = state.pack;
+    if (!pack) {
+      box.innerHTML = '<div class="empty-tip">当前工程未加载 pack.json。</div>';
+      return;
+    }
+    var MP = window.MapStagePack;
+    var issues = (MP && MP.rhythmIssues) ? MP.rhythmIssues(pack) : [];
+    var media = Array.isArray(pack.media) ? pack.media : [];
+    var shots = (pack.pip && Array.isArray(pack.pip.shots)) ? pack.pip.shots : [];
+    $('tabMedia').textContent = '素材与节奏' + (media.length || issues.length ? ' (' + media.length + (issues.length ? '·⚠' + issues.length : '') + ')' : '');
+
+    // 1. 导演节奏自检
+    var secR = document.createElement('div');
+    secR.className = 'meta-sec';
+    secR.innerHTML = '<div class="meta-sec-hd"><span>导演节奏自检</span><small>' + (pack.genre === 'current' ? '时事类(≤50%)' : '历史/地理类(≤35%)') + '</small></div>';
+    if (!issues.length) {
+      var ok = document.createElement('div');
+      ok.className = 'rhy-ok';
+      ok.textContent = '✓ 节奏检查通过（无告警）';
+      secR.appendChild(ok);
+    } else {
+      issues.forEach(function (msg) {
+        var w = document.createElement('div');
+        w.className = 'rhy-warn';
+        w.textContent = '⚠ ' + msg;
+        secR.appendChild(w);
+      });
+    }
+    box.appendChild(secR);
+
+    // 2. 主持人形态段落
+    var secP = document.createElement('div');
+    secP.className = 'meta-sec';
+    secP.innerHTML = '<div class="meta-sec-hd"><span>主持人形态分段</span><small>' + (shots.length ? shots.length + ' 段' : '默认 ' + (pack.layout || 'full')) + '</small></div>';
+    if (!shots.length) {
+      var tipP = document.createElement('div');
+      tipP.className = 'media-sub';
+      tipP.textContent = '未配置 pip.shots[]，按默认版式显示。';
+      secP.appendChild(tipP);
+    } else {
+      var chips = document.createElement('div');
+      chips.className = 'shot-chips';
+      shots.forEach(function (s, idx) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'shot-chip';
+        b.dataset.t0 = String(s.t0);
+        b.dataset.t1 = String(s.t1);
+        b.textContent = fmtTime(s.t0) + '–' + fmtTime(s.t1) + ' ' + s.mode + (s.mode === 'window' && s.side ? '(' + s.side + ')' : '');
+        b.onclick = function () { setPlaying(false); seekTo(s.t0 + 0.05); };
+        chips.appendChild(b);
+      });
+      secP.appendChild(chips);
+    }
+    box.appendChild(secP);
+
+    // 3. 实拍与档案素材出处
+    var secM = document.createElement('div');
+    secM.className = 'meta-sec';
+    var hdM = document.createElement('div');
+    hdM.className = 'meta-sec-hd';
+    hdM.innerHTML = '<span>实拍与档案素材出处 (' + media.length + ')</span>';
+    if (media.length) {
+      var cpBtn = document.createElement('button');
+      cpBtn.type = 'button';
+      cpBtn.className = 'scope-btn';
+      cpBtn.textContent = '复制 CREDITS.md';
+      cpBtn.onclick = function () {
+        var rows = ['# 素材出处（CREDITS）', '', '| 时间 | 标注 | 出处/署名 | 许可 | 来源 |', '|---|---|---|---|---|'];
+        media.forEach(function (m) {
+          rows.push('| ' + fmtTime(m.t0) + '–' + fmtTime(m.t1) + ' | ' + (m.label || '') + ' | ' + (m.credit || '') + ' | ' + (m.license || '') + ' | ' + (m.source || '—') + ' |');
+        });
+        navigator.clipboard.writeText(rows.join('\n')).then(function () { toast('已复制 CREDITS.md 表格'); }).catch(function () {});
+      };
+      hdM.appendChild(cpBtn);
+    }
+    secM.appendChild(hdM);
+    if (!media.length) {
+      var tipM = document.createElement('div');
+      tipM.className = 'media-sub';
+      tipM.textContent = '当前工程没有配置 pack.media[] 实拍/档案素材。';
+      secM.appendChild(tipM);
+    } else {
+      media.forEach(function (m) {
+        var it = document.createElement('div');
+        it.className = 'media-item';
+        it.dataset.t0 = String(m.t0);
+        it.dataset.t1 = String(m.t1);
+        var top = document.createElement('div');
+        top.className = 'media-top';
+        top.innerHTML = '<span class="media-tag">' + (m.label || m.kind) + ' · ' + m.layout + '</span><span class="note-tm">' + fmtTime(m.t0) + '–' + fmtTime(m.t1) + '</span>';
+        var cr = document.createElement('div');
+        cr.className = 'media-credit';
+        cr.textContent = (m.credit || '（缺署名）');
+        var sub = document.createElement('div');
+        sub.className = 'media-sub';
+        sub.textContent = '许可: ' + (m.license || '—') + ' · src: ' + (m.src || '');
+        it.appendChild(top);
+        it.appendChild(cr);
+        it.appendChild(sub);
+        if (m.source) {
+          var lk = document.createElement('div');
+          lk.className = 'media-sub';
+          var a = document.createElement('a');
+          a.href = m.source; a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = m.source;
+          a.onclick = function (ev) { ev.stopPropagation(); };
+          lk.appendChild(a);
+          it.appendChild(lk);
+        }
+        it.onclick = function () { setPlaying(false); seekTo(m.t0 + 0.05); };
+        secM.appendChild(it);
+      });
+    }
+    box.appendChild(secM);
+    highlightMetaPanel();
+  }
+
+  function highlightMetaPanel() {
+    var box = $('metaPanel');
+    if (!box) return;
+    box.querySelectorAll('.media-item, .shot-chip').forEach(function (el) {
+      var a = Number(el.dataset.t0), b = Number(el.dataset.t1);
+      el.classList.toggle('active', state.t >= a && state.t < b);
+    });
   }
 
   function renderNotesList() {
@@ -788,6 +968,7 @@
       setMode('live');
     }
     renderNotesList();
+    renderMetaPanel();
     updateTimeUi();
   }
 
@@ -907,6 +1088,15 @@
 
   $('btnVideo').onclick = function () { setMode('video'); };
   $('btnLive').onclick = function () { setMode('live'); };
+  $('tabNotes').onclick = function () {
+    $('tabNotes').classList.add('active'); $('tabMedia').classList.remove('active');
+    $('notesList').style.display = 'flex'; $('metaPanel').classList.remove('show');
+  };
+  $('tabMedia').onclick = function () {
+    $('tabMedia').classList.add('active'); $('tabNotes').classList.remove('active');
+    $('notesList').style.display = 'none'; $('metaPanel').classList.add('show');
+    renderMetaPanel();
+  };
   $('btnPlay').onclick = function () { setPlaying(!state.playing); };
   $('btnBack5').onclick = function () { seekTo(state.t - 5); };
   $('btnBack1').onclick = function () { seekTo(state.t - 1); };
