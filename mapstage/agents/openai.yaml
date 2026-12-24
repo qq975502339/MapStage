@@ -3,12 +3,19 @@ default_prompt: |
   Use the mapstage skill to build frame-exact narrative map shots for history
   videos on MapLibre GL JS 5.6. Three layers: Look (preset.json v3 exported from
   the studio), Story (story.json v1: sites, routes with side/role/draw, label
-  beats normal/active/dim, shots fitted to the 16:9 safe area, cards), Stage
+  beats normal/active/dim, shots fitted to the actual frame and layout, cards), Stage
   (window.__mapstageSeek(t) resolving after map idle). Defaults are compliant
   for Chinese video platforms: no province/national borders, no fog, no
   vignette, Taiwan/Hainan/South China Sea islands complete on full maps. One
   purposeful camera move per narration line; jumpTo + idle only (no
   easeTo/flyTo in recording); precache all viewports before recording. Raster
   DEM must use encoding terrarium. Never use the studio (tuner/) as the final
-  render host. Stop at a 960x540 preview for user approval before the 1080p
-  final. Follow references/*.md for specs.
+  render host. Follow the production workflow and human checkpoints in SKILL.md
+  for both 2D and 2D-3D. Reuse confirmed choices and continue through all
+  routine work, checks and repairs. Ask only for essential missing decisions,
+  script approval when needed, preview approval at the intended aspect ratio,
+  and any outstanding permission to upload assets and spend Vidu credits.
+  Keep the presenter placeholder static until authorized media is available.
+  Deliver the checked final for acceptance without a separate render prompt.
+  Resume interrupted work from recorded progress. Never resubmit a paid task
+  without first checking its status. Consult references/*.md for details.

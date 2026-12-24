@@ -60,7 +60,9 @@ node runtime/render.mjs final   --out ../out/hexi                               
 
 ## 两段出片：预览 → 终版 {#two-stage}
 
-`runtime/render.mjs`。先出低清预览给人看，确认后才出 1080p。
+标准横屏纯地图使用 `runtime/render.mjs`。先出低清预览，用户确认对应版本后由 agent 执行 `approve` 和 `final`。
+
+有包装或自定义画幅时使用 `runtime/render-video.py`，按需传入 `--pack` 和 `--audio`，用 `--width`、`--height`、`--fps` 明确预览与终版规格，保持相同宽高比。该脚本不检查批准状态，agent 负责记录用户对预览的确认。生成 Vidu 数字人的授权须单独明确，可与审片合并询问。
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -119,6 +121,8 @@ for (let f = from; f < to; f++) {
 - 局部出问题用 `--i0 / --i1` 只重拍那一段，再 ffmpeg 拼接，不整片重渲。
 
 ## 预览与终版
+
+下表为标准横屏纯地图的默认规格。竖屏按工程约定输出。
 
 | 阶段 | 规格 | 用途 |
 |---|---|---|
