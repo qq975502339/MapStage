@@ -462,12 +462,14 @@ def collect_auto_sfx(pack, story):
                 cues.append((float(mk["t0"]), "spark", f"marker:{mk.get('id', '')}"))
             elif k == "cross":
                 cues.append((float(mk["t0"]), "alert", f"marker:{mk.get('id', '')}"))
-    # 合并 0.18s 内重复同类型音效避免叠加爆音
+    # 按类型独立去重：同一音效在 0.18s 内不重复叠放（即使中间隔了其他类型也不打断）
     cues.sort(key=lambda x: x[0])
     dedup = []
+    last_by_kind = {}
     for t, kind, note in cues:
-        if dedup and dedup[-1][1] == kind and abs(t - dedup[-1][0]) < 0.18:
+        if kind in last_by_kind and abs(t - last_by_kind[kind]) < 0.18:
             continue
+        last_by_kind[kind] = t
         dedup.append((t, kind, note))
     return dedup
 

@@ -56,11 +56,12 @@
         collectText(pack);
       }
       var layout = q.get('layout') || (pack && pack.layout) || 'full';
+      var pipOptEarly = q.has('pip') ? (q.get('pip') === '1' || q.get('pip') === 'true') : undefined;
       var splitZoomDelta = (pack && pack.splitZoomDelta != null) ? pack.splitZoomDelta : -0.45;
       // 一条片可按 pip.shots[].mode 与全屏实拍（media layout:"full"）混用 split 与 full，统一走 MapStagePack.layoutAt。
       function packLayoutAt(t) {
         if (pack && window.MapStagePack && typeof MapStagePack.layoutAt === 'function') {
-          return MapStagePack.layoutAt(pack, t, layout);
+          return MapStagePack.layoutAt(pack, t, layout, pipOptEarly);
         }
         return layout;
       }

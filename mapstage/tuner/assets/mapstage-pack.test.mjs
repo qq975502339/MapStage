@@ -107,6 +107,7 @@ function checkPack(value, spec, path) {
   if ('maximum' in spec) assert.ok(value <= spec.maximum, path);
   if ('minLength' in spec) assert.ok(value.length >= spec.minLength, path);
   if ('minItems' in spec) assert.ok(value.length >= spec.minItems, path);
+  if ('maxItems' in spec) assert.ok(value.length <= spec.maxItems, path);
   if (type === 'array' && spec.items) value.forEach((item, i) => checkPack(item, spec.items, path + '[' + i + ']'));
   if (type !== 'object') return;
   for (const key of spec.required || []) assert.ok(Object.hasOwn(value, key), path + ' missing ' + key);
@@ -428,7 +429,7 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
     bubbles: [{ id: 'b1', t0: 2.5, t1: 5, text: 'hi' }],
   };
   const crowdIssues = Pack.rhythmIssues(crowdedOpening);
-  assert.ok(crowdIssues.some(m => m.includes('开头 4 秒内同时堆了')));
+  assert.ok(crowdIssues.some(m => m.includes('开头 4 秒内最大同时并发')));
   assert.ok(crowdIssues.some(m => m.includes('处 hero: true')));
 
   const noHeroDeadScreen = {
@@ -612,6 +613,112 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   };
   assert.deepEqual(Pack.lintPack(xlPack), []);
   checkPack(xlPack, schema, 'xl-curated');
+
+  // 审计回归单测：P0-1 地图主舞台总占比预算 + P1-1 串行不算并发 + P1-2 短片死屏/移镜不误报 + P1-3 混合组回图 + P1-6/7/8/12 + P2-5 精度
+  // P0-1: 30s 中全屏 8s + 全景 8s（地图仅 46.7% < 65%）必报
+  const lowMapPack = {
+    version: 1, id: 'low-map', duration: 30,
+    callouts: [{ t0: 0.2, t1: 3, style: 'headline', text: 'A', hero: true }],
+    media: [
+      { id: 'f1', kind: 'photo', src: 'a.jpg', t0: 4, t1: 8, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'f2', kind: 'photo', src: 'b.jpg', t0: 14, t1: 18, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  };
+  const lowMapStory = {
+    version: 1, id: 'low-map-s', duration: 30,
+    shots: [{ t: 0, center: [100, 35], zoom: 4 }, { t: 29, center: [110, 40], zoom: 5, move: 29 }],
+    panoramas: [{ t0: 9, t1: 13 }, { t0: 20, t1: 24 }],
+  };
+  assert.ok(Pack.rhythmIssues(lowMapPack, lowMapStory).some(m => m.includes('地图主舞台总占比仅 46.7%')));
+
+  // P1-1: 4 个串行不重叠事件 [0,0.9), [1,1.9), [2,2.9), [3,3.9) 最大并发=1，不误报
+  const serialOpen = {
+    version: 1, id: 'serial-open', duration: 20,
+    callouts: [
+      { t0: 0, t1: 0.9, style: 'headline', text: '1', hero: true },
+      { t0: 1, t1: 1.9, style: 'pill', text: '2' },
+      { t0: 2, t1: 2.9, style: 'pill', text: '3' },
+      { t0: 3, t1: 3.9, style: 'pill', text: '4' },
+    ],
+  };
+  assert.ok(!Pack.rhythmIssues(serialOpen).some(m => m.includes('开头 4 秒')));
+
+  // P1-2: 8s 静止短片必报死屏；8s 连续移镜不误报死屏
+  const short8 = { version: 1, id: 's8', duration: 8 };
+  const static8 = { version: 1, id: 'st8', duration: 8, shots: [{ t: 0, center: [100, 35], zoom: 4 }] };
+  const moving8 = { version: 1, id: 'mv8', duration: 8, shots: [{ t: 0, center: [100, 35], zoom: 4 }, { t: 8, center: [108, 35], zoom: 4, move: 8 }] };
+  assert.ok(Pack.rhythmIssues(short8, static8).some(m => m.includes('死屏风险')));
+  assert.ok(!Pack.rhythmIssues(short8, moving8).some(m => m.includes('死屏风险')));
+
+  // P1-3: 两段全屏间插一张 frame 卡（实际仅回地图 2.2s）仍须报 <2.5s
+  const mixedGap = {
+    version: 1, id: 'mgap', duration: 20,
+    callouts: [{ t0: 0.2, t1: 3, style: 'headline', text: 'A', hero: true }],
+    media: [
+      { id: 'f1', kind: 'photo', src: 'a.jpg', t0: 5, t1: 6.5, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'fr', kind: 'photo', src: 'b.jpg', t0: 6.9, t1: 8.4, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'f2', kind: 'photo', src: 'c.jpg', t0: 8.7, t1: 10.2, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  };
+  assert.ok(Pack.rhythmIssues(mixedGap).some(m => m.includes('两段全屏素材间仅回地图 2.2 秒')));
+
+  // P1-6 / P1-7 / P1-8: pip.enabled=false 最高优先级 + window 按宽成比例 + 正间隙硬切不露底
+  const disabledPip = {
+    version: 1, id: 'dis-pip', duration: 20, layout: 'split',
+    pip: { enabled: false, shots: [{ t0: 0, t1: 10, mode: 'window', widthPct: 0.2 }] },
+  };
+  assert.equal(Pack.presenterSpecAt(disabledPip, 2, { width: 720, height: 1280 }), null);
+  assert.equal(Pack.layoutAt(disabledPip, 2, 'split'), 'full');
+  const narrowWin = {
+    version: 1, id: 'nwin', duration: 20,
+    pip: { enabled: true, shots: [{ t0: 0, t1: 10, mode: 'window', widthPct: 0.2 }] },
+  };
+  const nwSpec = Pack.presenterSpecAt(narrowWin, 2, { width: 720, height: 1280 });
+  assert.equal(nwSpec.width, 144);
+  assert.equal(nwSpec.height, Math.round(144 * (4.6 / 3)));
+  const posGapFull = {
+    version: 1, id: 'pgap', duration: 40,
+    media: [
+      { id: 'a', kind: 'photo', src: 'a.jpg', t0: 31.1, t1: 33.0, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'b', kind: 'photo', src: 'b.jpg', t0: 33.1, t1: 34.8, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  };
+  assert.ok(Pack.mediaFullAt(posGapFull, 33.05));
+
+  // P2-5: 临界值 4.51s 保留两位小数不自相矛盾
+  const edge451 = {
+    version: 1, id: 'e451', duration: 30,
+    callouts: [{ t0: 0.2, t1: 2, style: 'headline', text: 'A', hero: true }],
+    media: [{ id: 'm1', kind: 'photo', src: 'a.jpg', t0: 5, t1: 9.51, layout: 'full', label: '资料照', credit: 'c', license: 'l' }],
+  };
+  assert.ok(Pack.rhythmIssues(edge451).some(m => m.includes('4.51 秒')));
+
+  // P1-12: 非法输入不崩溃且被 lintPack 拦截（null shot / 非整数 band / 悬空边 / 超上限 wall&chain / 孤根 tree / 非布尔 hero&morph&spot / share>100）
+  const edgeInvalid = Pack.lintPack({
+    version: 1, id: 'edge-inv', duration: 20,
+    callouts: [{ t0: 0, t1: 2, text: 'x', hero: 'yes' }],
+    pip: { morph: 'no', widthPct: 1.5, shots: [null, { t0: 0, t1: 5, mode: 'pip' }] },
+    overlays: [
+      { id: 'c6', kind: 'chain', t0: 0, t1: 4, steps: [1, 2, 3, 4, 5, 6].map(n => ({ label: 's' + n })) },
+      { id: 'w5', kind: 'wall', t0: 0, t1: 4, cards: [1, 2, 3, 4, 5].map(n => ({ word: 'w' + n })) },
+      { id: 'shx', kind: 'share', t0: 0, t1: 4, value: 150 },
+      { id: 'lnb', kind: 'line', t0: 0, t1: 4, data: [{ label: 'a', value: 1 }, { label: 'b', value: 2 }], bands: [{ from: 0.5, to: 1 }] },
+      { id: 'grd', kind: 'graph', t0: 0, t1: 4, nodes: [{ id: 'a', label: 'A', x: 10, y: 10 }, { id: 'b', label: 'B', x: 90, y: 90 }], edges: [{ from: 'a', to: 'missing' }] },
+      { id: 'tro', kind: 'tree', t0: 0, t1: 4, root: { label: '孤根' } },
+    ],
+    media: [{ id: 'd1', kind: 'doc', src: 'x.png', t0: 0, t1: 4, layout: 'frame', highlights: [{ t0: 1, t1: 2, rect: [0, 0, 10, 10], spot: 'true' }], label: '档案', credit: 'c', license: 'l' }],
+  });
+  assert.ok(edgeInvalid.some(e => e.includes('hero 必须是布尔值')));
+  assert.ok(edgeInvalid.some(e => e.includes('pip.morph 必须是布尔值')));
+  assert.ok(edgeInvalid.some(e => e.includes('pip.widthPct')));
+  assert.ok(edgeInvalid.some(e => e.includes('pip.shots[0] 必须是对象')));
+  assert.ok(edgeInvalid.some(e => e.includes('不宜超过 5 步')));
+  assert.ok(edgeInvalid.some(e => e.includes('不宜超过 4 张')));
+  assert.ok(edgeInvalid.some(e => e.includes('share.value 应在 0–100')));
+  assert.ok(edgeInvalid.some(e => e.includes('bands[0]')));
+  assert.ok(edgeInvalid.some(e => e.includes('edges[0]')));
+  assert.ok(edgeInvalid.some(e => e.includes('children 分支')));
+  assert.ok(edgeInvalid.some(e => e.includes('spot 必须是布尔值')));
 }
 
 console.log('mapstage-pack.test ok');

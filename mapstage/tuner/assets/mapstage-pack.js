@@ -148,12 +148,21 @@
 
   function pipShotsOf(pack) {
     if (!pack || !pack.pip || !Array.isArray(pack.pip.shots)) return [];
-    return pack.pip.shots.slice().sort(function (a, b) { return a.t0 - b.t0; });
+    return pack.pip.shots
+      .filter(function (s) { return s && typeof s === 'object' && isNum(s.t0) && isNum(s.t1); })
+      .slice()
+      .sort(function (a, b) { return a.t0 - b.t0; });
+  }
+
+  function isPipDisabled(pack, pipOverride) {
+    if (pipOverride === false) return true;
+    if (pipOverride === true) return false;
+    return !!(pack && pack.pip && pack.pip.enabled === false);
   }
 
   // 取 t 时刻的活跃出镜段。没有 pip.shots[] 时按旧行为（split 底区 / 悬浮小窗）合成一段。
-  function pipShotAt(pack, t) {
-    if (!pack) return null;
+  function pipShotAt(pack, t, pipOverride) {
+    if (!pack || isPipDisabled(pack, pipOverride)) return null;
     var dur = pack.duration;
     var cfg = (pack.pip && typeof pack.pip === 'object') ? pack.pip : {};
     if (Array.isArray(cfg.shots) && cfg.shots.length) {
@@ -161,7 +170,7 @@
       for (var i = 0; i < list.length; i++) if (inWindow(t, list[i].t0, list[i].t1, dur)) return list[i];
       return null;
     }
-    if (pack.layout === 'split' ? cfg.enabled === false : !cfg.enabled) return null;
+    if (pack.layout === 'split' ? cfg.enabled === false : (pipOverride === true ? false : !cfg.enabled)) return null;
     var p0 = cfg.t0 != null ? cfg.t0 : 0;
     var p1 = cfg.t1 != null ? cfg.t1 : dur;
     if (!inWindow(t, p0, p1, dur)) return null;
@@ -178,12 +187,30 @@
     return pack && pack.layout === 'split' ? 'split' : 'full';
   }
 
+  // 相邻全屏素材（0 < gap <= 0.15s）自动把前镜有效尾帧延至下一镜起点，消除正间隙露底与圆窗反复变形。
+  function effectiveMediaSpan(allMedia, m) {
+    var t0 = m.t0, t1 = m.t1;
+    if (m.layout === 'full' && Array.isArray(allMedia)) {
+      var bestNext = Infinity;
+      for (var i = 0; i < allMedia.length; i++) {
+        var o = allMedia[i];
+        if (!o || o === m || o.layout !== 'full' || !isNum(o.t0) || !isNum(o.t1)) continue;
+        var gap = o.t0 - m.t1;
+        if (gap > 0 && gap <= 0.15 + 1e-6 && o.t0 < bestNext) bestNext = o.t0;
+      }
+      if (isFinite(bestNext)) t1 = bestNext;
+    }
+    return [t0, t1];
+  }
+
   // 当前时刻是否正有一条全屏实拍（layout === 'full'）在播；在播时版式强制满屏、主持人自动缩右上圆窗。
   function mediaFullAt(pack, t) {
     var media = pack && Array.isArray(pack.media) ? pack.media : [];
     for (var i = 0; i < media.length; i++) {
       var m = media[i];
-      if (m && m.layout === 'full' && isNum(m.t0) && isNum(m.t1) && t >= m.t0 - 1e-6 && t < m.t1 - 1e-6) return m;
+      if (!m || m.layout !== 'full' || !isNum(m.t0) || !isNum(m.t1)) continue;
+      var sp = effectiveMediaSpan(media, m);
+      if (t >= sp[0] - 1e-6 && t < sp[1] - 1e-6) return m;
     }
     return null;
   }
@@ -201,6 +228,7 @@
   function presenterSpecAt(pack, t, cfg) {
     if (!pack || t < 0) return null;
     cfg = cfg || {};
+    if (isPipDisabled(pack, cfg.pipOverride)) return null;
     var w = isNum(cfg.width) ? cfg.width : 720;
     var h = isNum(cfg.height) ? cfg.height : 1280;
     var unit = isNum(cfg.unit) ? cfg.unit : (h > w ? Math.min(w, h) / 1080 : w / 1920);
@@ -215,7 +243,7 @@
     var mode = '';
     var autoPip = false;
     if (hasShots) {
-      shot = pipShotAt(pack, t);
+      shot = pipShotAt(pack, t, cfg.pipOverride);
       if (!shot) return null;
       autoPip = fullMediaOn;
       mode = autoPip ? 'pip' : shot.mode;
@@ -245,7 +273,7 @@
       var ww = Math.round(winW * w);
       var wtop = Math.round(unit * 112);
       var maxH = Math.max(120, Math.round(h - safePx - unit * 340));
-      var wh = Math.min(Math.round(unit * 560), maxH);
+      var wh = Math.min(Math.round(ww * (4.6 / 3)), Math.round(unit * 560), maxH);
       var wleft = side === 'left' ? Math.round(unit * 22) : Math.round(w - unit * 22 - ww);
       return { mode: 'window', side: side, left: wleft, top: wtop, width: ww, height: wh, radius: Math.round(unit * 14), autoPip: false, shot: shot };
     }
@@ -262,12 +290,13 @@
   }
 
   // 任意时刻的实际版式：主持人用 split 时是「地图 64% + 底部口播区」；pip/window 时是满屏地图；
-  // 全屏实拍在播时强制满屏；没配置 shots（旧行为）时沿用基础 layout。这样一条片里可以按段落自由混用两种版式。
-  function layoutAt(pack, t, baseLayout) {
+  // 全屏实拍在播或显式禁用主持人时强制满屏；没配置 shots（旧行为）时沿用基础 layout。
+  function layoutAt(pack, t, baseLayout, pipOverride) {
     var base = baseLayoutOf(pack, baseLayout);
+    if (isPipDisabled(pack, pipOverride)) return 'full';
     if (mediaFullAt(pack, t)) return 'full';
     if (pack && pack.pip && Array.isArray(pack.pip.shots) && pack.pip.shots.length) {
-      var shot = pipShotAt(pack, t);
+      var shot = pipShotAt(pack, t, pipOverride);
       if (shot) return shot.mode === 'split' ? 'split' : 'full';
       return 'full';
     }
@@ -313,12 +342,21 @@
     return out;
   }
 
+  // 临界数值格式化：当 1 位小数与阈值四舍五入后相同（如 4.51 vs 4.5）时自动保留 2 位小数，避免告警文本自相矛盾。
+  function fmtSec(val, threshold) {
+    var s1 = val.toFixed(1);
+    if (isNum(threshold) && s1 === threshold.toFixed(1) && Math.abs(val - threshold) > 1e-6) {
+      return val.toFixed(2);
+    }
+    return s1;
+  }
+
   // 导演节奏告警（支持联合 story + pack 检查）：
   //   1. 数字人节奏（单段 ≥3s、30s 内 ≤5 次、切形态尽量对齐字幕句界）
-  //   2. 实拍/档案素材时长、连续快切组（允许 2–3 镜 1.0–2.5s 快切，整组 ≤8s 且组间留 ≥2.5s 地图呼吸）、占比、同源紧挨、30s 总切换次数
-  //   3. 离开地图主舞台连续时长上限（≤45s 短片 4.5s / 长片 6.0s，含全屏素材 + story.panoramas）
-  //   4. 开头 4 秒法则（前 4 秒不堆叠 ≥4 个并发视觉事件）
-  //   5. 防死屏检查（传入 story 时，检测全片连续 >5.5s 无任何镜头/标注/卡片/素材变化）
+  //   2. 实拍/档案素材时长、连续快切组（允许 2–3 镜 1.0–2.5s 快切，整组 ≤8s 且两段全屏素材组间留 ≥2.5s 地图呼吸）、占比、同源紧挨、30s 总切换次数
+  //   3. 地图主舞台总占比预算（1 - 精确并集(全屏素材, story.panoramas) / duration ≥ 65%，时事类 ≥ 50%）与单次连续离场上限（≤45s 短片 4.5s / 长片 6.0s）
+  //   4. 开头 4 秒法则（半开区间扫描最大并发视觉事件 < 4）
+  //   5. 防死屏检查（传入 story 且 duration > 5.5s 时，纳入真实镜头移动区间与内容进出，连续 >5.5s 无视觉变化则告警）
   //   6. 全片唯一 hero: true 最重高潮镜头检查
   // 都是建议级告警（不进 lintPack 硬错误），供 check-rhythm.mjs、审片和自检使用。
   function rhythmIssues(pack, story) {
@@ -347,7 +385,7 @@
       }
     }
 
-    // P0-2：将紧邻素材（gap <= 0.2s）聚为连续快切组；单条沿用 1.5–6s，快切组内单镜允许 1.0s 起但整组 ≤3 镜、≤8s、组间回地图 ≥2.5s
+    // P0-2：将紧邻素材（gap <= 0.2s）聚为连续快切组；单条沿用 1.5–6s，快切组内单镜允许 1.0s 起但整组 ≤3 镜、≤8s
     var blocks = [];
     media.forEach(function (m) {
       var prevB = blocks.length ? blocks[blocks.length - 1] : null;
@@ -359,38 +397,46 @@
       }
     });
 
-    blocks.forEach(function (blk, bi) {
+    blocks.forEach(function (blk) {
       if (blk.items.length === 1) {
         var m = blk.items[0];
         var d = m.t1 - m.t0;
-        if (d < 1.5 - 1e-6) issues.push('media[' + m.id + '] 只停 ' + d.toFixed(1) + ' 秒，过短（建议 1.5–6 秒）');
-        else if (d > 8 + 1e-6) issues.push('media[' + m.id + '] 停 ' + d.toFixed(1) + ' 秒，过长（建议 1.5–6 秒，连续不超过 8 秒）');
-        else if (d > 6 + 1e-6) issues.push('media[' + m.id + '] 停 ' + d.toFixed(1) + ' 秒，偏长（建议 1.5–6 秒）');
+        if (d < 1.5 - 1e-6) issues.push('media[' + m.id + '] 只停 ' + fmtSec(d, 1.5) + ' 秒，过短（建议 1.5–6 秒）');
+        else if (d > 8 + 1e-6) issues.push('media[' + m.id + '] 停 ' + fmtSec(d, 8) + ' 秒，过长（建议 1.5–6 秒，连续不超过 8 秒）');
+        else if (d > 6 + 1e-6) issues.push('media[' + m.id + '] 停 ' + fmtSec(d, 6) + ' 秒，偏长（建议 1.5–6 秒）');
       } else {
         blk.items.forEach(function (m) {
           var d = m.t1 - m.t0;
-          if (d < 1.0 - 1e-6) issues.push('media[' + m.id + '] 快切只停 ' + d.toFixed(1) + ' 秒，过短（快切组单镜建议 ≥1.0 秒）');
-          else if (d > 6 + 1e-6) issues.push('media[' + m.id + '] 停 ' + d.toFixed(1) + ' 秒，偏长（建议 1.5–6 秒）');
+          if (d < 1.0 - 1e-6) issues.push('media[' + m.id + '] 快切只停 ' + fmtSec(d, 1.0) + ' 秒，过短（快切组单镜建议 ≥1.0 秒）');
+          else if (d > 6 + 1e-6) issues.push('media[' + m.id + '] 停 ' + fmtSec(d, 6) + ' 秒，偏长（建议 1.5–6 秒）');
         });
         var bDur = blk.t1 - blk.t0;
         if (blk.items.length > 3) {
           issues.push('连续素材快切组（' + blk.t0.toFixed(1) + '–' + blk.t1.toFixed(1) + 's）含 ' + blk.items.length + ' 个镜头，超过 3 镜建议上限，请及时切回地图');
         }
         if (bDur > 8 + 1e-6) {
-          issues.push('连续素材组（' + blk.t0.toFixed(1) + '–' + blk.t1.toFixed(1) + 's）连续 ' + bDur.toFixed(1) + ' 秒未回地图，建议控制在 6–8 秒内');
-        }
-      }
-      if (bi > 0) {
-        var mapGap = blk.t0 - blocks[bi - 1].t1;
-        if (mapGap > 0.2 + 1e-6 && mapGap < 2.5 - 1e-6) {
-          var prevFull = blocks[bi - 1].items.some(function (x) { return x.layout === 'full'; });
-          var curFull = blk.items.some(function (x) { return x.layout === 'full'; });
-          if (prevFull && curFull) {
-            issues.push('两段全屏素材间仅回地图 ' + mapGap.toFixed(1) + ' 秒（' + blocks[bi - 1].t1.toFixed(1) + '–' + blk.t0.toFixed(1) + 's），建议至少留 2.5 秒地图主舞台呼吸');
-          }
+          issues.push('连续素材组（' + blk.t0.toFixed(1) + '–' + blk.t1.toFixed(1) + 's）连续 ' + fmtSec(bDur, 8) + ' 秒未回地图，建议控制在 6–8 秒内');
         }
       }
     });
+
+    // 单独对全屏素材（layout === 'full'）聚组检查组间回图呼吸 ≥2.5s，避免中间插一张 frame 卡漏报
+    var fullBlocks = [];
+    media.filter(function (m) { return m.layout === 'full'; }).forEach(function (m) {
+      var prevF = fullBlocks.length ? fullBlocks[fullBlocks.length - 1] : null;
+      if (prevF && m.t0 - prevF.t1 <= 0.2 + 1e-6) {
+        prevF.items.push(m);
+        if (m.t1 > prevF.t1) prevF.t1 = m.t1;
+      } else {
+        fullBlocks.push({ t0: m.t0, t1: m.t1, items: [m] });
+      }
+    });
+    for (var fi = 1; fi < fullBlocks.length; fi++) {
+      var mapGap = fullBlocks[fi].t0 - fullBlocks[fi - 1].t1;
+      if (mapGap > 0.2 + 1e-6 && mapGap < 2.5 - 1e-6) {
+        issues.push('两段全屏素材间仅回地图 ' + fmtSec(mapGap, 2.5) + ' 秒（' + fullBlocks[fi - 1].t1.toFixed(1) + '–' + fullBlocks[fi].t0.toFixed(1) + 's），建议至少留 2.5 秒地图主舞台呼吸');
+      }
+    }
 
     for (var i = 1; i < media.length; i++) {
       if (media[i].src && media[i].src === media[i - 1].src && media[i].t0 - media[i - 1].t1 < 0.5) {
@@ -410,50 +456,97 @@
       }
     }
 
-    // P0-1a：离开地图主舞台连续时长检查（全屏实拍 media[layout=full] + story.panoramas）
+    // P0-1a：地图主舞台总占比预算（精确并集）+ 单次连续离场时长上限（全屏素材 + story.panoramas）
     var awaySpans = [];
-    media.forEach(function (m) { if (m.layout === 'full') awaySpans.push([m.t0, m.t1]); });
+    media.forEach(function (m) {
+      if (m.layout === 'full') awaySpans.push([Math.max(0, m.t0), dur > 0 ? Math.min(dur, m.t1) : m.t1]);
+    });
     if (story && Array.isArray(story.panoramas)) {
       story.panoramas.forEach(function (p) {
-        if (p && isNum(p.t0) && isNum(p.t1) && p.t1 > p.t0) awaySpans.push([p.t0, p.t1]);
+        if (p && isNum(p.t0) && isNum(p.t1) && p.t1 > p.t0) {
+          awaySpans.push([Math.max(0, p.t0), dur > 0 ? Math.min(dur, p.t1) : p.t1]);
+        }
       });
     }
     if (awaySpans.length) {
+      if (dur > 0) {
+        var exactAway = mergeIntervals(awaySpans, 1e-6).reduce(function (acc, sp) { return acc + (sp[1] - sp[0]); }, 0);
+        var mapShare = Math.max(0, 1 - exactAway / dur);
+        var minMapShare = pack.genre === 'current' ? 0.50 : 0.65;
+        if (mapShare < minMapShare - 1e-6) {
+          issues.push('地图主舞台总占比仅 ' + (mapShare * 100).toFixed(1) + '%（全屏素材与全景合计占 ' + ((exactAway / dur) * 100).toFixed(1) + '%），低于建议下限 ' + Math.round(minMapShare * 100) + '%，请压缩非地图画面时长');
+        }
+      }
       var awayLimit = (dur > 0 && dur <= 45) ? 4.5 : 6.0;
       mergeIntervals(awaySpans, 0.2).forEach(function (sp) {
         var span = sp[1] - sp[0];
         if (span > awayLimit + 1e-6) {
-          issues.push('连续离开地图主舞台 ' + span.toFixed(1) + ' 秒（' + sp[0].toFixed(1) + '–' + sp[1].toFixed(1) + 's），超过建议上限 ' + awayLimit.toFixed(1) + ' 秒，建议及时切回地图');
+          issues.push('连续离开地图主舞台 ' + fmtSec(span, awayLimit) + ' 秒（' + sp[0].toFixed(1) + '–' + sp[1].toFixed(1) + 's），超过建议上限 ' + awayLimit.toFixed(1) + ' 秒，建议及时切回地图');
         }
       });
     }
 
-    // P0-1b：开头 4 秒只做一件事（避免前 4 秒同时塞入 ≥4 个并发视觉事件）
-    var openCount = 0;
-    calls.forEach(function (c) { if (isNum(c.t0) && c.t0 < 4 - 1e-6) openCount++; });
-    ovs.forEach(function (o) { if (isNum(o.t0) && o.t0 < 4 - 1e-6) openCount++; });
-    bubs.forEach(function (b) { if (isNum(b.t0) && b.t0 < 4 - 1e-6) openCount++; });
-    media.forEach(function (m) { if (isNum(m.t0) && m.t0 < 4 - 1e-6) openCount++; });
+    // P0-1b：开头 4 秒只做一件事（半开区间 [t0, t1) 扫描最大并发视觉事件，同刻先结束再开始）
+    var openEvs = [];
+    function addOpenSpan(a, b) {
+      if (!isNum(a) || a >= 4 - 1e-6) return;
+      var s0 = Math.max(0, a);
+      var s1 = isNum(b) && b > s0 ? Math.min(4, b) : Math.min(4, s0 + 0.8);
+      if (s1 > s0 + 1e-6) {
+        openEvs.push([s0, 1]);
+        openEvs.push([s1, -1]);
+      }
+    }
+    calls.forEach(function (c) { if (c) addOpenSpan(c.t0, c.t1); });
+    ovs.forEach(function (o) { if (o) addOpenSpan(o.t0, o.t1); });
+    bubs.forEach(function (b) { if (b) addOpenSpan(b.t0, b.t1); });
+    media.forEach(function (m) { if (m) addOpenSpan(m.t0, m.t1); });
     if (story) {
       (story.routes || []).forEach(function (r) {
-        if (r && Array.isArray(r.draw) && isNum(r.draw[0]) && r.draw[0] < 4 - 1e-6) openCount++;
+        if (r && Array.isArray(r.draw) && isNum(r.draw[0])) addOpenSpan(r.draw[0], r.draw[1]);
       });
       (story.markers || []).forEach(function (mk) {
-        if (mk && isNum(mk.t0) && mk.t0 < 4 - 1e-6) openCount++;
+        if (mk && isNum(mk.t0)) addOpenSpan(mk.t0, mk.t1);
       });
     }
-    if (openCount >= 4) {
-      issues.push('开头 4 秒内同时堆了 ' + openCount + ' 个视觉事件，建议前 4 秒只立 1 个核心锚点，避免信息过载');
+    openEvs.sort(function (a, b) { return a[0] !== b[0] ? (a[0] - b[0]) : (a[1] - b[1]); });
+    var curConc = 0, maxConc = 0;
+    openEvs.forEach(function (ev) { curConc += ev[1]; if (curConc > maxConc) maxConc = curConc; });
+    if (maxConc >= 4) {
+      issues.push('开头 4 秒内最大同时并发 ' + maxConc + ' 个视觉事件，建议前 4 秒只立 1 个核心锚点，避免信息过载');
     }
 
-    // P0-1c：防死屏检查（联合 story 时生效：任意连续 >5.5s 无视觉变化则告警）
-    if (story && dur >= 10) {
+    // P0-1c：防死屏检查（联合 story 且片长 > 5.5s 时生效：纳入真实移镜区间与内容进出，连续 >5.5s 无视觉变化则告警）
+    if (story && dur > 5.5 + 1e-6) {
       var visTs = [0, dur];
       function addT(v) { if (isNum(v) && v >= 0 && v <= dur) visTs.push(v); }
-      (story.shots || []).forEach(function (s) { if (s) addT(s.t); });
+      function sameCam(a, b) {
+        if (!a || !b) return false;
+        var ca = Array.isArray(a.center) ? a.center : [0, 0];
+        var cb = Array.isArray(b.center) ? b.center : [0, 0];
+        return Math.abs(ca[0] - cb[0]) < 1e-4 && Math.abs(ca[1] - cb[1]) < 1e-4 &&
+          Math.abs((a.zoom || 0) - (b.zoom || 0)) < 1e-3 &&
+          Math.abs((a.pitch || 0) - (b.pitch || 0)) < 1e-2 &&
+          Math.abs((a.bearing || 0) - (b.bearing || 0)) < 1e-2;
+      }
+      var sShots = (story.shots || []).filter(function (s) { return s && isNum(s.t); }).slice().sort(function (a, b) { return a.t - b.t; });
+      for (var si2 = 0; si2 < sShots.length; si2++) {
+        var curS = sShots[si2];
+        var prevS = si2 > 0 ? sShots[si2 - 1] : null;
+        if (!prevS || !sameCam(prevS, curS)) addT(curS.t);
+        if (prevS && !curS.cut && !sameCam(prevS, curS)) {
+          var mv = isNum(curS.move) ? curS.move : Math.min(1.4, curS.t - prevS.t);
+          var mvStart = Math.max(prevS.t, curS.t - mv);
+          addT(mvStart);
+          for (var mt = mvStart + 3.0; mt < curS.t - 0.3; mt += 3.0) addT(mt);
+        }
+        if (prevS && (isNum(prevS.push) && Math.abs(prevS.push) > 1e-3 || isNum(prevS.tilt) && Math.abs(prevS.tilt) > 1e-2)) {
+          for (var pt = prevS.t + 3.0; pt < curS.t - 0.3; pt += 3.0) addT(pt);
+        }
+      }
       (story.beats || []).forEach(function (b) { if (b) addT(b.t); });
-      (story.markers || []).forEach(function (mk) { if (mk) addT(mk.t0); });
-      (story.cards || []).forEach(function (cd) { if (cd) addT(cd.t0); });
+      (story.markers || []).forEach(function (mk) { if (mk) { addT(mk.t0); addT(mk.t1); } });
+      (story.cards || []).forEach(function (cd) { if (cd) { addT(cd.t0); addT(cd.t1); } });
       (story.panoramas || []).forEach(function (p) { if (p) { addT(p.t0); addT(p.t1); } });
       (story.routes || []).forEach(function (r) {
         if (r && Array.isArray(r.draw) && isNum(r.draw[0]) && isNum(r.draw[1])) {
@@ -462,9 +555,9 @@
           for (var rt = r.draw[0] + 3.5; rt < r.draw[1] - 0.5; rt += 3.5) addT(rt);
         }
       });
-      calls.forEach(function (c) { if (c) addT(c.t0); });
-      ovs.forEach(function (o) { if (o) addT(o.t0); });
-      bubs.forEach(function (b) { if (b) addT(b.t0); });
+      calls.forEach(function (c) { if (c) { addT(c.t0); addT(c.t1); } });
+      ovs.forEach(function (o) { if (o) { addT(o.t0); addT(o.t1); } });
+      bubs.forEach(function (b) { if (b) { addT(b.t0); addT(b.t1); } });
       media.forEach(function (m) { if (m) { addT(m.t0); addT(m.t1); } });
       shots.forEach(function (s) { if (s) addT(s.t0); });
       (pack.chapters || []).forEach(function (ch) { if (ch) addT(ch.t0); });
@@ -472,7 +565,7 @@
       for (var vi = 1; vi < visTs.length; vi++) {
         var gap = visTs[vi] - visTs[vi - 1];
         if (gap > 5.5 + 1e-6) {
-          issues.push('画面在 ' + visTs[vi - 1].toFixed(1) + '–' + visTs[vi].toFixed(1) + 's 连续 ' + gap.toFixed(1) + ' 秒无视觉变化（死屏风险），建议补一个镜头推进、标注或卡片');
+          issues.push('画面在 ' + visTs[vi - 1].toFixed(1) + '–' + visTs[vi].toFixed(1) + 's 连续 ' + fmtSec(gap, 5.5) + ' 秒无视觉变化（死屏风险），建议补一个镜头推进、标注或卡片');
         }
       }
     }
@@ -483,7 +576,7 @@
     ovs.forEach(function (o) { if (o && o.hero) heroCount++; });
     if (heroCount > 1) {
       issues.push('全片标了 ' + heroCount + ' 处 hero: true，建议只保留 1 处最重高潮镜头');
-    } else if (heroCount === 0 && dur >= 15 && (story || (calls.length + ovs.length >= 3))) {
+    } else if (heroCount === 0 && dur >= 12 && (story || (calls.length + ovs.length >= 3))) {
       issues.push('全片未标 hero: true 最重一镜（建议在全片唯一高潮金句或 verdict 结论卡上标 hero: true，拉开轻重层级）');
     }
 
@@ -534,6 +627,7 @@
           errs.push('callouts[' + i + ']：t0/t1 不合法');
         }
         if (c.style && CALLOUT_STYLES.indexOf(c.style) < 0) errs.push('callouts[' + i + ']：未知 style ' + c.style);
+        if (c.hero != null && typeof c.hero !== 'boolean') errs.push('callouts[' + i + ']：hero 必须是布尔值');
         if (c.style === 'timeline' && (!Array.isArray(c.nodes) || !c.nodes.length)) {
           errs.push('callouts[' + i + ']：timeline 必须提供 nodes');
         } else if (c.style !== 'timeline' && !c.text) {
@@ -592,8 +686,12 @@
           if (!ov.left || !ov.right) errs.push('overlays[' + ov.id + ']：versus 必须提供 left 与 right');
           if (ov.win != null && ov.win !== 'left' && ov.win !== 'right') errs.push('overlays[' + ov.id + ']：win 只能是 left / right');
         }
-        if (ov.kind === 'chain' && (!Array.isArray(ov.steps) || ov.steps.length < 2)) {
-          errs.push('overlays[' + ov.id + ']：chain 必须提供至少 2 条 steps');
+        if (ov.hero != null && typeof ov.hero !== 'boolean') {
+          errs.push('overlays[' + ov.id + ']：hero 必须是布尔值');
+        }
+        if (ov.kind === 'chain') {
+          if (!Array.isArray(ov.steps) || ov.steps.length < 2) errs.push('overlays[' + ov.id + ']：chain 必须提供至少 2 条 steps');
+          else if (ov.steps.length > 5) errs.push('overlays[' + ov.id + ']：chain steps 不宜超过 5 步');
         }
         if (ov.kind === 'verdict' && !ov.title && !ov.stat && !ov.text) {
           errs.push('overlays[' + ov.id + ']：verdict 必须提供 title / stat / text 之一');
@@ -601,14 +699,37 @@
         if (ov.kind === 'newspile' && (!Array.isArray(ov.items) || !ov.items.length)) {
           errs.push('overlays[' + ov.id + ']：newspile 必须提供 items');
         }
-        if (ov.kind === 'share' && !isNum(ov.value) && (!Array.isArray(ov.segments) || !ov.segments.length)) {
-          errs.push('overlays[' + ov.id + ']：share 必须提供数值 value 或 segments');
+        if (ov.kind === 'share') {
+          if (!isNum(ov.value) && (!Array.isArray(ov.segments) || !ov.segments.length)) {
+            errs.push('overlays[' + ov.id + ']：share 必须提供数值 value 或 segments');
+          }
+          if (ov.value != null && (!isNum(ov.value) || ov.value < 0 || ov.value > 100)) {
+            errs.push('overlays[' + ov.id + ']：share.value 应在 0–100');
+          }
         }
         if (ov.kind === 'rank' && (!Array.isArray(ov.items) || !ov.items.length)) {
           errs.push('overlays[' + ov.id + ']：rank 必须提供 items');
         }
-        if (ov.kind === 'line' && (!Array.isArray(ov.data) || ov.data.length < 2)) {
-          errs.push('overlays[' + ov.id + ']：line 必须提供至少 2 个 data 数据点');
+        if (ov.kind === 'line') {
+          if (!Array.isArray(ov.data) || ov.data.length < 2) {
+            errs.push('overlays[' + ov.id + ']：line 必须提供至少 2 个 data 数据点');
+          } else {
+            var maxIdx = ov.data.length - 1;
+            if (Array.isArray(ov.bands)) {
+              ov.bands.forEach(function (bd, bi) {
+                if (!bd || !Number.isInteger(bd.from) || !Number.isInteger(bd.to) || bd.from < 0 || bd.to < bd.from || bd.to > maxIdx) {
+                  errs.push('overlays[' + ov.id + '].bands[' + bi + ']：from/to 必须是 0..' + maxIdx + ' 的整数且 from <= to');
+                }
+              });
+            }
+            if (Array.isArray(ov.marks)) {
+              ov.marks.forEach(function (mk, mi) {
+                if (!mk || !Number.isInteger(mk.index) || mk.index < 0 || mk.index > maxIdx) {
+                  errs.push('overlays[' + ov.id + '].marks[' + mi + ']：index 必须是 0..' + maxIdx + ' 的整数');
+                }
+              });
+            }
+          }
         }
         if (ov.kind === 'ask' && (!Array.isArray(ov.lines) || !ov.lines.length) && !ov.title && !ov.text) {
           errs.push('overlays[' + ov.id + ']：ask 必须提供 lines / title / text 之一');
@@ -616,14 +737,37 @@
         if (ov.kind === 'voices' && (!Array.isArray(ov.items) || !ov.items.length)) {
           errs.push('overlays[' + ov.id + ']：voices 必须提供 items');
         }
-        if (ov.kind === 'graph' && (!Array.isArray(ov.nodes) || ov.nodes.length < 2)) {
-          errs.push('overlays[' + ov.id + ']：graph 必须提供至少 2 个 nodes');
+        if (ov.kind === 'graph') {
+          if (!Array.isArray(ov.nodes) || ov.nodes.length < 2) {
+            errs.push('overlays[' + ov.id + ']：graph 必须提供至少 2 个 nodes');
+          } else {
+            var gIds = {};
+            ov.nodes.forEach(function (nd, ni) {
+              if (!nd || !nd.id) errs.push('overlays[' + ov.id + '].nodes[' + ni + ']：缺 id');
+              else if (gIds[nd.id]) errs.push('overlays[' + ov.id + '].nodes id 重复：' + nd.id);
+              else gIds[nd.id] = true;
+              if (!nd || !isNum(nd.x) || nd.x < 0 || nd.x > 100 || !isNum(nd.y) || nd.y < 0 || nd.y > 100) {
+                errs.push('overlays[' + ov.id + '].nodes[' + ni + ']：x/y 应在 0–100');
+              }
+            });
+            if (Array.isArray(ov.edges)) {
+              ov.edges.forEach(function (eg, ei) {
+                if (!eg || !gIds[eg.from] || !gIds[eg.to]) {
+                  errs.push('overlays[' + ov.id + '].edges[' + ei + ']：from/to 必须引用已存在的 node.id');
+                }
+              });
+            }
+          }
         }
-        if (ov.kind === 'wall' && (!Array.isArray(ov.cards) || ov.cards.length < 2)) {
-          errs.push('overlays[' + ov.id + ']：wall 必须提供至少 2 张 cards');
+        if (ov.kind === 'wall') {
+          if (!Array.isArray(ov.cards) || ov.cards.length < 2) errs.push('overlays[' + ov.id + ']：wall 必须提供至少 2 张 cards');
+          else if (ov.cards.length > 4) errs.push('overlays[' + ov.id + ']：wall cards 不宜超过 4 张');
         }
-        if (ov.kind === 'tree' && (!ov.root || !ov.root.label)) {
-          errs.push('overlays[' + ov.id + ']：tree 必须提供 root.label');
+        if (ov.kind === 'tree') {
+          if (!ov.root || !ov.root.label) errs.push('overlays[' + ov.id + ']：tree 必须提供 root.label');
+          else if (!Array.isArray(ov.root.children) || !ov.root.children.length) {
+            errs.push('overlays[' + ov.id + ']：tree.root 必须提供至少 1 个 children 分支');
+          }
         }
       });
     }
@@ -657,6 +801,10 @@
     }
 
     if (pack.pip != null && typeof pack.pip === 'object') {
+      if (pack.pip.morph != null && typeof pack.pip.morph !== 'boolean') errs.push('pip.morph 必须是布尔值');
+      if (pack.pip.widthPct != null && (!isNum(pack.pip.widthPct) || pack.pip.widthPct < 0.12 || pack.pip.widthPct > 0.45)) {
+        errs.push('pip.widthPct 应在 0.12–0.45');
+      }
       if (pack.pip.position && PIP_POSITIONS.indexOf(pack.pip.position) < 0) {
         errs.push('pip.position 只能是 tr / br / bl / tl');
       }
@@ -730,6 +878,9 @@
             }
             if (!hl || !Array.isArray(hl.rect) || hl.rect.length !== 4 || hl.rect.some(function (v) { return !isNum(v) || v < 0; })) {
               errs.push(tag + '.highlights[' + hi + ']：rect 必须是 4 个非负数 [x,y,w,h]');
+            }
+            if (hl && hl.spot != null && typeof hl.spot !== 'boolean') {
+              errs.push(tag + '.highlights[' + hi + ']：spot 必须是布尔值');
             }
           });
         }
@@ -1054,8 +1205,8 @@
     '.mp-talk-slot{position:relative;height:86%;aspect-ratio:3/3.4;border-radius:calc(var(--mp-u)*14);overflow:hidden;' +
     'border:calc(var(--mp-u)*2) solid rgba(244,197,66,.35);background:#251f1b;box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.5)}' +
     '.mp-talk-slot video,.mp-talk-slot img{width:100%;height:100%;object-fit:cover;display:block}' +
-    // full 模式悬浮口播小窗
-    '.mp-pip{position:absolute;display:none;z-index:8;overflow:hidden;border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);' +
+    // full 模式悬浮口播小窗（与 window / morph 统一 border-box 与 3u 金边，保证 0.4s 变形落点零像素跳变）
+    '.mp-pip{position:absolute;display:none;z-index:8;overflow:hidden;box-sizing:border-box;border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);' +
     'background:#1b1612;box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
     '.mp-pip[data-shape=rounded]{border-radius:calc(var(--mp-u)*16)}.mp-pip[data-shape=circle]{border-radius:50%}' +
     '.mp-pip[data-pos=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*84)}' +
@@ -1094,7 +1245,8 @@
     '.mp-media-hl{position:absolute;box-sizing:border-box;background:rgba(255,224,71,.54);mix-blend-mode:multiply;' +
     'border-radius:calc(var(--mp-u)*3);border-bottom:calc(var(--mp-u)*2.5) solid rgba(217,119,6,.8)}' +
     '.mp-media-label{position:absolute;left:0;top:0;z-index:3;padding:calc(var(--mp-u)*4) calc(var(--mp-u)*12);' +
-    'background:rgba(20,15,12,.82);border-left:calc(var(--mp-u)*3.5) solid #ffd447;color:#f8eed8;font-weight:800;font-size:calc(var(--mp-u)*17);letter-spacing:.04em;' +
+    'background:rgba(20,15,12,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
+    'border-left:calc(var(--mp-u)*3.5) solid #ffd447;color:#f8eed8;font-weight:800;font-size:calc(var(--mp-u)*17);letter-spacing:.04em;' +
     'box-shadow:0 calc(var(--mp-u)*3) calc(var(--mp-u)*10) rgba(0,0,0,.38)}' +
     '.mp-media-credit{position:absolute;right:0;bottom:0;z-index:3;max-width:88%;padding:calc(var(--mp-u)*2) calc(var(--mp-u)*8);' +
     'background:rgba(16,12,9,.62);color:rgba(245,235,214,.78);font-size:calc(var(--mp-u)*13);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -1103,13 +1255,10 @@
     '.mp-media[data-layout=full] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-u)*48 + var(--mp-safe-b,0px));border-radius:calc(var(--mp-u)*4)}' +
     '.mp-split .mp-media[data-layout=full],.mp-split .mp-media[data-layout=backdrop]{bottom:36%}' +
     '.mp-split .mp-media[data-layout=frame]{top:32%;height:40%}' +
-    // 数字人展示形态：window 竖窗（3:4.6 纪录片黄金人像比例，不拉成长条也不挡底部对比/因果卡）+ 0.4s 平滑变形壳 morph
-    '.mp-presenter-window{position:absolute;top:calc(var(--mp-u)*112);height:calc(var(--mp-u)*560);max-height:calc(100% - var(--mp-u)*340 - var(--mp-safe-b,0px));width:34%;z-index:8;background:#1b1612;overflow:hidden;display:none;' +
-    'border:calc(var(--mp-u)*2.5) solid rgba(244,197,66,.8);border-radius:calc(var(--mp-u)*14);box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
-    '.mp-presenter-window[data-side=right]{right:calc(var(--mp-u)*22)}' +
-    '.mp-presenter-window[data-side=left]{left:calc(var(--mp-u)*22)}' +
-    '.mp-split .mp-presenter-window{top:calc(var(--mp-u)*86);height:calc(var(--mp-u)*420)}' +
-    '.mp-presenter-morph{position:absolute;display:none;z-index:8;overflow:hidden;background:#1b1612;' +
+    // 数字人展示形态：window 竖窗（3:4.6 纪录片黄金人像比例，坐标与尺寸统一由 presenterSpecAt 输出，零跳变）+ 0.4s 平滑变形壳 morph
+    '.mp-presenter-window{position:absolute;box-sizing:border-box;z-index:8;background:#1b1612;overflow:hidden;display:none;' +
+    'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);border-radius:calc(var(--mp-u)*14);box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
+    '.mp-presenter-morph{position:absolute;box-sizing:border-box;display:none;z-index:8;overflow:hidden;background:#1b1612;' +
     'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
     '.mp-presenter-window .mp-talk-slot,.mp-pip .mp-talk-slot,.mp-presenter-morph .mp-talk-slot{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:transparent}' +
     // 通用趣味人物小气泡贴纸 bubbles[]（适配任意历史/地理/现代主题，零外图纯矢量）
@@ -1940,18 +2089,49 @@
         }
         voicesRefs = { items: vItems, deny: denyEl };
       } else if (ov.kind === 'graph') {
-        var gw = 460, gh = 224;
+        function estTextW(str, fs) {
+          var s = String(str || ''), acc = 0;
+          for (var ci = 0; ci < s.length; ci++) acc += s.charCodeAt(ci) > 255 ? fs : fs * 0.58;
+          return acc;
+        }
+        function fitSvgText(str, maxW, baseFs, minFs) {
+          var w0 = estTextW(str, baseFs);
+          if (w0 <= maxW) return { fs: baseFs, lines: [str] };
+          var scaled = Math.max(minFs, Math.floor((baseFs * maxW) / Math.max(1, w0) * 10) / 10);
+          if (estTextW(str, scaled) <= maxW) return { fs: scaled, lines: [str] };
+          // 超长文本自动折成 2 行，避免冲出节点框
+          var mid = Math.ceil(str.length / 2);
+          var l1 = str.slice(0, mid), l2 = str.slice(mid);
+          var w2 = Math.max(estTextW(l1, minFs), estTextW(l2, minFs));
+          var fs2 = w2 <= maxW ? minFs : Math.max(7.5, Math.floor((minFs * maxW) / Math.max(1, w2) * 10) / 10);
+          return { fs: fs2, lines: [l1, l2] };
+        }
+        var gw = 460, gh = 228;
         var gUid = 'mpgr' + (++svgUidCounter);
         var nodeMap = {};
         var gNodes = (ov.nodes || []).map(function (nd, idx) {
-          var cx = 56 + (clamp01(nd.x / 100) * (gw - 112));
-          var cy = 34 + (clamp01(nd.y / 100) * (gh - 68));
-          var nw = Math.min(132, Math.max(82, String(nd.label || '').length * 15 + 26));
-          var nh = nd.sub ? 44 : 32;
-          var obj = { id: nd.id, idx: idx, cx: cx, cy: cy, w: nw, h: nh, raw: nd };
+          var labelStr = String(nd.label || '');
+          var subStr = String(nd.sub || '');
+          var nw = Math.min(168, Math.max(84, Math.ceil(Math.max(estTextW(labelStr, 12.5), estTextW(subStr, 9.5))) + 20));
+          var lblFit = fitSvgText(labelStr, nw - 12, 12.5, 9.5);
+          var subFit = subStr ? fitSvgText(subStr, nw - 12, 9.5, 8) : null;
+          var nh = (lblFit.lines.length > 1 ? 12 : 0) + (subFit ? (subFit.lines.length > 1 ? 50 : 44) : 34);
+          var padX = nw * 0.5 + 8;
+          var padY = nh * 0.5 + 8;
+          var cx = padX + (clamp01(nd.x / 100) * Math.max(20, gw - padX * 2));
+          var cy = padY + (clamp01(nd.y / 100) * Math.max(20, gh - padY * 2));
+          var obj = { id: nd.id, idx: idx, cx: cx, cy: cy, w: nw, h: nh, raw: nd, lblFit: lblFit, subFit: subFit };
           nodeMap[nd.id] = obj;
           return obj;
         });
+        function rectBorderPoint(nd, ux, uy, margin) {
+          var hw = nd.w * 0.5 + margin;
+          var hh = nd.h * 0.5 + margin;
+          var tx = Math.abs(ux) > 1e-4 ? hw / Math.abs(ux) : 1e9;
+          var ty = Math.abs(uy) > 1e-4 ? hh / Math.abs(uy) : 1e9;
+          var k = Math.min(tx, ty);
+          return [nd.cx + ux * k, nd.cy + uy * k];
+        }
         var edgesHtml = '';
         var edgeMeta = [];
         (ov.edges || []).forEach(function (eg, eIdx) {
@@ -1960,17 +2140,23 @@
           var dx = b.cx - a.cx, dy = b.cy - a.cy;
           var dist = Math.hypot(dx, dy) || 1;
           var ux = dx / dist, uy = dy / dist;
-          var sx = a.cx + ux * (a.w * 0.42), sy = a.cy + uy * (a.h * 0.48);
-          var ex = b.cx - ux * (b.w * 0.44), ey = b.cy - uy * (b.h * 0.50);
           var bend = isNum(eg.bend) ? eg.bend : 0;
-          var mx = (sx + ex) * 0.5 - uy * bend * dist * 0.34;
-          var my = (sy + ey) * 0.5 + ux * bend * dist * 0.34;
+          var ctrlX = (a.cx + b.cx) * 0.5 - uy * bend * dist * 0.34;
+          var ctrlY = (a.cy + b.cy) * 0.5 + ux * bend * dist * 0.34;
+          // 沿真实贝塞尔首尾切线计算矩形外沿精确交点 + 箭头留白，确保箭头绝不被节点矩形遮挡
+          var sdx = ctrlX - a.cx, sdy = ctrlY - a.cy;
+          var sLen = Math.hypot(sdx, sdy) || 1;
+          var pStart = rectBorderPoint(a, sdx / sLen, sdy / sLen, eg.both ? 7 : 3);
+          var edx = ctrlX - b.cx, edy = ctrlY - b.cy;
+          var eLen = Math.hypot(edx, edy) || 1;
+          var pEnd = rectBorderPoint(b, edx / eLen, edy / eLen, 7);
+          var sx = pStart[0], sy = pStart[1], ex = pEnd[0], ey = pEnd[1];
           var ec = colorOf(eg.color, eg.style === 'dashed' ? '#ff6b61' : '#ffd447');
           var midId = gUid + '_m' + eIdx;
-          var pathD = 'M' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1);
-          var lx = (sx + 2 * mx + ex) * 0.25;
-          var ly = (sy + 2 * my + ey) * 0.25;
-          var lblW = eg.label ? (String(eg.label).length * 11 + 14) : 0;
+          var pathD = 'M' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q' + ctrlX.toFixed(1) + ' ' + ctrlY.toFixed(1) + ' ' + ex.toFixed(1) + ' ' + ey.toFixed(1);
+          var lx = (sx + 2 * ctrlX + ex) * 0.25;
+          var ly = (sy + 2 * ctrlY + ey) * 0.25;
+          var lblW = eg.label ? (Math.ceil(estTextW(eg.label, 10.5)) + 14) : 0;
           edgesHtml += '<defs><marker id="' + midId + '" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">' +
             '<path d="M0,1 L9,5 L0,9 z" fill="' + ec + '"/></marker></defs>' +
             '<g class="mp-gr-edge" data-idx="' + eIdx + '" opacity="0">' +
@@ -1987,14 +2173,23 @@
         gNodes.forEach(function (nd) {
           var nc = colorOf(nd.raw.color, nd.raw.hl ? '#ffd447' : '#6488b0');
           var fillBg = nd.raw.hl ? 'rgba(255,212,71,0.18)' : 'rgba(30,24,19,0.94)';
+          var lblY0 = nd.subFit ? (nd.cy - (nd.lblFit.lines.length > 1 ? 10 : 3)) : (nd.cy - (nd.lblFit.lines.length > 1 ? 3 : -4));
+          var lblSvg = nd.lblFit.lines.map(function (ln, li) {
+            return '<text x="' + nd.cx.toFixed(1) + '" y="' + (lblY0 + li * (nd.lblFit.fs + 2)).toFixed(1) + '" text-anchor="middle" fill="' + (nd.raw.hl ? '#ffd447' : '#fff8ec') + '" font-size="' + nd.lblFit.fs + '" font-weight="900">' + escXml(ln) + '</text>';
+          }).join('');
+          var subSvg = '';
+          if (nd.subFit) {
+            var subY0 = nd.cy + (nd.lblFit.lines.length > 1 ? 14 : 12);
+            subSvg = nd.subFit.lines.map(function (ln, li) {
+              return '<text x="' + nd.cx.toFixed(1) + '" y="' + (subY0 + li * (nd.subFit.fs + 1.5)).toFixed(1) + '" text-anchor="middle" fill="rgba(245,235,214,0.74)" font-size="' + nd.subFit.fs + '" font-weight="700">' + escXml(ln) + '</text>';
+            }).join('');
+          }
           nodesHtml += '<g class="mp-gr-node" data-id="' + escXml(nd.id) + '" data-idx="' + nd.idx + '" opacity="0">' +
             '<rect x="' + (nd.cx - nd.w * 0.5).toFixed(1) + '" y="' + (nd.cy - nd.h * 0.5).toFixed(1) + '" width="' + nd.w.toFixed(1) + '" height="' + nd.h.toFixed(1) + '" rx="7" fill="' + fillBg + '" stroke="' + nc + '" stroke-width="' + (nd.raw.hl ? '2.4' : '1.7') + '"/>' +
-            '<text x="' + nd.cx.toFixed(1) + '" y="' + (nd.raw.sub ? (nd.cy - 2) : (nd.cy + 4.5)).toFixed(1) + '" text-anchor="middle" fill="' + (nd.raw.hl ? '#ffd447' : '#fff8ec') + '" font-size="13" font-weight="900">' + escXml(nd.raw.label) + '</text>' +
-            (nd.raw.sub ? ('<text x="' + nd.cx.toFixed(1) + '" y="' + (nd.cy + 13).toFixed(1) + '" text-anchor="middle" fill="rgba(245,235,214,0.72)" font-size="10" font-weight="700">' + escXml(nd.raw.sub) + '</text>') : '') +
-            '</g>';
+            lblSvg + subSvg + '</g>';
         });
         var grDiv = document.createElement('div');
-        grDiv.innerHTML = '<svg class="mp-graph-svg" viewBox="0 0 ' + gw + ' ' + gh + '" xmlns="http://www.w3.org/2000/svg">' + edgesHtml + nodesHtml + '</svg>';
+        grDiv.innerHTML = '<svg class="mp-graph-svg" viewBox="0 0 ' + gw + ' ' + gh + '" xmlns="http://www.w3.org/2000/svg">' + nodesHtml + edgesHtml + '</svg>';
         var grSvg = grDiv.firstChild;
         box.appendChild(grSvg);
         graphRefs = {
@@ -2020,34 +2215,52 @@
         box.appendChild(wGrid);
         wallRefs = { cards: wEls, focus: Array.isArray(ov.focus) ? ov.focus : null };
       } else if (ov.kind === 'tree') {
-        var tw = 460, th = 216;
+        function estTW(str, fs) {
+          var s = String(str || ''), acc = 0;
+          for (var ci = 0; ci < s.length; ci++) acc += s.charCodeAt(ci) > 255 ? fs : fs * 0.58;
+          return acc;
+        }
+        function fitTreeText(str, maxW, baseFs, minFs) {
+          var s = String(str || '');
+          var w0 = estTW(s, baseFs);
+          if (w0 <= maxW) return { fs: baseFs, lines: [s] };
+          var scaled = Math.max(minFs, Math.floor((baseFs * maxW) / Math.max(1, w0) * 10) / 10);
+          if (estTW(s, scaled) <= maxW) return { fs: scaled, lines: [s] };
+          var mid = Math.ceil(s.length / 2);
+          var l1 = s.slice(0, mid), l2 = s.slice(mid);
+          var w2 = Math.max(estTW(l1, minFs), estTW(l2, minFs));
+          var fs2 = w2 <= maxW ? minFs : Math.max(7.2, Math.floor((minFs * maxW) / Math.max(1, w2) * 10) / 10);
+          return { fs: fs2, lines: [l1, l2] };
+        }
+        var tw = 460, th = 224;
         var rootNd = ov.root || { label: '' };
         var lvl1 = Array.isArray(rootNd.children) ? rootNd.children : [];
         var hasLvl2 = lvl1.some(function (c) { return Array.isArray(c.children) && c.children.length; });
-        var yLevels = hasLvl2 ? [28, 108, 186] : [44, 152];
+        var yLevels = hasLvl2 ? [30, 112, 192] : [46, 156];
         var tNodes = [];
         var tEdges = [];
-        // 计算叶子权重以分配水平槽位
         var leafUnits = lvl1.map(function (c) { return Math.max(1, (Array.isArray(c.children) ? c.children.length : 0)); });
         var totalLeaves = Math.max(1, leafUnits.reduce(function (a, b) { return a + b; }, 0));
-        var padX2 = 16;
+        var padX2 = 12;
         var usableW = tw - padX2 * 2;
-        var rootObj = { level: 0, cx: tw * 0.5, cy: yLevels[0], w: 146, h: rootNd.sub ? 40 : 32, raw: rootNd };
+        var rootW = Math.min(240, Math.max(146, Math.ceil(estTW(rootNd.label, 12.5)) + 24));
+        var rootObj = { level: 0, cx: tw * 0.5, cy: yLevels[0], w: rootW, h: rootNd.sub ? 42 : 34, raw: rootNd };
         tNodes.push(rootObj);
         var cursor = 0;
         lvl1.forEach(function (c1, i1) {
           var span = leafUnits[i1];
           var cx1 = padX2 + ((cursor + span * 0.5) / totalLeaves) * usableW;
-          var w1 = Math.min(132, Math.max(76, (usableW / Math.max(2, lvl1.length)) - 14));
-          var h1 = (c1.sub || c1.value) ? 40 : 30;
+          var slotW1 = (span / totalLeaves) * usableW - 10;
+          var w1 = Math.min(180, Math.max(74, slotW1));
+          var h1 = (c1.sub || c1.value) ? 44 : 34;
           var n1 = { level: 1, cx: cx1, cy: yLevels[1], w: w1, h: h1, raw: c1 };
           tNodes.push(n1);
           tEdges.push({ level: 1, from: rootObj, to: n1, op: c1.op || '' });
           var ch2 = Array.isArray(c1.children) ? c1.children : [];
           ch2.forEach(function (c2, i2) {
             var cx2 = padX2 + ((cursor + i2 + 0.5) / totalLeaves) * usableW;
-            var w2 = Math.min(108, Math.max(58, (usableW / totalLeaves) - 8));
-            var h2 = (c2.sub || c2.value) ? 38 : 28;
+            var w2 = Math.min(126, Math.max(58, (usableW / totalLeaves) - 8));
+            var h2 = (c2.sub || c2.value) ? 42 : 32;
             var n2 = { level: 2, cx: cx2, cy: yLevels[2], w: w2, h: h2, raw: c2 };
             tNodes.push(n2);
             tEdges.push({ level: 2, from: n1, to: n2, op: c2.op || '' });
@@ -2073,11 +2286,20 @@
           var stroke = colorOf(nd.raw.color, isRoot ? '#ffd447' : (nd.level === 1 ? '#e2b453' : '#6488b0'));
           var fill = isRoot ? 'rgba(255,212,71,0.18)' : (nd.level === 1 ? 'rgba(34,27,22,0.95)' : 'rgba(24,20,17,0.92)');
           var subTxt = nd.raw.value || nd.raw.sub || '';
+          var baseFs = nd.level === 2 ? 11 : 12.5;
+          var lf = fitTreeText(nd.raw.label, nd.w - 10, baseFs, 8.5);
+          var sf = subTxt ? fitTreeText(subTxt, nd.w - 10, 9.5, 7.5) : null;
+          var ly0 = sf ? (nd.cy - (lf.lines.length > 1 ? 9 : 3)) : (nd.cy - (lf.lines.length > 1 ? 3 : -4));
+          var lblHtml = lf.lines.map(function (ln, li) {
+            return '<text x="' + nd.cx.toFixed(1) + '" y="' + (ly0 + li * (lf.fs + 1.5)).toFixed(1) + '" text-anchor="middle" fill="' + (isRoot ? '#ffd447' : '#fff8ec') + '" font-size="' + lf.fs + '" font-weight="900">' + escXml(ln) + '</text>';
+          }).join('');
+          var subHtml = sf ? sf.lines.map(function (ln, li) {
+            var sy0 = nd.cy + (lf.lines.length > 1 ? 13 : 12);
+            return '<text x="' + nd.cx.toFixed(1) + '" y="' + (sy0 + li * (sf.fs + 1.2)).toFixed(1) + '" text-anchor="middle" fill="' + (nd.raw.value ? '#ffd447' : 'rgba(245,235,214,0.74)') + '" font-size="' + sf.fs + '" font-weight="800">' + escXml(ln) + '</text>';
+          }).join('') : '';
           tNodeHtml += '<g class="mp-tr-node" data-lvl="' + nd.level + '" data-idx="' + idx + '" opacity="0">' +
             '<rect x="' + (nd.cx - nd.w * 0.5).toFixed(1) + '" y="' + (nd.cy - nd.h * 0.5).toFixed(1) + '" width="' + nd.w.toFixed(1) + '" height="' + nd.h.toFixed(1) + '" rx="6" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (isRoot ? '2.2' : '1.5') + '"/>' +
-            '<text x="' + nd.cx.toFixed(1) + '" y="' + (subTxt ? (nd.cy - 2) : (nd.cy + 4.5)).toFixed(1) + '" text-anchor="middle" fill="' + (isRoot ? '#ffd447' : '#fff8ec') + '" font-size="' + (nd.level === 2 ? '11' : '12.5') + '" font-weight="900">' + escXml(nd.raw.label) + '</text>' +
-            (subTxt ? ('<text x="' + nd.cx.toFixed(1) + '" y="' + (nd.cy + 12).toFixed(1) + '" text-anchor="middle" fill="' + (nd.raw.value ? '#ffd447' : 'rgba(245,235,214,0.74)') + '" font-size="10" font-weight="800">' + escXml(subTxt) + '</text>') : '') +
-            '</g>';
+            lblHtml + subHtml + '</g>';
         });
         var trDiv = document.createElement('div');
         trDiv.innerHTML = '<svg class="mp-tree-svg" viewBox="0 0 ' + tw + ' ' + th + '" xmlns="http://www.w3.org/2000/svg">' + tEdgeHtml + tNodeHtml + '</svg>';
@@ -2184,25 +2406,28 @@
       rootEl.appendChild(box);
       var rawPrefix = String(m.src || '').replace(/\/?$/, '/');
       var prefix = opts.baseUrl ? new URL(rawPrefix, opts.baseUrl).href : rawPrefix;
-      // 相邻全屏素材（gap <= 0.15s）接缝处默认零闪动硬切，防止切镜瞬间露出底层地图或黑帧
+      // 相邻全屏素材（gap <= 0.15s）接缝处默认零闪动硬切，正间隙由 effectiveMediaSpan 延长前镜填平
+      var effSpan = effectiveMediaSpan(allMedia, m);
       var hardIn = m.transition === 'cut' || (m.layout === 'full' && allMedia.some(function (o) {
-        return o && o !== m && o.layout === 'full' && Math.abs(m.t0 - o.t1) <= 0.15;
+        return o && o !== m && o.layout === 'full' && Math.abs(m.t0 - o.t1) <= 0.15 + 1e-6;
       }));
       var hardOut = m.transition === 'cut' || (m.layout === 'full' && allMedia.some(function (o) {
-        return o && o !== m && o.layout === 'full' && Math.abs(o.t0 - m.t1) <= 0.15;
+        return o && o !== m && o.layout === 'full' && Math.abs(o.t0 - m.t1) <= 0.15 + 1e-6;
       }));
       return {
         m: m, el: box, stage: stage, imgWrap: imgWrap, img: img,
         lastFrame: 0, prefix: prefix, flexBox: flexBox, effFit: effFit,
-        hlRefs: hlRefs, spotEl: spotEl, hardIn: hardIn, hardOut: hardOut,
+        hlRefs: hlRefs, spotEl: spotEl, effSpan: effSpan, hardIn: hardIn, hardOut: hardOut,
+        usedNatW: 0, usedNatH: 0,
       };
     });
 
-    // 6. 口播区 / 数字人（兼容旧 split 底区·悬浮窗；pip.shots[] 支持 split/pip/window）
+    // 6. 口播区 / 数字人（兼容旧 split 底区·悬浮窗；pip.shots[] 支持 split/pip/window；显式禁用优先级最高）
+    var pipDisabled = isPipDisabled(pack, opts.pip);
     var pipCfg = pack.pip ? Object.assign({}, pack.pip) : {};
     if (opts.pip != null) pipCfg.enabled = !!opts.pip;
-    var hasShots = Array.isArray(pipCfg.shots) && pipCfg.shots.length > 0;
-    var shotModes = hasShots ? pipCfg.shots.map(function (s) { return s.mode; }) : [];
+    var hasShots = !pipDisabled && Array.isArray(pipCfg.shots) && pipCfg.shots.length > 0;
+    var shotModes = hasShots ? pipShotsOf(pack).map(function (s) { return s.mode; }) : [];
     var pipVideo = null;
     var pipImage = null;
     var pipSlot = null;
@@ -2223,11 +2448,14 @@
         if (s.t1 < pack.duration) morphCuts.push(s.t1);
       });
     }
-    allMedia.forEach(function (m) {
-      if (m && m.layout === 'full') {
-        if (m.t0 > 0) morphCuts.push(m.t0);
-        if (m.t1 < pack.duration) morphCuts.push(m.t1);
-      }
+    // 合并相邻全屏素材（gap <= 0.15s）后只在外边界加 morph 切点，避免硬切接缝触发圆窗反复变形
+    var mergedFullCuts = mergeIntervals(
+      allMedia.filter(function (m) { return m && m.layout === 'full'; }).map(function (m) { return [m.t0, m.t1]; }),
+      0.15 + 1e-6
+    );
+    mergedFullCuts.forEach(function (sp) {
+      if (sp[0] > 0) morphCuts.push(sp[0]);
+      if (sp[1] < pack.duration) morphCuts.push(sp[1]);
     });
     morphCuts.sort(function (a, b) { return a - b; });
     morphCuts = morphCuts.filter(function (v, idx, arr) { return idx === 0 || v - arr[idx - 1] > 0.02; });
@@ -2304,31 +2532,27 @@
       setPresenterMedia(firstSrc);
     }
 
-    var needTalkZone = (layout === 'split' && pipCfg.enabled !== false) || shotModes.indexOf('split') >= 0;
+    var needTalkZone = !pipDisabled && ((layout === 'split') || shotModes.indexOf('split') >= 0);
     if (needTalkZone) {
       talkZoneEl = el('div', 'mp-talk-zone');
       rootEl.appendChild(talkZoneEl);
     }
     var hasFullMedia = Array.isArray(pack.media) && pack.media.some(function (m) { return m && m.layout === 'full'; });
-    var needPipBox = (layout !== 'split' && pipCfg.enabled) || shotModes.indexOf('pip') >= 0
-      || (hasFullMedia && !!pack.pip && pipCfg.enabled !== false);
+    var needPipBox = !pipDisabled && (
+      (layout !== 'split' && pipCfg.enabled) ||
+      shotModes.indexOf('pip') >= 0 ||
+      (hasFullMedia && (layout === 'split' || hasShots || pipCfg.enabled))
+    );
     if (needPipBox) {
       pipBoxEl = el('div', 'mp-pip');
-      var shape0 = pipCfg.shape || 'rounded';
-      var pos0 = pipCfg.position || 'tr';
-      var widthPct0 = pipCfg.widthPct || 0.22;
-      pipBoxEl.setAttribute('data-shape', shape0);
-      pipBoxEl.setAttribute('data-pos', pos0);
-      pipBoxEl.style.width = Math.round(widthPct0 * w) + 'px';
-      pipBoxEl.style.height = (shape0 === 'circle' ? Math.round(widthPct0 * w) : Math.round(widthPct0 * w * 1.22)) + 'px';
       rootEl.appendChild(pipBoxEl);
     }
-    if (shotModes.indexOf('window') >= 0) {
+    if (!pipDisabled && shotModes.indexOf('window') >= 0) {
       windowBoxEl = el('div', 'mp-presenter-window');
       windowBoxEl.setAttribute('data-side', pipCfg.side || 'right');
       rootEl.appendChild(windowBoxEl);
     }
-    var anyPresenter = needTalkZone || needPipBox || shotModes.indexOf('window') >= 0;
+    var anyPresenter = !pipDisabled && (needTalkZone || needPipBox || shotModes.indexOf('window') >= 0);
     if (anyPresenter) {
       if (morphEnabled && morphCuts.length) {
         morphBoxEl = el('div', 'mp-presenter-morph');
@@ -2355,14 +2579,20 @@
       if (!map || curPanoramaAlpha >= 0.34) return;
       var box = map.getBoundingClientRect();
       var occupied = [];
+      var presenterRects = [];
       container.querySelectorAll('.mp-ov,.mp-bub,.mp-call,.mp-topic,.mp-banner,.mp-pip,.mp-presenter-window,.mp-presenter-morph,.ms-era-badge,.ms-card,.mp-cap-wrap').forEach(function (node) {
         var rect = node.getBoundingClientRect();
-        if (rect.width && rect.height) occupied.push(rect);
+        if (rect.width && rect.height) {
+          occupied.push(rect);
+          if (node.classList.contains('mp-pip') || node.classList.contains('mp-presenter-window') || node.classList.contains('mp-presenter-morph')) {
+            presenterRects.push(rect);
+          }
+        }
       });
       var labels = Array.from(map.querySelectorAll('.ms-label,.ms-reg-label,.ms-ruler-label')).filter(function (node) {
         return node.style.visibility !== 'hidden';
       });
-      labels.forEach(function (node) { node.style.translate = ''; node.style.flexDirection = ''; });
+      labels.forEach(function (node) { node.style.translate = ''; node.style.flexDirection = ''; node.style.opacity = ''; });
       var items = labels.map(function (node) {
         var point = node.classList.contains('ms-label') && !['geo', 'region'].includes(node.dataset.tier);
         return { node: node, rect: node.getBoundingClientRect(), point: point,
@@ -2373,8 +2603,10 @@
         var anchor = item.point ? (left ? r.right - 5 : r.left + 5) : (r.left + r.right) / 2;
         if (!r.width || anchor < box.left || anchor > box.right || r.bottom < box.top || r.top > box.bottom) return;
         var flip = (left ? 1 : -1) * (r.width - 10);
-        var shifts = item.point ? [[0,0],[flip,0]] : [[0,0]];
         var step = r.height + 7;
+        var shifts = item.point
+          ? [[0,0], [flip,0], [0,-step], [0,step], [flip,-step], [flip,step], [0,-2*step], [0,2*step]]
+          : [[0,0]];
         for (var k = 1; k <= (item.point ? 0 : 4); k++) {
           shifts.push([0,k * step],[0,-k * step]);
           shifts.push([k * 24,0],[-k * 24,0]);
@@ -2390,13 +2622,21 @@
           occupied.push(rect);
           return;
         }
+        // 所有避让候选耗尽时，若仍与主持人窗重叠则收起，避免标签半截压在人像下
+        var hitsPresenter = presenterRects.some(function (b) {
+          return r.left < b.right + 2 && r.right > b.left - 2 && r.top < b.bottom + 2 && r.bottom > b.top - 2;
+        });
+        if (hitsPresenter) {
+          node.style.opacity = '0';
+          return;
+        }
         occupied.push(r);
       });
     }
 
     function render(t, extra) {
       t = Math.max(0, Math.min(pack.duration, t));
-      rootEl.classList.toggle('mp-split', layoutAt(pack, t, layout) === 'split');
+      rootEl.classList.toggle('mp-split', layoutAt(pack, t, layout, opts.pip) === 'split');
       if (extra && extra.panoramaAlpha != null) setPanoramaAlpha(extra.panoramaAlpha);
       var hideInPanorama = pack.hideCardsInPanorama !== false;
       var cardPanoramaAlpha = hideInPanorama ? (1 - curPanoramaAlpha) : 1;
@@ -2431,13 +2671,14 @@
         var enter = c.hero ? easeOutCubic((t - c.t0) / 0.30) : easeOutBack((t - c.t0) / 0.28);
         var exit = (c.t1 < pack.duration && t > c.t1 - 0.18) ? clamp01((c.t1 - t) / 0.18) : 1;
         m.el.style.opacity = clamp01(enter * exit).toFixed(3);
-        if (m.style === 'stamp') {
+        if (c.hero) {
+          var scH = (1.12 - 0.12 * enter).toFixed(3);
+          var rotH = m.style === 'stamp' ? (c.rotate != null ? c.rotate : -7) : 0;
+          m.el.style.transform = 'translateX(-50%)' + (rotH ? (' rotate(' + rotH + 'deg)') : '') + ' scale(' + scH + ')';
+        } else if (m.style === 'stamp') {
           var sc = (1.32 - 0.32 * easeOutCubic((t - c.t0) / 0.22)).toFixed(3);
           var rot = c.rotate != null ? c.rotate : -7;
           m.el.style.transform = 'translateX(-50%) rotate(' + rot + 'deg) scale(' + sc + ')';
-        } else if (c.hero) {
-          var scH = (1.12 - 0.12 * enter).toFixed(3);
-          m.el.style.transform = 'translateX(-50%) scale(' + scH + ')';
         } else {
           var sc2 = (0.86 + 0.14 * enter).toFixed(3);
           m.el.style.transform = 'translateX(-50%) scale(' + sc2 + ')';
@@ -2578,7 +2819,7 @@
           var revealW = m.lineRefs.x0 + (m.lineRefs.width - m.lineRefs.x0) * lnP;
           if (m.lineRefs.clipRect) m.lineRefs.clipRect.setAttribute('width', revealW.toFixed(1));
           m.lineRefs.marks.forEach(function (mk) {
-            var mp2 = clamp01((lnP - mk.frac + 0.08) / 0.16);
+            var mp2 = clamp01((lnP - mk.frac * 0.88) / 0.12);
             if (mk.el) mk.el.setAttribute('opacity', mp2.toFixed(3));
           });
         }
@@ -2660,14 +2901,14 @@
         m.av.style.transform = 'translateY(' + bob + 'px)';
       });
 
-      // 实拍/档案素材层：按时间显示照片/档案/帧序列，支持硬切与荧光笔划重点
+      // 实拍/档案素材层：按有效时间窗显示照片/档案/帧序列，支持硬切、contain/cover 精确坐标映射与聚光灯平滑过渡
       mediaMounts.forEach(function (mm) {
         var m = mm.m;
-        var on = inWindow(t, m.t0, m.t1, pack.duration) && cardPanoramaAlpha > 0.03;
+        var on = inWindow(t, mm.effSpan[0], mm.effSpan[1], pack.duration) && cardPanoramaAlpha > 0.03;
         mm.el.style.display = on ? 'flex' : 'none';
         if (!on) return;
         var enter = mm.hardIn ? 1 : easeOutCubic((t - m.t0) / 0.25);
-        var exit = mm.hardOut ? 1 : ((m.t1 < pack.duration && t > m.t1 - 0.18) ? clamp01((m.t1 - t) / 0.18) : 1);
+        var exit = mm.hardOut ? 1 : ((mm.effSpan[1] < pack.duration && t > mm.effSpan[1] - 0.18) ? clamp01((mm.effSpan[1] - t) / 0.18) : 1);
         mm.el.style.opacity = (enter * exit * cardPanoramaAlpha).toFixed(3);
         if (m.kind === 'clip') {
           var idx = mediaFrameAt(m, t);
@@ -2676,21 +2917,32 @@
             mm.img.src = mm.prefix + String(idx).padStart(4, '0') + '.' + (m.ext || 'jpg');
           }
         }
-        // 荧光笔划重点：按原图比例拟合 imgWrap 盒，确保 rect 像素坐标与文字零偏移对齐
+        // 荧光笔划重点：按原图比例拟合 imgWrap 盒（contain 与 cover 均精确对齐），确保 rect 像素坐标零偏移
         if (mm.hlRefs.length) {
-          var iw = (Array.isArray(m.imgSize) && m.imgSize[0]) || mm.img.naturalWidth || 1600;
-          var ih = (Array.isArray(m.imgSize) && m.imgSize[1]) || mm.img.naturalHeight || 1000;
-          var sw = mm.stage.clientWidth || w;
-          var sh = mm.stage.clientHeight || h;
-          if (mm.effFit !== 'cover' && sw > 0 && sh > 0 && iw > 0 && ih > 0) {
+          mm.usedNatW = mm.img.naturalWidth || 0;
+          mm.usedNatH = mm.img.naturalHeight || 0;
+          var iw = (Array.isArray(m.imgSize) && m.imgSize[0]) || mm.usedNatW || 1600;
+          var ih = (Array.isArray(m.imgSize) && m.imgSize[1]) || mm.usedNatH || 1000;
+          var stRect = mm.stage.getBoundingClientRect ? mm.stage.getBoundingClientRect() : null;
+          var sw = (stRect && stRect.width > 0 ? Math.floor(stRect.width) : mm.stage.clientWidth) || w;
+          var sh = (stRect && stRect.height > 0 ? Math.floor(stRect.height) : mm.stage.clientHeight) || h;
+          mm.usedStageW = sw;
+          mm.usedStageH = sh;
+          if (sw > 0 && sh > 0 && iw > 0 && ih > 0) {
             var rw, rh;
-            if (sw / sh > iw / ih) { rh = sh; rw = sh * (iw / ih); }
-            else { rw = sw; rh = sw / (iw / ih); }
-            mm.imgWrap.style.width = Math.round(rw) + 'px';
-            mm.imgWrap.style.height = Math.round(rh) + 'px';
+            if (mm.effFit === 'cover') {
+              if (sw / sh > iw / ih) { rw = sw; rh = sw / (iw / ih); }
+              else { rh = sh; rw = sh * (iw / ih); }
+            } else {
+              if (sw / sh > iw / ih) { rh = sh; rw = sh * (iw / ih); }
+              else { rw = sw; rh = sw / (iw / ih); }
+            }
+            mm.imgWrap.style.width = Math.floor(rw) + 'px';
+            mm.imgWrap.style.height = Math.floor(rh) + 'px';
+            mm.imgWrap.style.flex = 'none';
             mm.img.style.objectFit = 'fill';
           }
-          var activeSpot = null;
+          var spotList = [];
           mm.hlRefs.forEach(function (hr) {
             var r = hr.hl.rect;
             var norm = r[0] <= 1.001 && r[1] <= 1.001 && r[2] <= 1.001 && r[3] <= 1.001;
@@ -2709,17 +2961,24 @@
               var hp = easeOutCubic((t - hr.hl.t0) / Math.max(0.15, hr.hl.t1 - hr.hl.t0));
               hr.el.style.opacity = '1';
               hr.el.style.clipPath = 'inset(0 ' + ((1 - hp) * 100).toFixed(2) + '% 0 0)';
-              if (hr.hl.spot) activeSpot = { lx: lx, ly: ly, lw: lw, lh: lh, p: hp };
+              if (hr.hl.spot) spotList.push({ lx: lx, ly: ly, lw: lw, lh: lh, p: hp });
             }
           });
           if (mm.spotEl) {
-            if (activeSpot) {
+            if (spotList.length) {
+              var curSp = spotList[spotList.length - 1];
+              var prevSp = spotList.length > 1 ? spotList[spotList.length - 2] : null;
+              var spX = prevSp ? (prevSp.lx + (curSp.lx - prevSp.lx) * curSp.p) : curSp.lx;
+              var spY = prevSp ? (prevSp.ly + (curSp.ly - prevSp.ly) * curSp.p) : curSp.ly;
+              var spW = prevSp ? (prevSp.lw + (curSp.lw - prevSp.lw) * curSp.p) : curSp.lw;
+              var spH = prevSp ? (prevSp.lh + (curSp.lh - prevSp.lh) * curSp.p) : curSp.lh;
+              var spOp = prevSp ? 1 : curSp.p;
               var padX = 0.8, padY = 0.8;
-              mm.spotEl.style.left = Math.max(0, activeSpot.lx - padX).toFixed(2) + '%';
-              mm.spotEl.style.top = Math.max(0, activeSpot.ly - padY).toFixed(2) + '%';
-              mm.spotEl.style.width = Math.min(100, activeSpot.lw + padX * 2).toFixed(2) + '%';
-              mm.spotEl.style.height = Math.min(100, activeSpot.lh + padY * 2).toFixed(2) + '%';
-              mm.spotEl.style.opacity = activeSpot.p.toFixed(3);
+              mm.spotEl.style.left = Math.max(0, spX - padX).toFixed(2) + '%';
+              mm.spotEl.style.top = Math.max(0, spY - padY).toFixed(2) + '%';
+              mm.spotEl.style.width = Math.min(100, spW + padX * 2).toFixed(2) + '%';
+              mm.spotEl.style.height = Math.min(100, spH + padY * 2).toFixed(2) + '%';
+              mm.spotEl.style.opacity = spOp.toFixed(3);
             } else {
               mm.spotEl.style.opacity = '0';
             }
@@ -2733,12 +2992,10 @@
         }
       });
 
-      // 数字人 / 口播：pip.shots[] 多形态 + 0.4s 确定性平滑变形 morph
-      // 全屏实拍（media layout:"full"）在播期间，主持人自动缩到右上角圆窗；实拍结束按原形态恢复。
-      if (pipSlot) {
-        var shot = hasShots ? pipShotAt(pack, t) : null;
-        var fullMediaOn = !!mediaFullAt(pack, t);
+      // 数字人 / 口播：统一由 presenterSpecAt 输出几何尺寸，保证稳态与 0.4s morph 落点零像素偏移、切回 split 零闪空
+      if (pipSlot && !pipDisabled) {
         var specCfg = { baseLayout: layout, width: w, height: h, unit: unit, safePx: safePx, pipOverride: opts.pip };
+        var curSpec = presenterSpecAt(pack, t, specCfg);
         var morphActive = false;
         if (morphBoxEl && morphEnabled && morphCuts.length) {
           for (var mi = morphCuts.length - 1; mi >= 0; mi--) {
@@ -2767,9 +3024,11 @@
                 if (windowBoxEl) windowBoxEl.style.display = 'none';
                 if (talkZoneEl) {
                   if (nextSp.mode === 'split') {
+                    // 进入 split 时地图已切至 64%，底区保持实底不透明避免底部露出 36% 空黑底
                     talkZoneEl.style.display = 'flex';
-                    talkZoneEl.style.opacity = mp.toFixed(3);
+                    talkZoneEl.style.opacity = '1';
                   } else if (prevSp.mode === 'split') {
+                    // 离开 split 时地图已展开 100%，底区柔和淡出露出下方活地图
                     talkZoneEl.style.display = 'flex';
                     talkZoneEl.style.opacity = (1 - mp).toFixed(3);
                   } else {
@@ -2791,19 +3050,26 @@
         if (!morphActive) {
           if (morphBoxEl) morphBoxEl.style.display = 'none';
           if (talkZoneEl) talkZoneEl.style.opacity = '1';
-          if (hasShots) {
-            var autoPip = !!(fullMediaOn && shot);
-            var activeMode = shot ? (autoPip ? 'pip' : shot.mode) : '';
+          if (!curSpec) {
+            if (talkZoneEl) talkZoneEl.style.display = 'none';
+            if (pipBoxEl) pipBoxEl.style.display = 'none';
+            if (windowBoxEl) windowBoxEl.style.display = 'none';
+            pipSlot.style.display = 'none';
+            pipTime = 0;
+          } else {
+            var activeMode = curSpec.mode;
             if (talkZoneEl) talkZoneEl.style.display = activeMode === 'split' ? 'flex' : 'none';
             if (pipBoxEl) {
               if (activeMode === 'pip') {
-                var sh = autoPip ? 'circle' : ((shot && shot.shape) || pipCfg.shape || 'rounded');
-                var ps = autoPip ? 'tr' : ((shot && shot.position) || pipCfg.position || 'tr');
-                var wp = autoPip ? 0.22 : ((shot && shot.widthPct) || pipCfg.widthPct || 0.22);
-                pipBoxEl.setAttribute('data-shape', sh);
-                pipBoxEl.setAttribute('data-pos', ps);
-                pipBoxEl.style.width = Math.round(wp * w) + 'px';
-                pipBoxEl.style.height = (sh === 'circle' ? Math.round(wp * w) : Math.round(wp * w * 1.22)) + 'px';
+                pipBoxEl.setAttribute('data-shape', curSpec.shape || 'rounded');
+                pipBoxEl.setAttribute('data-pos', curSpec.pos || 'tr');
+                pipBoxEl.style.left = curSpec.left + 'px';
+                pipBoxEl.style.top = curSpec.top + 'px';
+                pipBoxEl.style.right = 'auto';
+                pipBoxEl.style.bottom = 'auto';
+                pipBoxEl.style.width = curSpec.width + 'px';
+                pipBoxEl.style.height = curSpec.height + 'px';
+                pipBoxEl.style.borderRadius = curSpec.radius + 'px';
                 pipBoxEl.style.display = 'block';
               } else {
                 pipBoxEl.style.display = 'none';
@@ -2811,55 +3077,26 @@
             }
             if (windowBoxEl) {
               if (activeMode === 'window') {
-                var winW = (shot && isNum(shot.widthPct)) ? shot.widthPct : (isNum(pipCfg.widthPct) ? pipCfg.widthPct : 0.34);
-                windowBoxEl.setAttribute('data-side', (shot && shot.side) || pipCfg.side || 'right');
-                windowBoxEl.style.width = Math.round(winW * w) + 'px';
+                windowBoxEl.setAttribute('data-side', curSpec.side || 'right');
+                windowBoxEl.style.left = curSpec.left + 'px';
+                windowBoxEl.style.top = curSpec.top + 'px';
+                windowBoxEl.style.right = 'auto';
+                windowBoxEl.style.bottom = 'auto';
+                windowBoxEl.style.width = curSpec.width + 'px';
+                windowBoxEl.style.height = curSpec.height + 'px';
+                windowBoxEl.style.borderRadius = curSpec.radius + 'px';
                 windowBoxEl.style.display = 'block';
               } else {
                 windowBoxEl.style.display = 'none';
               }
             }
-            if (shot) {
-              var wantParent = activeMode === 'split' ? talkZoneEl : activeMode === 'window' ? windowBoxEl : (pipBoxEl || talkZoneEl || rootEl);
-              if (wantParent && slotEl.parentNode !== wantParent) wantParent.appendChild(slotEl);
-              setPresenterMedia(shot.src || pipCfg.src);
-              pipSlot.style.display = 'block';
-              pipTime = presenterTimeAt(pack, shot, t);
-              syncPresenter();
-            } else {
-              pipSlot.style.display = 'none';
-              pipTime = 0;
-            }
-          } else {
-            var p0 = pipCfg.t0 != null ? pipCfg.t0 : 0;
-            var p1 = pipCfg.t1 != null ? pipCfg.t1 : pack.duration;
-            var showLegacy = inWindow(t, p0, p1, pack.duration);
-            var autoLegacy = !!(fullMediaOn && showLegacy);
-            if (autoLegacy && pipBoxEl) {
-              if (talkZoneEl) talkZoneEl.style.display = 'none';
-              pipBoxEl.setAttribute('data-shape', 'circle');
-              pipBoxEl.setAttribute('data-pos', 'tr');
-              pipBoxEl.style.width = Math.round(0.22 * w) + 'px';
-              pipBoxEl.style.height = Math.round(0.22 * w) + 'px';
-              pipBoxEl.style.display = 'block';
-              if (slotEl && slotEl.parentNode !== pipBoxEl) pipBoxEl.appendChild(slotEl);
-            } else {
-              if (talkZoneEl) talkZoneEl.style.display = 'flex';
-              if (pipBoxEl) {
-                var shapeL = pipCfg.shape || 'rounded';
-                var posL = pipCfg.position || 'tr';
-                var wpL = pipCfg.widthPct || 0.22;
-                pipBoxEl.setAttribute('data-shape', shapeL);
-                pipBoxEl.setAttribute('data-pos', posL);
-                pipBoxEl.style.width = Math.round(wpL * w) + 'px';
-                pipBoxEl.style.height = (shapeL === 'circle' ? Math.round(wpL * w) : Math.round(wpL * w * 1.22)) + 'px';
-                pipBoxEl.style.display = layout === 'split' ? 'none' : 'block';
-              }
-              var homeL = layout === 'split' ? (talkZoneEl || rootEl) : (pipBoxEl || rootEl);
-              if (slotEl && homeL && slotEl.parentNode !== homeL) homeL.appendChild(slotEl);
-            }
-            pipSlot.style.display = showLegacy ? 'block' : 'none';
-            pipTime = Math.max(0, Math.min(t, p1) - p0);
+            var wantParent = activeMode === 'split' ? talkZoneEl : activeMode === 'window' ? windowBoxEl : (pipBoxEl || talkZoneEl || rootEl);
+            if (wantParent && slotEl.parentNode !== wantParent) wantParent.appendChild(slotEl);
+            setPresenterMedia((curSpec.shot && curSpec.shot.src) || pipCfg.src);
+            pipSlot.style.display = 'block';
+            pipTime = hasShots
+              ? presenterTimeAt(pack, curSpec.shot, t)
+              : Math.max(0, Math.min(t, pipCfg.t1 != null ? pipCfg.t1 : pack.duration) - (pipCfg.t0 != null ? pipCfg.t0 : 0));
             syncPresenter();
           }
         }
@@ -2873,30 +3110,64 @@
       mediaMounts.forEach(function (mm) {
         if (mm.el.style.display === 'none') return;
         var img = mm.img;
-        if (img.complete && img.naturalWidth > 0) {
-          if (img.decode) waits.push(img.decode().catch(function () {}));
+        var label = '素材加载失败：' + (mm.m.id || '') + ' (' + (mm.m.src || '') + ')';
+        if (img.complete) {
+          if (img.naturalWidth > 0) {
+            if (img.decode) waits.push(img.decode().catch(function () {}));
+            return;
+          }
+          waits.push(Promise.reject(new Error(label)));
           return;
         }
-        waits.push(new Promise(function (resolve) {
+        waits.push(new Promise(function (resolve, reject) {
           var done = false;
-          function finish() {
+          var timer = setTimeout(function () { finish(new Error('素材加载超时：' + (mm.m.id || '') + ' (' + (mm.m.src || '') + ')')); }, 8000);
+          function finish(err) {
             if (done) return;
             done = true;
-            img.removeEventListener('load', finish);
-            img.removeEventListener('error', finish);
-            resolve();
+            clearTimeout(timer);
+            img.removeEventListener('load', onLoad);
+            img.removeEventListener('error', onErr);
+            if (err) reject(err);
+            else resolve();
           }
-          img.addEventListener('load', finish);
-          img.addEventListener('error', finish);
-          setTimeout(finish, 8000);
+          function onLoad() {
+            if (img.naturalWidth > 0) {
+              if (img.decode) img.decode().then(function () { finish(); }, function () { finish(); });
+              else finish();
+            } else {
+              finish(new Error(label));
+            }
+          }
+          function onErr() { finish(new Error(label)); }
+          img.addEventListener('load', onLoad);
+          img.addEventListener('error', onErr);
         }));
       });
       return Promise.all(waits);
     }
 
+    var fontsSettled = false;
     async function seek(t, extra) {
       render(t, extra);
       await waitMediaFrames();
+      if (!fontsSettled && typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+        if (document.fonts.status !== 'loaded') {
+          await Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 4000); })]);
+        }
+        fontsSettled = document.fonts.status === 'loaded';
+      }
+      // 省略 imgSize 的档案图首次解码或字体就绪后，若真实宽高或舞台高度发生变化立即重排一次，确保首次与回拖像素完全一致
+      var needRelayout = mediaMounts.some(function (mm) {
+        if (mm.el.style.display === 'none' || !mm.hlRefs.length) return false;
+        var sr = mm.stage.getBoundingClientRect ? mm.stage.getBoundingClientRect() : null;
+        var curSw = (sr && sr.width > 0 ? Math.floor(sr.width) : mm.stage.clientWidth) || 0;
+        var curSh = (sr && sr.height > 0 ? Math.floor(sr.height) : mm.stage.clientHeight) || 0;
+        return (mm.img.naturalWidth || 0) !== mm.usedNatW ||
+          (mm.img.naturalHeight || 0) !== mm.usedNatH ||
+          curSw !== mm.usedStageW || curSh !== mm.usedStageH;
+      });
+      if (needRelayout) render(t, extra);
       if (pipVideo) await waitPresenterFrame();
       if (pipImage) {
         if (!imageReady) imageReady = pipImage.decode();
@@ -2919,7 +3190,7 @@
     return {
       pack: pack,
       layout: layout,
-      layoutAt: function (t) { return layoutAt(pack, t, layout); },
+      layoutAt: function (t) { return layoutAt(pack, t, layout, opts.pip); },
       duration: pack.duration,
       rootEl: rootEl,
       setPanoramaAlpha: setPanoramaAlpha,

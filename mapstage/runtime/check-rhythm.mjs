@@ -14,15 +14,40 @@ const args = process.argv.slice(2);
 const allowWarnings = args.includes('--allow-warnings');
 let storyFile = '';
 let file = '';
+const usage = '用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--allow-warnings]';
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--allow-warnings') continue;
-  if (a === '--story' && i + 1 < args.length) { storyFile = args[++i]; continue; }
-  if (a.startsWith('--story=')) { storyFile = a.slice('--story='.length); continue; }
-  if (!a.startsWith('--') && !file) file = a;
+  if (a === '--story') {
+    const next = args[i + 1];
+    if (!next || next.startsWith('--')) {
+      console.error('参数错误：--story 必须提供 story.json 路径\n' + usage);
+      process.exit(2);
+    }
+    storyFile = args[++i];
+    continue;
+  }
+  if (a.startsWith('--story=')) {
+    const val = a.slice('--story='.length).trim();
+    if (!val) {
+      console.error('参数错误：--story= 不能为空\n' + usage);
+      process.exit(2);
+    }
+    storyFile = val;
+    continue;
+  }
+  if (a.startsWith('--')) {
+    console.error('未知参数：' + a + '\n' + usage);
+    process.exit(2);
+  }
+  if (!file) file = a;
+  else {
+    console.error('多余参数：' + a + '\n' + usage);
+    process.exit(2);
+  }
 }
 if (!file) {
-  console.error('用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--allow-warnings]');
+  console.error(usage);
   process.exit(2);
 }
 const abs = path.resolve(file);

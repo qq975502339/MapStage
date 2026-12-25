@@ -680,6 +680,12 @@
     var secR = document.createElement('div');
     secR.className = 'meta-sec';
     secR.innerHTML = '<div class="meta-sec-hd"><span>导演节奏自检' + (state.story ? '（联合）' : '') + '</span><small>' + (pack.genre === 'current' ? '时事类(≤50%)' : '历史/地理类(≤35%)') + '</small></div>';
+    if (state.story && isFinite(state.story.duration) && isFinite(pack.duration) && Math.abs(state.story.duration - pack.duration) > 1.0) {
+      var dw = document.createElement('div');
+      dw.className = 'rhy-warn';
+      dw.textContent = '⚠ 时长差异：story 为 ' + state.story.duration.toFixed(1) + 's，pack 为 ' + pack.duration.toFixed(1) + 's，当前审片条按 pack 时长截取。';
+      secR.appendChild(dw);
+    }
     if (!issues.length) {
       var ok = document.createElement('div');
       ok.className = 'rhy-ok';
@@ -939,8 +945,14 @@
     setPlaying(false);
     closeComposer();
     function assetUrl(p) { return /^(\/|https?:)/.test(p) ? p : ('/' + p); }
-    var pack = proj.pack ? await (await fetch(assetUrl(proj.pack))).json() : null;
-    var story = proj.story ? await (await fetch(assetUrl(proj.story))).json() : null;
+    async function fetchJsonStrict(p, label) {
+      var u = assetUrl(p);
+      var res = await fetch(u);
+      if (!res.ok) throw new Error(label + ' 加载失败（HTTP ' + res.status + '）：' + u);
+      return res.json();
+    }
+    var pack = proj.pack ? await fetchJsonStrict(proj.pack, 'pack.json') : null;
+    var story = proj.story ? await fetchJsonStrict(proj.story, 'story.json') : null;
     if (request !== loadId) return;
     state.project = proj;
     state.pack = pack;
