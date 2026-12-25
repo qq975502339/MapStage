@@ -272,8 +272,8 @@
       var winW = (shot && isNum(shot.widthPct)) ? shot.widthPct : (isNum(pipCfg.widthPct) ? pipCfg.widthPct : 0.34);
       var side = (shot && shot.side) || pipCfg.side || 'right';
       var ww = Math.round(winW * w);
-      var wtop = Math.round(unit * 112);
-      var maxH = Math.max(120, Math.round(h - safePx - unit * 340));
+      var wtop = Math.round(unit * 172);
+      var maxH = Math.max(120, Math.round(h - safePx - unit * 400));
       var wh = Math.min(Math.round(ww * (4.6 / 3)), Math.round(unit * 560), maxH);
       var wleft = side === 'left' ? Math.round(unit * 22) : Math.round(w - unit * 22 - ww);
       return { mode: 'window', side: side, left: wleft, top: wtop, width: ww, height: wh, radius: Math.round(unit * 14), autoPip: false, shot: shot };
