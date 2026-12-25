@@ -92,7 +92,7 @@ node mapstage/runtime/sourcing/snap_news.mjs jobs.json [只截的id…]
 - 先拼联系表、出 3–4 张关键样帧，方向确认后再做整片。
 - `pack.media[]` 字段：`id / kind(clip|photo|doc) / src / frames / fps / t0 / t1 / layout(frame|full|backdrop|pip) / transition(fade|cut) / fit / zoom / ax / ay / masthead / imgSize / highlights / label / credit / source / license`。
 - **档案/新闻截图荧光笔划重点（`kind: "doc"`）**：直接消费 `snap_news.mjs` 导出的截图与 `.boxes.json` 坐标；配 `masthead`（报头，如 `"1896 · 圣彼得堡公报"`）、`imgSize: [w, h]`（对应 `.boxes.json` 的 `cssW × cssH`，如 `[1600, 1000]`）与 `highlights: [{ t0, t1, rect: [x,y,w,h], color?, spot?: true }]`，引擎在 `contain`/`cover` 下均按原图比例零偏移对齐，随 `t` 从左到右扫出荧光笔高亮（`spot: true` 开启聚光灯压暗四周原文，多条聚光点间平滑过渡，`build-audio.py` 自动配轻柔 `tick` 笔刷音效）。
-- **连续证据快切组（`transition: "cut"`）**：2–3 个紧邻的 `layout: "full"` 镜头（接缝间距 ≤0.15s，含正间隙自动将前镜末帧延至下一镜起点）默认自动零闪动硬切（`opacity = 1` 不露底图/黑帧），右上角圆窗主持人保持稳定不动。
+- **连续证据快切组（`transition: "cut"`）与实体画框空间转场**：2–3 个紧邻的 `layout: "full"` 镜头（接缝间距 ≤0.15s，含正间隙自动将前镜末帧延至下一镜起点）默认自动零闪动硬切（`opacity = 1` 不露底图/黑帧），右上角圆窗主持人保持稳定不动；单条独立全屏实拍/照片（非硬切）由引擎自动采用**实体金边画框推展铺满 → 缩回收拢**空间转场（`0.14s` 快速去鬼影 + `0.38s` 缩放圆角过渡），杜绝地图与实拍半透明重影。
 - `credit` 与 `license` 必填；`label` 至少写「资料画面」「资料照」「档案原件」「AI 生成」之一（由 `verify.mjs` 与 `lintPack` 检查）。
 
 ## 素材节奏（导演自检）

@@ -3085,15 +3085,46 @@
         m.av.style.transform = 'translateY(' + bob + 'px)';
       });
 
-      // 实拍/档案素材层：按有效时间窗显示照片/档案/帧序列，支持硬切、contain/cover 精确坐标映射与聚光灯平滑过渡
+      // 实拍/档案素材层：按有效时间窗显示照片/档案/帧序列，支持硬切、实体画框推展/收拢、contain/cover 精确坐标映射与聚光灯平滑过渡
       mediaMounts.forEach(function (mm) {
         var m = mm.m;
         var on = inWindow(t, mm.effSpan[0], mm.effSpan[1], pack.duration) && cardPanoramaAlpha > 0.03;
         mm.el.style.display = on ? 'flex' : 'none';
         if (!on) return;
-        var enter = mm.hardIn ? 1 : easeOutCubic((t - m.t0) / 0.40);
-        var exit = mm.hardOut ? 1 : ((mm.effSpan[1] < pack.duration && t > mm.effSpan[1] - 0.35) ? easeOutCubic(clamp01((mm.effSpan[1] - t) / 0.35)) : 1);
-        mm.el.style.opacity = (enter * exit * cardPanoramaAlpha).toFixed(3);
+        var isFull = m.layout === 'full';
+        var dtIn = t - m.t0;
+        var dtOut = mm.effSpan[1] - t;
+        var useOut = !mm.hardOut && mm.effSpan[1] < pack.duration;
+        if (isFull && (!mm.hardIn || useOut)) {
+          // 电影级「实体画框推展铺满 → 缩回收拢」空间转场，告别半透明鬼影叠化
+          var opIn = mm.hardIn ? 1 : easeOutCubic(clamp01(dtIn / 0.14));
+          var opOut = useOut ? easeOutCubic(clamp01(dtOut / 0.14)) : 1;
+          var pIn = mm.hardIn ? 1 : easeOutCubic(clamp01(dtIn / 0.38));
+          var pOut = (useOut && dtOut < 0.34) ? easeOutCubic(clamp01(dtOut / 0.34)) : 1;
+          var open = Math.min(pIn, pOut);
+          mm.el.style.opacity = (opIn * opOut * cardPanoramaAlpha).toFixed(3);
+          if (open < 0.995) {
+            var sc = (0.80 + 0.20 * open).toFixed(4);
+            var rad = Math.round((1 - open) * 26);
+            var bAlpha = ((1 - open) * 0.78).toFixed(2);
+            mm.el.style.transform = 'scale(' + sc + ')';
+            mm.el.style.borderRadius = rad + 'px';
+            mm.el.style.boxShadow = '0 18px 54px rgba(0,0,0,' + ((1 - open) * 0.72).toFixed(2) + '), 0 0 0 2px rgba(244,197,66,' + bAlpha + ')';
+          } else {
+            mm.el.style.transform = '';
+            mm.el.style.borderRadius = '';
+            mm.el.style.boxShadow = '';
+          }
+        } else {
+          var enter = mm.hardIn ? 1 : easeOutCubic(clamp01(dtIn / 0.30));
+          var exit = useOut && dtOut < 0.26 ? easeOutCubic(clamp01(dtOut / 0.26)) : 1;
+          mm.el.style.opacity = (enter * exit * cardPanoramaAlpha).toFixed(3);
+          if (isFull) {
+            mm.el.style.transform = '';
+            mm.el.style.borderRadius = '';
+            mm.el.style.boxShadow = '';
+          }
+        }
         if (m.kind === 'clip') {
           var idx = mediaFrameAt(m, t);
           if (idx !== mm.lastFrame) {
