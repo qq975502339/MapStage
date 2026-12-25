@@ -427,19 +427,105 @@
           }
         },
         "allOf": [
-          { "if": { "properties": { "kind": { "const": "bar-chart" } } }, "then": { "required": ["items"], "properties": { "items": { "minItems": 1 } } } },
+          {
+            "if": { "properties": { "kind": { "const": "bar-chart" } } },
+            "then": {
+              "required": ["items"],
+              "properties": {
+                "items": {
+                  "minItems": 1,
+                  "items": {
+                    "required": ["label", "value"],
+                    "properties": { "label": { "minLength": 1 }, "value": { "type": "number" } }
+                  }
+                }
+              }
+            }
+          },
           { "if": { "properties": { "kind": { "const": "compare" } } }, "then": { "required": ["left", "right"] } },
           { "if": { "properties": { "kind": { "const": "versus" } } }, "then": { "required": ["left", "right"] } },
-          { "if": { "properties": { "kind": { "const": "chain" } } }, "then": { "required": ["steps"] } },
+          {
+            "if": { "properties": { "kind": { "const": "chain" } } },
+            "then": {
+              "required": ["steps"],
+              "properties": {
+                "steps": {
+                  "minItems": 2,
+                  "maxItems": 5,
+                  "items": { "required": ["label"], "properties": { "label": { "minLength": 1 } } }
+                }
+              }
+            }
+          },
           { "if": { "properties": { "kind": { "const": "verdict" } } }, "then": { "anyOf": [{ "required": ["title"] }, { "required": ["stat"] }, { "required": ["text"] }] } },
-          { "if": { "properties": { "kind": { "const": "newspile" } } }, "then": { "required": ["items"], "properties": { "items": { "minItems": 1 } } } },
+          {
+            "if": { "properties": { "kind": { "const": "newspile" } } },
+            "then": {
+              "required": ["items"],
+              "properties": {
+                "items": {
+                  "minItems": 1,
+                  "items": {
+                    "anyOf": [
+                      { "required": ["head"], "properties": { "head": { "minLength": 1 } } },
+                      { "required": ["text"], "properties": { "text": { "minLength": 1 } } },
+                      { "required": ["label"], "properties": { "label": { "minLength": 1 } } }
+                    ]
+                  }
+                }
+              }
+            }
+          },
           { "if": { "properties": { "kind": { "const": "share" } } }, "then": { "anyOf": [{ "required": ["value"] }, { "required": ["segments"] }] } },
-          { "if": { "properties": { "kind": { "const": "rank" } } }, "then": { "required": ["items"], "properties": { "items": { "minItems": 1 } } } },
+          {
+            "if": { "properties": { "kind": { "const": "rank" } } },
+            "then": {
+              "required": ["items"],
+              "properties": {
+                "items": {
+                  "minItems": 1,
+                  "items": {
+                    "required": ["label", "value"],
+                    "properties": { "label": { "minLength": 1 }, "value": { "type": "number" } }
+                  }
+                }
+              }
+            }
+          },
           { "if": { "properties": { "kind": { "const": "line" } } }, "then": { "required": ["data"] } },
           { "if": { "properties": { "kind": { "const": "ask" } } }, "then": { "anyOf": [{ "required": ["lines"] }, { "required": ["title"] }, { "required": ["text"] }] } },
-          { "if": { "properties": { "kind": { "const": "voices" } } }, "then": { "required": ["items"], "properties": { "items": { "minItems": 1 } } } },
+          {
+            "if": { "properties": { "kind": { "const": "voices" } } },
+            "then": {
+              "required": ["items"],
+              "properties": {
+                "items": {
+                  "minItems": 1,
+                  "items": {
+                    "anyOf": [
+                      { "required": ["text"], "properties": { "text": { "minLength": 1 } } },
+                      { "required": ["head"], "properties": { "head": { "minLength": 1 } } },
+                      { "required": ["label"], "properties": { "label": { "minLength": 1 } } }
+                    ]
+                  }
+                }
+              }
+            }
+          },
           { "if": { "properties": { "kind": { "const": "graph" } } }, "then": { "required": ["nodes"] } },
-          { "if": { "properties": { "kind": { "const": "wall" } } }, "then": { "required": ["cards"] } },
+          {
+            "if": { "properties": { "kind": { "const": "wall" } } },
+            "then": {
+              "required": ["cards"],
+              "properties": {
+                "cards": {
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "items": { "required": ["word"], "properties": { "word": { "minLength": 1 } } }
+                }
+              }
+            }
+          },
           { "if": { "properties": { "kind": { "const": "tree" } } }, "then": { "required": ["root"] } }
         ]
       }

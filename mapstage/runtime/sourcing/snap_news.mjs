@@ -45,7 +45,7 @@ MEASURE = """({words, full}) => {
       i = n.textContent.indexOf(k, i + k.length);
     }
   }
-  return {cssW: full ? Math.max(innerWidth, document.documentElement.scrollWidth) : innerWidth, coords: 'css', full, h1: hr ? [hr.left, hr.top, hr.width, hr.height].map(Math.round) : null, h1text: h ? h.innerText : '', hits};
+  return {cssW: full ? Math.max(innerWidth, document.documentElement.scrollWidth) : innerWidth, cssH: full ? Math.max(innerHeight, document.documentElement.scrollHeight) : innerHeight, coords: 'css', full, h1: hr ? [hr.left, hr.top, hr.width, hr.height].map(Math.round) : null, h1text: h ? h.innerText : '', hits};
 }"""
 with sync_playwright() as pw:
     b = pw.chromium.launch(channel='chrome', headless=True)
@@ -114,7 +114,7 @@ for (const j of jobs) {
         if (bb.width > 0 && bb.top >= 0 && (full || bb.bottom <= innerHeight)) hits.push({k, tag: n.parentElement.tagName, rects: [...r.getClientRects()].map(q => [q.left, q.top, q.width, q.height].map(v => Math.round(v * 10) / 10))});
       }
     }
-    return {cssW: full ? Math.max(innerWidth, document.documentElement.scrollWidth) : innerWidth, coords: 'css', full, h1: hr ? [hr.left, hr.top, hr.width, hr.height].map(Math.round) : null, h1text: h ? h.innerText : '', hits};
+    return {cssW: full ? Math.max(innerWidth, document.documentElement.scrollWidth) : innerWidth, cssH: full ? Math.max(innerHeight, document.documentElement.scrollHeight) : innerHeight, coords: 'css', full, h1: hr ? [hr.left, hr.top, hr.width, hr.height].map(Math.round) : null, h1text: h ? h.innerText : '', hits};
   }, {words: j.find ?? [], full: !!j.full});
   await p.screenshot({fullPage: !!j.full, path: path.join(outDir, `${j.id}.png`)});
   const title = await p.title(); out[j.id] = {url: j.url, title, ...info};

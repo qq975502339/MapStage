@@ -445,7 +445,10 @@
     }
 
     if (dur > 0 && media.length) {
-      var mergedMedia = mergeIntervals(media.map(function (m) { return [Math.max(0, m.t0), Math.min(dur, m.t1)]; }), 1e-6);
+      var mergedMedia = mergeIntervals(media.map(function (m) {
+        var sp = effectiveMediaSpan(media, m);
+        return [Math.max(0, sp[0]), Math.min(dur, sp[1])];
+      }), 1e-6);
       var covered = mergedMedia.reduce(function (acc, s) { return acc + (s[1] - s[0]); }, 0);
       var ratio = covered / dur;
       var limit = pack.genre === 'current' ? 0.5 : 0.35;
@@ -456,10 +459,13 @@
       }
     }
 
-    // P0-1a：地图主舞台总占比预算（精确并集）+ 单次连续离场时长上限（全屏素材 + story.panoramas）
+    // P0-1a：地图主舞台总占比预算（按实际生效占屏区间含 <=0.15s 硬切延长段与全景精确并集）+ 单次连续离场时长上限
     var awaySpans = [];
     media.forEach(function (m) {
-      if (m.layout === 'full') awaySpans.push([Math.max(0, m.t0), dur > 0 ? Math.min(dur, m.t1) : m.t1]);
+      if (m.layout === 'full') {
+        var sp = effectiveMediaSpan(media, m);
+        awaySpans.push([Math.max(0, sp[0]), dur > 0 ? Math.min(dur, sp[1]) : sp[1]]);
+      }
     });
     if (story && Array.isArray(story.panoramas)) {
       story.panoramas.forEach(function (p) {
@@ -529,13 +535,15 @@
           Math.abs((a.pitch || 0) - (b.pitch || 0)) < 1e-2 &&
           Math.abs((a.bearing || 0) - (b.bearing || 0)) < 1e-2;
       }
+      // 与 mapstage-story.js cameraAt 共用同一默认移镜时长（DEFAULT_MOVE = 2.2s）与起步公式
+      var DEFAULT_STORY_MOVE = 2.2;
       var sShots = (story.shots || []).filter(function (s) { return s && isNum(s.t); }).slice().sort(function (a, b) { return a.t - b.t; });
       for (var si2 = 0; si2 < sShots.length; si2++) {
         var curS = sShots[si2];
         var prevS = si2 > 0 ? sShots[si2 - 1] : null;
         if (!prevS || !sameCam(prevS, curS)) addT(curS.t);
         if (prevS && !curS.cut && !sameCam(prevS, curS)) {
-          var mv = isNum(curS.move) ? curS.move : Math.min(1.4, curS.t - prevS.t);
+          var mv = curS.move != null && isNum(curS.move) ? curS.move : Math.min(DEFAULT_STORY_MOVE, curS.t - prevS.t);
           var mvStart = Math.max(prevS.t, curS.t - mv);
           addT(mvStart);
           for (var mt = mvStart + 3.0; mt < curS.t - 0.3; mt += 3.0) addT(mt);
@@ -689,15 +697,31 @@
         if (ov.hero != null && typeof ov.hero !== 'boolean') {
           errs.push('overlays[' + ov.id + ']：hero 必须是布尔值');
         }
+        if (ov.kind === 'bar-chart') {
+          if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：bar-chart 必须提供 items');
+          else ov.items.forEach(function (it, ii) {
+            if (!it || !String(it.label || '').trim() || !isNum(it.value)) {
+              errs.push('overlays[' + ov.id + '].items[' + ii + ']：bar-chart 每项必须提供非空 label 与数值 value');
+            }
+          });
+        }
         if (ov.kind === 'chain') {
           if (!Array.isArray(ov.steps) || ov.steps.length < 2) errs.push('overlays[' + ov.id + ']：chain 必须提供至少 2 条 steps');
           else if (ov.steps.length > 5) errs.push('overlays[' + ov.id + ']：chain steps 不宜超过 5 步');
+          else ov.steps.forEach(function (st, si3) {
+            if (!st || !String(st.label || '').trim()) errs.push('overlays[' + ov.id + '].steps[' + si3 + ']：缺非空 label');
+          });
         }
         if (ov.kind === 'verdict' && !ov.title && !ov.stat && !ov.text) {
           errs.push('overlays[' + ov.id + ']：verdict 必须提供 title / stat / text 之一');
         }
-        if (ov.kind === 'newspile' && (!Array.isArray(ov.items) || !ov.items.length)) {
-          errs.push('overlays[' + ov.id + ']：newspile 必须提供 items');
+        if (ov.kind === 'newspile') {
+          if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：newspile 必须提供 items');
+          else ov.items.forEach(function (it, ii) {
+            if (!it || !String(it.head || it.text || it.label || '').trim()) {
+              errs.push('overlays[' + ov.id + '].items[' + ii + ']：newspile 每项必须提供非空 head / text / label');
+            }
+          });
         }
         if (ov.kind === 'share') {
           if (!isNum(ov.value) && (!Array.isArray(ov.segments) || !ov.segments.length)) {
@@ -707,8 +731,13 @@
             errs.push('overlays[' + ov.id + ']：share.value 应在 0–100');
           }
         }
-        if (ov.kind === 'rank' && (!Array.isArray(ov.items) || !ov.items.length)) {
-          errs.push('overlays[' + ov.id + ']：rank 必须提供 items');
+        if (ov.kind === 'rank') {
+          if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：rank 必须提供 items');
+          else ov.items.forEach(function (it, ii) {
+            if (!it || !String(it.label || '').trim() || !isNum(it.value)) {
+              errs.push('overlays[' + ov.id + '].items[' + ii + ']：rank 每项必须提供非空 label 与数值 value');
+            }
+          });
         }
         if (ov.kind === 'line') {
           if (!Array.isArray(ov.data) || ov.data.length < 2) {
@@ -734,8 +763,13 @@
         if (ov.kind === 'ask' && (!Array.isArray(ov.lines) || !ov.lines.length) && !ov.title && !ov.text) {
           errs.push('overlays[' + ov.id + ']：ask 必须提供 lines / title / text 之一');
         }
-        if (ov.kind === 'voices' && (!Array.isArray(ov.items) || !ov.items.length)) {
-          errs.push('overlays[' + ov.id + ']：voices 必须提供 items');
+        if (ov.kind === 'voices') {
+          if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：voices 必须提供 items');
+          else ov.items.forEach(function (it, ii) {
+            if (!it || !String(it.text || it.head || it.label || '').trim()) {
+              errs.push('overlays[' + ov.id + '].items[' + ii + ']：voices 每项必须提供非空 text / head / label');
+            }
+          });
         }
         if (ov.kind === 'graph') {
           if (!Array.isArray(ov.nodes) || ov.nodes.length < 2) {
@@ -746,6 +780,7 @@
               if (!nd || !nd.id) errs.push('overlays[' + ov.id + '].nodes[' + ni + ']：缺 id');
               else if (gIds[nd.id]) errs.push('overlays[' + ov.id + '].nodes id 重复：' + nd.id);
               else gIds[nd.id] = true;
+              if (!nd || !String(nd.label || '').trim()) errs.push('overlays[' + ov.id + '].nodes[' + ni + ']：缺非空 label');
               if (!nd || !isNum(nd.x) || nd.x < 0 || nd.x > 100 || !isNum(nd.y) || nd.y < 0 || nd.y > 100) {
                 errs.push('overlays[' + ov.id + '].nodes[' + ni + ']：x/y 应在 0–100');
               }
@@ -762,11 +797,18 @@
         if (ov.kind === 'wall') {
           if (!Array.isArray(ov.cards) || ov.cards.length < 2) errs.push('overlays[' + ov.id + ']：wall 必须提供至少 2 张 cards');
           else if (ov.cards.length > 4) errs.push('overlays[' + ov.id + ']：wall cards 不宜超过 4 张');
+          else ov.cards.forEach(function (cd, ci2) {
+            if (!cd || !String(cd.word || '').trim()) errs.push('overlays[' + ov.id + '].cards[' + ci2 + ']：缺非空 word');
+          });
         }
         if (ov.kind === 'tree') {
-          if (!ov.root || !ov.root.label) errs.push('overlays[' + ov.id + ']：tree 必须提供 root.label');
+          if (!ov.root || !String(ov.root.label || '').trim()) errs.push('overlays[' + ov.id + ']：tree 必须提供 root.label');
           else if (!Array.isArray(ov.root.children) || !ov.root.children.length) {
             errs.push('overlays[' + ov.id + ']：tree.root 必须提供至少 1 个 children 分支');
+          } else {
+            ov.root.children.forEach(function (ch, chi) {
+              if (!ch || !String(ch.label || '').trim()) errs.push('overlays[' + ov.id + '].root.children[' + chi + ']：缺非空 label');
+            });
           }
         }
       });
@@ -1255,12 +1297,14 @@
     '.mp-media[data-layout=full] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-u)*48 + var(--mp-safe-b,0px));border-radius:calc(var(--mp-u)*4)}' +
     '.mp-split .mp-media[data-layout=full],.mp-split .mp-media[data-layout=backdrop]{bottom:36%}' +
     '.mp-split .mp-media[data-layout=frame]{top:32%;height:40%}' +
-    // 数字人展示形态：window 竖窗（3:4.6 纪录片黄金人像比例，坐标与尺寸统一由 presenterSpecAt 输出，零跳变）+ 0.4s 平滑变形壳 morph
+    // 数字人展示形态：单一持久化宿主节点（split/pip/window/morph 仅切换类名与几何，永不重挂载 <video>），统一由 presenterSpecAt 输出
+    '.mp-presenter-split{position:absolute;box-sizing:border-box;z-index:8;background:#1b1612;overflow:hidden;display:none;' +
+    'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.78);border-radius:calc(var(--mp-u)*14);box-shadow:0 calc(var(--mp-u)*6) calc(var(--mp-u)*20) rgba(0,0,0,.45)}' +
     '.mp-presenter-window{position:absolute;box-sizing:border-box;z-index:8;background:#1b1612;overflow:hidden;display:none;' +
     'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);border-radius:calc(var(--mp-u)*14);box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
     '.mp-presenter-morph{position:absolute;box-sizing:border-box;display:none;z-index:8;overflow:hidden;background:#1b1612;' +
     'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);box-shadow:0 calc(var(--mp-u)*8) calc(var(--mp-u)*24) rgba(0,0,0,.55)}' +
-    '.mp-presenter-window .mp-talk-slot,.mp-pip .mp-talk-slot,.mp-presenter-morph .mp-talk-slot{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:transparent}' +
+    '.mp-presenter-split .mp-talk-slot,.mp-presenter-window .mp-talk-slot,.mp-pip .mp-talk-slot,.mp-presenter-morph .mp-talk-slot{width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none;background:transparent}' +
     // 通用趣味人物小气泡贴纸 bubbles[]（适配任意历史/地理/现代主题，零外图纯矢量）
     '.mp-bub{position:absolute;display:none;z-index:6;align-items:flex-end;gap:calc(var(--mp-u)*8);pointer-events:none}' +
     '.mp-bub[data-side=right]{flex-direction:row-reverse}' +
@@ -1706,7 +1750,7 @@
           var gid = bcUid + '_' + idx;
           defs.push('<linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="' + baseC + '" stop-opacity="0.82"/><stop offset="100%" stop-color="' + baseC + '"/></linearGradient>');
           var cy = idx * rowH + 22;
-          var valTxt = it.display || (String(it.value) + (ov.unit || ''));
+          var valTxt = it.display || (isNum(it.value) ? (String(it.value) + (ov.unit || '')) : '');
           rowsHtml.push(
             '<text x="' + (xL - 8) + '" y="' + (cy + 4) + '" text-anchor="end" fill="#f6ecd7" font-size="13" font-weight="700">' + escXml(it.label) + '</text>' +
             '<rect x="' + xL + '" y="' + (cy - 10) + '" width="' + barMaxW + '" height="19" rx="4" fill="rgba(255,255,255,0.08)"/>' +
@@ -1978,7 +2022,7 @@
           fl.style.background = it.hl ? 'linear-gradient(90deg,#d97706,#ffd447)' : ('linear-gradient(90deg,' + bc + ',' + bc + 'cc)');
           trk.appendChild(fl);
           row.appendChild(trk);
-          row.appendChild(el('div', 'mp-rk-val', it.display || (String(it.value) + (ov.unit || ''))));
+          row.appendChild(el('div', 'mp-rk-val', it.display || (isNum(it.value) ? (String(it.value) + (ov.unit || '')) : '')));
           rList.appendChild(row);
           rRows.push({ fill: fl, ratio: clamp01((Number(it.value) || 0) / rMax), idx: idx });
         });
@@ -2435,9 +2479,7 @@
     var imageReady = null;
     var curSrc = null;
     var talkZoneEl = null;
-    var pipBoxEl = null;
-    var windowBoxEl = null;
-    var morphBoxEl = null;
+    var presenterBoxEl = null;
     var slotEl = null;
     var morphEnabled = pipCfg.morph !== false;
     var MORPH_DUR = 0.40;
@@ -2463,33 +2505,143 @@
     function resolvePresenterUrl(u) { return opts.baseUrl ? new URL(u, opts.baseUrl).href : u; }
     function isVideoSrc(u) { return /\.(mp4|webm|mov)([?#]|$)/i.test(u || ''); }
 
+    function clampedPresenterTarget(v) {
+      var durV = isFinite(v.duration) && v.duration > 0 ? Math.max(0, v.duration - 0.001) : pipTime;
+      return Math.max(0, Math.min(durV, pipTime));
+    }
+
     // Live rendering can run faster than video decoding. Keep the latest requested
     // time and catch up after seeked instead of cancelling a seek on every frame.
     function syncPresenter() {
-      if (!pipVideo || pipVideo.readyState < 1 || pipVideo.seeking) return;
-      var target = Math.min(pipVideo.duration, pipTime);
+      if (!pipVideo || pipVideo._mpWaitActive || pipVideo.readyState < 1 || pipVideo.seeking) return;
+      var target = clampedPresenterTarget(pipVideo);
       if (Math.abs(pipVideo.currentTime - target) > 0.001) pipVideo.currentTime = target;
     }
 
     function waitPresenterFrame() {
       if (!pipVideo) return Promise.resolve();
-      if (pipVideo.error) return Promise.reject(new Error('口播视频加载失败：' + curSrc));
-      if (pipVideo.readyState >= 2 && !pipVideo.seeking) return Promise.resolve();
-      return new Promise(function (resolve, reject) {
-        var v = pipVideo;
-        var timer = setTimeout(function () { finish(new Error('口播视频加载超时：' + curSrc)); }, 15000);
-        var events = ['loadeddata', 'seeked', 'error'];
-        function finish(err) {
-          clearTimeout(timer);
-          events.forEach(function (name) { v.removeEventListener(name, check); });
-          if (err) reject(err);
-          else resolve();
-        }
-        function check() {
-          if (v.error) finish(new Error('口播视频加载失败：' + curSrc));
-          else if (v.readyState >= 2 && !v.seeking) finish();
-        }
-        events.forEach(function (name) { v.addEventListener(name, check); });
+      var v = pipVideo;
+      if (v.error) return Promise.reject(new Error('口播视频加载失败：' + curSrc));
+      if (presenterBoxEl && presenterBoxEl.style.display === 'none') {
+        if (v.readyState >= 2) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () { done(new Error('口播视频加载超时：' + curSrc)); }, 15000);
+          function done(err) {
+            clearTimeout(timer);
+            v.removeEventListener('loadeddata', onReady);
+            v.removeEventListener('canplay', onReady);
+            v.removeEventListener('error', onErr);
+            if (err) reject(err); else resolve();
+          }
+          function onReady() { if (v.readyState >= 2) done(); }
+          function onErr() { done(new Error('口播视频加载失败：' + curSrc)); }
+          v.addEventListener('loadeddata', onReady);
+          v.addEventListener('canplay', onReady);
+          v.addEventListener('error', onErr);
+        });
+      }
+
+      function waitMeta() {
+        if (v.readyState >= 1) return Promise.resolve();
+        return new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () { done(new Error('口播视频加载超时：' + curSrc)); }, 15000);
+          function done(err) {
+            clearTimeout(timer);
+            v.removeEventListener('loadedmetadata', onReady);
+            v.removeEventListener('loadeddata', onReady);
+            v.removeEventListener('error', onErr);
+            if (err) reject(err); else resolve();
+          }
+          function onReady() { if (v.readyState >= 1) done(); }
+          function onErr() { done(new Error('口播视频加载失败：' + curSrc)); }
+          v.addEventListener('loadedmetadata', onReady);
+          v.addEventListener('loadeddata', onReady);
+          v.addEventListener('error', onErr);
+        });
+      }
+
+      function waitSeekAndPresent(target, allowRetry) {
+        return new Promise(function (resolve, reject) {
+          var settled = false;
+          var rvfcFired = false;
+          var rvfcMediaTime = null;
+          var rvfcHandle = null;
+          var readyEvents = ['loadeddata', 'canplay', 'canplaythrough', 'seeked'];
+          v._mpWaitActive = true;
+          var timer = setTimeout(function () { finish(new Error('口播视频定帧超时：' + curSrc)); }, 15000);
+          function armRvfc() {
+            if (!v.requestVideoFrameCallback || rvfcHandle != null) return;
+            rvfcHandle = v.requestVideoFrameCallback(function (now, meta) {
+              rvfcHandle = null;
+              rvfcFired = true;
+              if (meta && isNum(meta.mediaTime)) {
+                rvfcMediaTime = meta.mediaTime;
+                v._mpPresentedTime = meta.mediaTime;
+              }
+            });
+          }
+          function finish(err) {
+            if (settled) return;
+            settled = true;
+            v._mpWaitActive = false;
+            clearTimeout(timer);
+            readyEvents.forEach(function (ev) { v.removeEventListener(ev, check); });
+            v.removeEventListener('error', onErr);
+            if (rvfcHandle != null && v.cancelVideoFrameCallback) {
+              try { v.cancelVideoFrameCallback(rvfcHandle); } catch (_) {}
+              rvfcHandle = null;
+            }
+            if (err) reject(err); else resolve({ rvfcFired: rvfcFired, mediaTime: rvfcMediaTime });
+          }
+          function afterSeeked() {
+            if (typeof requestAnimationFrame !== 'function') { finish(); return; }
+            var startMs = Date.now();
+            function waitPaint() {
+              if (settled) return;
+              if (rvfcFired || Date.now() - startMs >= 60) {
+                requestAnimationFrame(function () { finish(); });
+              } else {
+                requestAnimationFrame(waitPaint);
+              }
+            }
+            requestAnimationFrame(waitPaint);
+          }
+          function onErr() { finish(new Error('口播视频加载失败：' + curSrc)); }
+          function check() {
+            if (v.error) { onErr(); return; }
+            if (v.seeking) return;
+            if (Math.abs(v.currentTime - target) > 0.015) {
+              armRvfc();
+              v.currentTime = target;
+              return;
+            }
+            if (v.readyState >= 2) afterSeeked();
+          }
+          readyEvents.forEach(function (ev) { v.addEventListener(ev, check); });
+          v.addEventListener('error', onErr);
+          if (Math.abs(v.currentTime - target) > 0.001 && !v.seeking) {
+            armRvfc();
+            v.currentTime = target;
+          } else {
+            if (v.seeking) armRvfc();
+            check();
+          }
+        }).then(function (info) {
+          var presented = info && isNum(info.mediaTime) ? info.mediaTime : v._mpPresentedTime;
+          if (allowRetry && isNum(presented) && Math.abs(presented - target) > 0.12) {
+            var nudge = target > 0.05 ? Math.max(0, target - 0.04) : Math.min(isFinite(v.duration) ? v.duration : target + 0.04, target + 0.04);
+            return waitSeekAndPresent(nudge, false).then(function () {
+              return waitSeekAndPresent(target, false);
+            });
+          }
+          v._mpLastTarget = target;
+        });
+      }
+
+      return waitMeta().then(function () {
+        if (v !== pipVideo) return;
+        var target = clampedPresenterTarget(v);
+        return waitSeekAndPresent(target, true);
       });
     }
 
@@ -2497,6 +2649,10 @@
       if (!pipSlot) return;
       src = src || '';
       if (src === curSrc) return;
+      if (pipVideo) {
+        pipVideo.removeEventListener('loadedmetadata', syncPresenter);
+        pipVideo.removeEventListener('seeked', syncPresenter);
+      }
       curSrc = src;
       pipSlot.innerHTML = '';
       pipVideo = null;
@@ -2543,24 +2699,13 @@
       shotModes.indexOf('pip') >= 0 ||
       (hasFullMedia && (layout === 'split' || hasShots || pipCfg.enabled))
     );
-    if (needPipBox) {
-      pipBoxEl = el('div', 'mp-pip');
-      rootEl.appendChild(pipBoxEl);
-    }
-    if (!pipDisabled && shotModes.indexOf('window') >= 0) {
-      windowBoxEl = el('div', 'mp-presenter-window');
-      windowBoxEl.setAttribute('data-side', pipCfg.side || 'right');
-      rootEl.appendChild(windowBoxEl);
-    }
     var anyPresenter = !pipDisabled && (needTalkZone || needPipBox || shotModes.indexOf('window') >= 0);
     if (anyPresenter) {
-      if (morphEnabled && morphCuts.length) {
-        morphBoxEl = el('div', 'mp-presenter-morph');
-        rootEl.appendChild(morphBoxEl);
-      }
+      // 单一持久化宿主容器，切换 split/pip/window/morph 只改类名与定位，绝不跨父节点重挂载 <video>
+      presenterBoxEl = el('div', needTalkZone ? 'mp-presenter-split' : 'mp-pip');
       slotEl = el('div', 'mp-talk-slot');
-      var home = talkZoneEl || pipBoxEl || windowBoxEl || rootEl;
-      home.appendChild(slotEl);
+      presenterBoxEl.appendChild(slotEl);
+      rootEl.appendChild(presenterBoxEl);
       mountPresenterMedia(slotEl);
     }
 
@@ -2992,12 +3137,12 @@
         }
       });
 
-      // 数字人 / 口播：统一由 presenterSpecAt 输出几何尺寸，保证稳态与 0.4s morph 落点零像素偏移、切回 split 零闪空
-      if (pipSlot && !pipDisabled) {
+      // 数字人 / 口播：单一持久化宿主容器按 presenterSpecAt 定位，永不跨父节点重挂载 <video>
+      if (pipSlot && presenterBoxEl && !pipDisabled) {
         var specCfg = { baseLayout: layout, width: w, height: h, unit: unit, safePx: safePx, pipOverride: opts.pip };
         var curSpec = presenterSpecAt(pack, t, specCfg);
         var morphActive = false;
-        if (morphBoxEl && morphEnabled && morphCuts.length) {
+        if (morphEnabled && morphCuts.length) {
           for (var mi = morphCuts.length - 1; mi >= 0; mi--) {
             var tb = morphCuts[mi];
             if (t >= tb && t < tb + MORPH_DUR) {
@@ -3014,14 +3159,18 @@
                 var mw = Math.round(prevSp.width + (nextSp.width - prevSp.width) * mp);
                 var mh = Math.round(prevSp.height + (nextSp.height - prevSp.height) * mp);
                 var mr = Math.round(prevSp.radius + (nextSp.radius - prevSp.radius) * mp);
-                morphBoxEl.style.left = ml + 'px';
-                morphBoxEl.style.top = mt + 'px';
-                morphBoxEl.style.width = mw + 'px';
-                morphBoxEl.style.height = mh + 'px';
-                morphBoxEl.style.borderRadius = mr + 'px';
-                morphBoxEl.style.display = 'block';
-                if (pipBoxEl) pipBoxEl.style.display = 'none';
-                if (windowBoxEl) windowBoxEl.style.display = 'none';
+                presenterBoxEl.className = 'mp-presenter-morph';
+                presenterBoxEl.removeAttribute('data-shape');
+                presenterBoxEl.removeAttribute('data-pos');
+                presenterBoxEl.removeAttribute('data-side');
+                presenterBoxEl.style.left = ml + 'px';
+                presenterBoxEl.style.top = mt + 'px';
+                presenterBoxEl.style.right = 'auto';
+                presenterBoxEl.style.bottom = 'auto';
+                presenterBoxEl.style.width = mw + 'px';
+                presenterBoxEl.style.height = mh + 'px';
+                presenterBoxEl.style.borderRadius = mr + 'px';
+                presenterBoxEl.style.display = 'block';
                 if (talkZoneEl) {
                   if (nextSp.mode === 'split') {
                     // 进入 split 时地图已切至 64%，底区保持实底不透明避免底部露出 36% 空黑底
@@ -3036,7 +3185,6 @@
                     talkZoneEl.style.opacity = '1';
                   }
                 }
-                if (slotEl && slotEl.parentNode !== morphBoxEl) morphBoxEl.appendChild(slotEl);
                 setPresenterMedia((nextSp.shot && nextSp.shot.src) || pipCfg.src);
                 pipSlot.style.display = 'block';
                 pipTime = hasShots ? presenterTimeAt(pack, nextSp.shot, t) : Math.max(0, Math.min(t, pipCfg.t1 != null ? pipCfg.t1 : pack.duration) - (pipCfg.t0 != null ? pipCfg.t0 : 0));
@@ -3048,50 +3196,39 @@
           }
         }
         if (!morphActive) {
-          if (morphBoxEl) morphBoxEl.style.display = 'none';
           if (talkZoneEl) talkZoneEl.style.opacity = '1';
           if (!curSpec) {
             if (talkZoneEl) talkZoneEl.style.display = 'none';
-            if (pipBoxEl) pipBoxEl.style.display = 'none';
-            if (windowBoxEl) windowBoxEl.style.display = 'none';
+            presenterBoxEl.style.display = 'none';
             pipSlot.style.display = 'none';
             pipTime = 0;
           } else {
             var activeMode = curSpec.mode;
             if (talkZoneEl) talkZoneEl.style.display = activeMode === 'split' ? 'flex' : 'none';
-            if (pipBoxEl) {
-              if (activeMode === 'pip') {
-                pipBoxEl.setAttribute('data-shape', curSpec.shape || 'rounded');
-                pipBoxEl.setAttribute('data-pos', curSpec.pos || 'tr');
-                pipBoxEl.style.left = curSpec.left + 'px';
-                pipBoxEl.style.top = curSpec.top + 'px';
-                pipBoxEl.style.right = 'auto';
-                pipBoxEl.style.bottom = 'auto';
-                pipBoxEl.style.width = curSpec.width + 'px';
-                pipBoxEl.style.height = curSpec.height + 'px';
-                pipBoxEl.style.borderRadius = curSpec.radius + 'px';
-                pipBoxEl.style.display = 'block';
-              } else {
-                pipBoxEl.style.display = 'none';
-              }
+            if (activeMode === 'pip') {
+              presenterBoxEl.className = 'mp-pip';
+              presenterBoxEl.setAttribute('data-shape', curSpec.shape || 'rounded');
+              presenterBoxEl.setAttribute('data-pos', curSpec.pos || 'tr');
+              presenterBoxEl.removeAttribute('data-side');
+            } else if (activeMode === 'window') {
+              presenterBoxEl.className = 'mp-presenter-window';
+              presenterBoxEl.setAttribute('data-side', curSpec.side || 'right');
+              presenterBoxEl.removeAttribute('data-shape');
+              presenterBoxEl.removeAttribute('data-pos');
+            } else {
+              presenterBoxEl.className = 'mp-presenter-split';
+              presenterBoxEl.removeAttribute('data-shape');
+              presenterBoxEl.removeAttribute('data-pos');
+              presenterBoxEl.removeAttribute('data-side');
             }
-            if (windowBoxEl) {
-              if (activeMode === 'window') {
-                windowBoxEl.setAttribute('data-side', curSpec.side || 'right');
-                windowBoxEl.style.left = curSpec.left + 'px';
-                windowBoxEl.style.top = curSpec.top + 'px';
-                windowBoxEl.style.right = 'auto';
-                windowBoxEl.style.bottom = 'auto';
-                windowBoxEl.style.width = curSpec.width + 'px';
-                windowBoxEl.style.height = curSpec.height + 'px';
-                windowBoxEl.style.borderRadius = curSpec.radius + 'px';
-                windowBoxEl.style.display = 'block';
-              } else {
-                windowBoxEl.style.display = 'none';
-              }
-            }
-            var wantParent = activeMode === 'split' ? talkZoneEl : activeMode === 'window' ? windowBoxEl : (pipBoxEl || talkZoneEl || rootEl);
-            if (wantParent && slotEl.parentNode !== wantParent) wantParent.appendChild(slotEl);
+            presenterBoxEl.style.left = curSpec.left + 'px';
+            presenterBoxEl.style.top = curSpec.top + 'px';
+            presenterBoxEl.style.right = 'auto';
+            presenterBoxEl.style.bottom = 'auto';
+            presenterBoxEl.style.width = curSpec.width + 'px';
+            presenterBoxEl.style.height = curSpec.height + 'px';
+            presenterBoxEl.style.borderRadius = curSpec.radius + 'px';
+            presenterBoxEl.style.display = 'block';
             setPresenterMedia((curSpec.shot && curSpec.shot.src) || pipCfg.src);
             pipSlot.style.display = 'block';
             pipTime = hasShots

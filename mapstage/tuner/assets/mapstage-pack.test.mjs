@@ -719,6 +719,62 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(edgeInvalid.some(e => e.includes('edges[0]')));
   assert.ok(edgeInvalid.some(e => e.includes('children 分支')));
   assert.ok(edgeInvalid.some(e => e.includes('spot 必须是布尔值')));
+
+  // Recheck P0-A: 硬切延长段（<=0.15s 接缝）必须计入地图总占比预算（原始 7.0s + 2×0.15s = 7.3s → 地图仅 63.5% < 65%）
+  const seamBudgetPack = {
+    version: 1, id: 'seams', duration: 20,
+    callouts: [{ t0: 0.2, t1: 2.0, style: 'headline', text: 'A', hero: true }],
+    media: [
+      { id: 'f1', kind: 'photo', src: 'a.jpg', t0: 4.0, t1: 5.75, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'f2', kind: 'photo', src: 'b.jpg', t0: 5.90, t1: 7.65, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'f3', kind: 'photo', src: 'c.jpg', t0: 12.0, t1: 13.75, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+      { id: 'f4', kind: 'photo', src: 'd.jpg', t0: 13.90, t1: 15.65, layout: 'full', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  };
+  assert.ok(Pack.rhythmIssues(seamBudgetPack).some(m => m.includes('地图主舞台总占比仅 63.5%')));
+
+  // Recheck P1-A: 省略 shot.move 与显式写 move: 2.2 的死屏检查完全等价（7.2s 到位 → 5.0s 开始移镜，0–5.0s <= 5.5s 不误报）
+  const camBasePack = {
+    version: 1, id: 'cam-eq', duration: 10,
+    callouts: [{ t0: 0.2, t1: 2.0, style: 'headline', text: 'A', hero: true }],
+  };
+  const camDefaultStory = {
+    version: 1, id: 's-def', duration: 10,
+    shots: [
+      { t: 0, center: [90, 35], zoom: 4 },
+      { t: 7.2, center: [100, 35], zoom: 5 },
+    ],
+  };
+  const camExplicitStory = {
+    version: 1, id: 's-exp', duration: 10,
+    shots: [
+      { t: 0, center: [90, 35], zoom: 4 },
+      { t: 7.2, center: [100, 35], zoom: 5, move: 2.2 },
+    ],
+  };
+  assert.deepEqual(Pack.rhythmIssues(camBasePack, camDefaultStory), Pack.rhythmIssues(camBasePack, camExplicitStory));
+  assert.ok(!Pack.rhythmIssues(camBasePack, camDefaultStory).some(m => m.includes('死屏风险')));
+
+  // Recheck P1-B: rank / voices / newspile / bar-chart / chain / wall / tree 嵌套空项必须被 lintPack 拦截
+  const blankNested = Pack.lintPack({
+    version: 1, id: 'blank-nested', duration: 10,
+    overlays: [
+      { id: 'rk1', kind: 'rank', t0: 0, t1: 3, items: [{ label: '缺值项' }] },
+      { id: 'vc1', kind: 'voices', t0: 0, t1: 3, items: [{}] },
+      { id: 'np1', kind: 'newspile', t0: 0, t1: 3, items: [{}] },
+      { id: 'bc1', kind: 'bar-chart', t0: 0, t1: 3, items: [{ label: '缺值' }] },
+      { id: 'ch1', kind: 'chain', t0: 0, t1: 3, steps: [{ label: 'A' }, { label: '' }] },
+      { id: 'wl1', kind: 'wall', t0: 0, t1: 3, cards: [{ word: '一' }, { word: '' }] },
+      { id: 'tr1', kind: 'tree', t0: 0, t1: 3, root: { label: '根', children: [{ label: '' }] } },
+    ],
+  });
+  assert.ok(blankNested.some(e => e.includes('overlays[rk1].items[0]')));
+  assert.ok(blankNested.some(e => e.includes('overlays[vc1].items[0]')));
+  assert.ok(blankNested.some(e => e.includes('overlays[np1].items[0]')));
+  assert.ok(blankNested.some(e => e.includes('overlays[bc1].items[0]')));
+  assert.ok(blankNested.some(e => e.includes('overlays[ch1].steps[1]')));
+  assert.ok(blankNested.some(e => e.includes('overlays[wl1].cards[1]')));
+  assert.ok(blankNested.some(e => e.includes('overlays[tr1].root.children[0]')));
 }
 
 console.log('mapstage-pack.test ok');

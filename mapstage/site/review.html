@@ -671,7 +671,10 @@
       return;
     }
     var MP = window.MapStagePack;
-    var issues = (MP && MP.rhythmIssues) ? MP.rhythmIssues(pack, state.story) : [];
+    var issues = (MP && MP.rhythmIssues) ? MP.rhythmIssues(pack, state.story).slice() : [];
+    if (state.story && isFinite(state.story.duration) && isFinite(pack.duration) && Math.abs(state.story.duration - pack.duration) > 1.0) {
+      issues.unshift('时长差异：story 为 ' + state.story.duration.toFixed(1) + 's，pack 为 ' + pack.duration.toFixed(1) + 's，当前审片条按 pack 时长截取。');
+    }
     var media = Array.isArray(pack.media) ? pack.media : [];
     var shots = (pack.pip && Array.isArray(pack.pip.shots)) ? pack.pip.shots : [];
     $('tabMedia').textContent = '素材与节奏' + (media.length || issues.length ? ' (' + media.length + (issues.length ? '·⚠' + issues.length : '') + ')' : '');
@@ -680,12 +683,6 @@
     var secR = document.createElement('div');
     secR.className = 'meta-sec';
     secR.innerHTML = '<div class="meta-sec-hd"><span>导演节奏自检' + (state.story ? '（联合）' : '') + '</span><small>' + (pack.genre === 'current' ? '时事类(≤50%)' : '历史/地理类(≤35%)') + '</small></div>';
-    if (state.story && isFinite(state.story.duration) && isFinite(pack.duration) && Math.abs(state.story.duration - pack.duration) > 1.0) {
-      var dw = document.createElement('div');
-      dw.className = 'rhy-warn';
-      dw.textContent = '⚠ 时长差异：story 为 ' + state.story.duration.toFixed(1) + 's，pack 为 ' + pack.duration.toFixed(1) + 's，当前审片条按 pack 时长截取。';
-      secR.appendChild(dw);
-    }
     if (!issues.length) {
       var ok = document.createElement('div');
       ok.className = 'rhy-ok';

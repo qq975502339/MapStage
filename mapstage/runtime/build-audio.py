@@ -440,10 +440,11 @@ def collect_auto_sfx(pack, story):
         cues.append((float(shots[si]["t0"]), "whoosh", f"pip-shot:{si}"))
     media = sorted([m for m in (pack.get("media") or []) if isinstance(m, dict) and "t0" in m and "t1" in m], key=lambda m: float(m["t0"]))
     full_media = [m for m in media if m.get("layout") == "full"]
+    seam_tol = 0.15 + 1e-6
     for mi, m in enumerate(full_media):
         t0, t1 = float(m["t0"]), float(m["t1"])
-        adj_prev = mi > 0 and abs(t0 - float(full_media[mi - 1]["t1"])) <= 0.15
-        adj_next = mi + 1 < len(full_media) and abs(float(full_media[mi + 1]["t0"]) - t1) <= 0.15
+        adj_prev = mi > 0 and abs(t0 - float(full_media[mi - 1]["t1"])) <= seam_tol
+        adj_next = mi + 1 < len(full_media) and abs(float(full_media[mi + 1]["t0"]) - t1) <= seam_tol
         if t0 > 0.05 and not adj_prev:
             cues.append((t0, "whoosh", f"media-in:{m.get('id', '')}"))
         if (dur <= 0 or t1 < dur - 0.1) and not adj_next:
