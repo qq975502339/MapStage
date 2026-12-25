@@ -3091,8 +3091,8 @@
         var on = inWindow(t, mm.effSpan[0], mm.effSpan[1], pack.duration) && cardPanoramaAlpha > 0.03;
         mm.el.style.display = on ? 'flex' : 'none';
         if (!on) return;
-        var enter = mm.hardIn ? 1 : easeOutCubic((t - m.t0) / 0.25);
-        var exit = mm.hardOut ? 1 : ((mm.effSpan[1] < pack.duration && t > mm.effSpan[1] - 0.18) ? clamp01((mm.effSpan[1] - t) / 0.18) : 1);
+        var enter = mm.hardIn ? 1 : easeOutCubic((t - m.t0) / 0.40);
+        var exit = mm.hardOut ? 1 : ((mm.effSpan[1] < pack.duration && t > mm.effSpan[1] - 0.35) ? easeOutCubic(clamp01((mm.effSpan[1] - t) / 0.35)) : 1);
         mm.el.style.opacity = (enter * exit * cardPanoramaAlpha).toFixed(3);
         if (m.kind === 'clip') {
           var idx = mediaFrameAt(m, t);
