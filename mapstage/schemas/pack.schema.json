@@ -162,7 +162,7 @@
               "required": ["label", "value"],
               "additionalProperties": false,
               "properties": {
-                "label": { "type": "string" },
+                "label": { "type": "string", "minLength": 1 },
                 "value": { "type": "number", "minimum": 0 },
                 "color": { "type": "string" }
               }
@@ -177,7 +177,7 @@
               "required": ["label", "value"],
               "additionalProperties": false,
               "properties": {
-                "label": { "type": "string" },
+                "label": { "type": "string", "minLength": 1 },
                 "value": { "type": "number" }
               }
             }
@@ -221,7 +221,7 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string", "minLength": 1 },
-                "label": { "type": "string" },
+                "label": { "type": "string", "minLength": 1 },
                 "sub": { "type": "string" },
                 "x": { "type": "number", "minimum": 0, "maximum": 100 },
                 "y": { "type": "number", "minimum": 0, "maximum": 100 },
@@ -282,7 +282,7 @@
             "description": "tree 树状拆解根节点（最多 3 层：root -> children -> children）。",
             "additionalProperties": false,
             "properties": {
-              "label": { "type": "string" },
+              "label": { "type": "string", "minLength": 1 },
               "sub": { "type": "string" },
               "value": { "type": "string" },
               "color": { "type": "string" },
@@ -294,7 +294,7 @@
                   "required": ["label"],
                   "additionalProperties": false,
                   "properties": {
-                    "label": { "type": "string" },
+                    "label": { "type": "string", "minLength": 1 },
                     "sub": { "type": "string" },
                     "value": { "type": "string" },
                     "op": { "type": "string" },
@@ -306,7 +306,7 @@
                         "required": ["label"],
                         "additionalProperties": false,
                         "properties": {
-                          "label": { "type": "string" },
+                          "label": { "type": "string", "minLength": 1 },
                           "sub": { "type": "string" },
                           "value": { "type": "string" },
                           "op": { "type": "string" },
@@ -387,7 +387,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "label": { "type": "string" },
+                "label": { "type": "string", "minLength": 1 },
                 "value": { "type": "number", "minimum": 0 },
                 "display": { "type": "string" },
                 "color": { "type": "string" },
@@ -406,7 +406,7 @@
             "required": ["head"],
             "additionalProperties": false,
             "properties": {
-              "head": { "type": "string" },
+              "head": { "type": "string", "minLength": 1 },
               "value": { "type": "string" },
               "sub": { "type": "string" },
               "color": { "type": "string" },
@@ -418,7 +418,7 @@
             "required": ["head"],
             "additionalProperties": false,
             "properties": {
-              "head": { "type": "string" },
+              "head": { "type": "string", "minLength": 1 },
               "value": { "type": "string" },
               "sub": { "type": "string" },
               "color": { "type": "string" },
@@ -427,6 +427,10 @@
           }
         },
         "allOf": [
+          { "if": { "properties": { "kind": { "const": "note" } } }, "then": { "anyOf": [{ "required": ["bullets"], "properties": { "bullets": { "minItems": 1 } } }, { "required": ["text"], "properties": { "text": { "minLength": 1 } } }] } },
+          { "if": { "properties": { "kind": { "const": "fact" } } }, "then": { "anyOf": [{ "required": ["stat"], "properties": { "stat": { "minLength": 1 } } }, { "required": ["title"], "properties": { "title": { "minLength": 1 } } }, { "required": ["text"], "properties": { "text": { "minLength": 1 } } }] } },
+          { "if": { "properties": { "kind": { "const": "quote" } } }, "then": { "required": ["text"], "properties": { "text": { "minLength": 1 } } } },
+          { "if": { "properties": { "kind": { "const": "treaty" } } }, "then": { "anyOf": [{ "required": ["title"], "properties": { "title": { "minLength": 1 } } }, { "required": ["bullets"], "properties": { "bullets": { "minItems": 1 } } }] } },
           {
             "if": { "properties": { "kind": { "const": "bar-chart" } } },
             "then": {
@@ -457,7 +461,7 @@
               }
             }
           },
-          { "if": { "properties": { "kind": { "const": "verdict" } } }, "then": { "anyOf": [{ "required": ["title"] }, { "required": ["stat"] }, { "required": ["text"] }] } },
+          { "if": { "properties": { "kind": { "const": "verdict" } } }, "then": { "anyOf": [{ "required": ["title"], "properties": { "title": { "minLength": 1 } } }, { "required": ["stat"], "properties": { "stat": { "minLength": 1 } } }, { "required": ["text"], "properties": { "text": { "minLength": 1 } } }] } },
           {
             "if": { "properties": { "kind": { "const": "newspile" } } },
             "then": {
@@ -493,7 +497,7 @@
             }
           },
           { "if": { "properties": { "kind": { "const": "line" } } }, "then": { "required": ["data"] } },
-          { "if": { "properties": { "kind": { "const": "ask" } } }, "then": { "anyOf": [{ "required": ["lines"] }, { "required": ["title"] }, { "required": ["text"] }] } },
+          { "if": { "properties": { "kind": { "const": "ask" } } }, "then": { "anyOf": [{ "required": ["lines"], "properties": { "lines": { "minItems": 1, "items": { "minLength": 1 } } } }, { "required": ["title"], "properties": { "title": { "minLength": 1 } } }, { "required": ["text"], "properties": { "text": { "minLength": 1 } } }] } },
           {
             "if": { "properties": { "kind": { "const": "voices" } } },
             "then": {

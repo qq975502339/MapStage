@@ -109,12 +109,23 @@
       function seekVideo(t) {
         if (!bgVideo) return Promise.resolve();
         var target = Math.max(0, Math.min(bgVideo.duration || t, t));
-        if (Math.abs(bgVideo.currentTime - target) <= 0.008) return Promise.resolve();
+        if (Math.abs(bgVideo.currentTime - target) <= 0.008 && !bgVideo.seeking) return Promise.resolve();
         return new Promise(function (res) {
-          var done = function () { bgVideo.removeEventListener('seeked', done); res(); };
-          bgVideo.addEventListener('seeked', done, { once: true });
+          var settled = false;
+          var timer = setTimeout(done, 8000);
+          function done() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            bgVideo.removeEventListener('seeked', onSeeked);
+            res();
+          }
+          function onSeeked() {
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { requestAnimationFrame(done); });
+            else done();
+          }
+          bgVideo.addEventListener('seeked', onSeeked, { once: true });
           bgVideo.currentTime = target;
-          setTimeout(done, 1500);
         });
       }
 

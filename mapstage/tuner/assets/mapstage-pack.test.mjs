@@ -775,6 +775,24 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(blankNested.some(e => e.includes('overlays[ch1].steps[1]')));
   assert.ok(blankNested.some(e => e.includes('overlays[wl1].cards[1]')));
   assert.ok(blankNested.some(e => e.includes('overlays[tr1].root.children[0]')));
+
+  // Self-audit catches: mediaFullAt 末帧 t===duration 保持一致 + 全部 18 种 overlay 空内容/嵌套空项均被拦截
+  const endFullPack = {
+    version: 1, id: 'end-full', duration: 10, layout: 'split',
+    media: [{ id: 'm1', kind: 'photo', src: 'a.jpg', t0: 7, t1: 10, layout: 'full', label: '资料照', credit: 'c', license: 'l' }],
+  };
+  assert.ok(Pack.mediaFullAt(endFullPack, 10));
+  assert.equal(Pack.layoutAt(endFullPack, 10, 'split'), 'full');
+  assert.equal(Pack.presenterSpecAt(endFullPack, 10, { width: 720, height: 1280 }).mode, 'pip');
+  for (const kind of Pack.OVERLAY_KINDS) {
+    const e18 = Pack.lintPack({ version: 1, id: 'k-' + kind, duration: 10, overlays: [{ id: 'o1', kind, t0: 0, t1: 3 }] });
+    assert.ok(e18.length > 0, `lintPack failed to reject empty kind=${kind}`);
+  }
+  const deepTreeErr = Pack.lintPack({
+    version: 1, id: 'tr2', duration: 10,
+    overlays: [{ id: 't1', kind: 'tree', t0: 0, t1: 3, root: { label: '根', children: [{ label: '一层', children: [{ label: '   ' }] }] } }],
+  });
+  assert.ok(deepTreeErr.some(e => e.includes('children[0].children[0]')));
 }
 
 console.log('mapstage-pack.test ok');

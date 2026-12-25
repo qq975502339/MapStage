@@ -206,11 +206,12 @@
   // 当前时刻是否正有一条全屏实拍（layout === 'full'）在播；在播时版式强制满屏、主持人自动缩右上圆窗。
   function mediaFullAt(pack, t) {
     var media = pack && Array.isArray(pack.media) ? pack.media : [];
+    var dur = pack && isNum(pack.duration) ? pack.duration : Infinity;
     for (var i = 0; i < media.length; i++) {
       var m = media[i];
       if (!m || m.layout !== 'full' || !isNum(m.t0) || !isNum(m.t1)) continue;
       var sp = effectiveMediaSpan(media, m);
-      if (t >= sp[0] - 1e-6 && t < sp[1] - 1e-6) return m;
+      if (inWindow(t, sp[0], sp[1], dur)) return m;
     }
     return null;
   }
@@ -543,7 +544,7 @@
         var prevS = si2 > 0 ? sShots[si2 - 1] : null;
         if (!prevS || !sameCam(prevS, curS)) addT(curS.t);
         if (prevS && !curS.cut && !sameCam(prevS, curS)) {
-          var mv = curS.move != null && isNum(curS.move) ? curS.move : Math.min(DEFAULT_STORY_MOVE, curS.t - prevS.t);
+          var mv = curS.move != null && isNum(curS.move) ? Math.max(0, curS.move) : Math.min(DEFAULT_STORY_MOVE, curS.t - prevS.t);
           var mvStart = Math.max(prevS.t, curS.t - mv);
           addT(mvStart);
           for (var mt = mvStart + 3.0; mt < curS.t - 0.3; mt += 3.0) addT(mt);
@@ -684,14 +685,29 @@
         if (!isNum(ov.t0) || !isNum(ov.t1) || ov.t0 < 0 || ov.t1 <= ov.t0 || (isNum(dur) && ov.t1 > dur)) {
           errs.push('overlays[' + ov.id + ']：t0/t1 不合法');
         }
-        if (ov.kind === 'bar-chart' && (!Array.isArray(ov.items) || !ov.items.length)) {
-          errs.push('overlays[' + ov.id + ']：bar-chart 必须提供 items');
+        if (ov.kind === 'note' && (!Array.isArray(ov.bullets) || !ov.bullets.length) && !String(ov.text || '').trim()) {
+          errs.push('overlays[' + ov.id + ']：note 必须提供 bullets 或非空 text');
         }
-        if (ov.kind === 'compare' && (!ov.left || !ov.right)) {
-          errs.push('overlays[' + ov.id + ']：compare 必须提供 left 与 right');
+        if (ov.kind === 'fact' && !String(ov.stat || '').trim() && !String(ov.title || '').trim() && !String(ov.text || '').trim()) {
+          errs.push('overlays[' + ov.id + ']：fact 必须提供 stat / title / text 之一');
+        }
+        if (ov.kind === 'quote' && !String(ov.text || '').trim()) {
+          errs.push('overlays[' + ov.id + ']：quote 必须提供非空 text');
+        }
+        if (ov.kind === 'treaty' && !String(ov.title || '').trim() && (!Array.isArray(ov.bullets) || !ov.bullets.length)) {
+          errs.push('overlays[' + ov.id + ']：treaty 必须提供 title 或 bullets');
+        }
+        if (ov.kind === 'compare') {
+          if (!ov.left || !ov.right) errs.push('overlays[' + ov.id + ']：compare 必须提供 left 与 right');
+          else if (!String(ov.left.head || '').trim() || !String(ov.right.head || '').trim()) {
+            errs.push('overlays[' + ov.id + ']：compare 的 left/right 必须提供非空 head');
+          }
         }
         if (ov.kind === 'versus') {
           if (!ov.left || !ov.right) errs.push('overlays[' + ov.id + ']：versus 必须提供 left 与 right');
+          else if (!String(ov.left.head || '').trim() || !String(ov.right.head || '').trim()) {
+            errs.push('overlays[' + ov.id + ']：versus 的 left/right 必须提供非空 head');
+          }
           if (ov.win != null && ov.win !== 'left' && ov.win !== 'right') errs.push('overlays[' + ov.id + ']：win 只能是 left / right');
         }
         if (ov.hero != null && typeof ov.hero !== 'boolean') {
@@ -712,8 +728,8 @@
             if (!st || !String(st.label || '').trim()) errs.push('overlays[' + ov.id + '].steps[' + si3 + ']：缺非空 label');
           });
         }
-        if (ov.kind === 'verdict' && !ov.title && !ov.stat && !ov.text) {
-          errs.push('overlays[' + ov.id + ']：verdict 必须提供 title / stat / text 之一');
+        if (ov.kind === 'verdict' && !String(ov.title || '').trim() && !String(ov.stat || '').trim() && !String(ov.text || '').trim()) {
+          errs.push('overlays[' + ov.id + ']：verdict 必须提供非空 title / stat / text 之一');
         }
         if (ov.kind === 'newspile') {
           if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：newspile 必须提供 items');
@@ -730,6 +746,13 @@
           if (ov.value != null && (!isNum(ov.value) || ov.value < 0 || ov.value > 100)) {
             errs.push('overlays[' + ov.id + ']：share.value 应在 0–100');
           }
+          if (Array.isArray(ov.segments)) {
+            ov.segments.forEach(function (sg, sgi) {
+              if (!sg || !String(sg.label || '').trim() || !isNum(sg.value) || sg.value < 0) {
+                errs.push('overlays[' + ov.id + '].segments[' + sgi + ']：必须提供非空 label 与非负数值 value');
+              }
+            });
+          }
         }
         if (ov.kind === 'rank') {
           if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：rank 必须提供 items');
@@ -743,6 +766,11 @@
           if (!Array.isArray(ov.data) || ov.data.length < 2) {
             errs.push('overlays[' + ov.id + ']：line 必须提供至少 2 个 data 数据点');
           } else {
+            ov.data.forEach(function (pt, pti) {
+              if (!pt || !String(pt.label || '').trim() || !isNum(pt.value)) {
+                errs.push('overlays[' + ov.id + '].data[' + pti + ']：必须提供非空 label 与数值 value');
+              }
+            });
             var maxIdx = ov.data.length - 1;
             if (Array.isArray(ov.bands)) {
               ov.bands.forEach(function (bd, bi) {
@@ -760,8 +788,8 @@
             }
           }
         }
-        if (ov.kind === 'ask' && (!Array.isArray(ov.lines) || !ov.lines.length) && !ov.title && !ov.text) {
-          errs.push('overlays[' + ov.id + ']：ask 必须提供 lines / title / text 之一');
+        if (ov.kind === 'ask' && (!Array.isArray(ov.lines) || !ov.lines.some(function (l) { return String(l || '').trim(); })) && !String(ov.title || '').trim() && !String(ov.text || '').trim()) {
+          errs.push('overlays[' + ov.id + ']：ask 必须提供非空 lines / title / text 之一');
         }
         if (ov.kind === 'voices') {
           if (!Array.isArray(ov.items) || !ov.items.length) errs.push('overlays[' + ov.id + ']：voices 必须提供 items');
@@ -808,6 +836,11 @@
           } else {
             ov.root.children.forEach(function (ch, chi) {
               if (!ch || !String(ch.label || '').trim()) errs.push('overlays[' + ov.id + '].root.children[' + chi + ']：缺非空 label');
+              if (ch && Array.isArray(ch.children)) {
+                ch.children.forEach(function (ch2, chi2) {
+                  if (!ch2 || !String(ch2.label || '').trim()) errs.push('overlays[' + ov.id + '].root.children[' + chi + '].children[' + chi2 + ']：缺非空 label');
+                });
+              }
             });
           }
         }
@@ -2573,6 +2606,12 @@
             if (!v.requestVideoFrameCallback || rvfcHandle != null) return;
             rvfcHandle = v.requestVideoFrameCallback(function (now, meta) {
               rvfcHandle = null;
+              if (settled) return;
+              // 忽略 seek 尚未完成前的旧呈帧回调，重新挂钩等待目标帧真正呈出
+              if (v.seeking || Math.abs(v.currentTime - target) > 0.015) {
+                armRvfc();
+                return;
+              }
               rvfcFired = true;
               if (meta && isNum(meta.mediaTime)) {
                 rvfcMediaTime = meta.mediaTime;
