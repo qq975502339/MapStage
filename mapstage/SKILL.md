@@ -155,6 +155,7 @@ description: Use when the user requests MapStage or narrative map videos, previe
 - **全景渲染顺序**：单场 `node --check` → 竖屏截图（初/中/晚）→ `node verify.mjs` → 故事页截图查叠化与回 2D → 多场并排接触表 → 由 agent 完成抽帧自检后自动渲染完整预览，审片通过后才渲染高清终版。
 - **全景镜头校验**：截取交接前的 2D、叠化、全景首帧、运镜中段和退回 2D 五帧。比较地点、路线方向与纸色。全景首帧和回跳的首帧都应是完整立起的布景。检查纸件接地、火车过弯和镜头边缘。逐帧录制时使用全景本地时间，地图推镜瓦片仍由 `render-video.py` 按 0.45 秒间隔预热。
 - **配音与数字人实测沉淀**：豆包语音走官方 Seed-TTS 3.0 端点 `POST https://voice.cn-beijing.volces.com/api/v3/text-to-speech/{voice_id}/streaming`（`X-Api-Key`、`model_id: "doubao-seed-tts-3.0"`、不传 `language_code`）；单句字幕字数控制在对应时长 1.0–1.25x 语速内避免 `TRIMMED`；Vidu S3 非实时数字人放分屏下方 `pack.pip.src`；密钥一律放 gitignored `.env.local`。
+- **声画对齐与实拍节奏沉淀**：每条 `media[]` / `overlays[]` 落地前必须跑“逐字旁白 × 画面对照核验”，确保画中内容与当下旁白字面完全一致、且绝不在旁白强调地理边界/荒野/水系时用不贴题素材盖掉活地图；常规实拍和历史照给足 **5–6 秒**稳镜头并严格对齐完整句界，避免 2 秒碎片快切和在全屏实拍上叠放多余顶部碎标。
 
 ## 校验
 
