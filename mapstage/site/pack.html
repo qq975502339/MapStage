@@ -94,7 +94,7 @@
       var packCtrl = null;
       if (pack) {
         var pipOpt = q.has('pip') ? (q.get('pip') === '1' || q.get('pip') === 'true') : undefined;
-        packCtrl = MapStagePack.mount(stageEl, { pack: pack, layout: layout, pip: pipOpt, baseUrl: packUrl.href });
+        packCtrl = MapStagePack.mount(stageEl, { pack: pack, story: story, layout: layout, pip: pipOpt, baseUrl: packUrl.href });
         window.packStage = packCtrl;
       }
 
@@ -132,7 +132,8 @@
       window.__mapstageDuration = duration;
       var lastLayout = initialLayout;
       function applyLayout(t) {
-        var want = packCtrl ? packCtrl.layoutAt(t) : packLayoutAt(t);
+        var panoOn = stage ? stage.panoramaAlphaAt(t) > 0.05 : false;
+        var want = packCtrl ? packCtrl.layoutAt(t, { panoramaActive: panoOn }) : packLayoutAt(t);
         if (want !== lastLayout) {
           lastLayout = want;
           stageEl.setAttribute('data-layout', want);

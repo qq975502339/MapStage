@@ -577,6 +577,8 @@
         "src": { "type": "string" },
         "label": { "type": "string" },
         "morph": { "type": "boolean", "description": "形态切换（split/pip/window/全屏素材自动圆窗）是否启用 0.4s 确定性平滑变形，默认 true。" },
+        "autoMode": { "type": "string", "enum": ["dynamic", "manual"], "description": "设为 dynamic 且省略 shots 时，由引擎按画面变化幅度自动规划「平稳底部分屏 split ↔ 大幅变化右上角圆窗 circle」。" },
+        "autoCircleInPanorama": { "type": "boolean", "description": "3D 全景在播时是否自动将底部 split 主持人平滑缩为右上角圆窗，默认 true。" },
         "shots": {
           "type": "array",
           "description": "数字人出镜段：按时间切换形态；每种形态建议停 3 秒以上、30 秒内不超过 4–5 次。",

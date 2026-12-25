@@ -239,6 +239,8 @@
     if (cfg.pipOverride != null) pipCfg.enabled = !!cfg.pipOverride;
     var hasShots = Array.isArray(pipCfg.shots) && pipCfg.shots.length > 0;
     var fullMediaOn = !!mediaFullAt(pack, t);
+    var panoAutoCircle = !!(cfg.panoramaActive && pipCfg.autoCircleInPanorama !== false);
+    var forceCircle = fullMediaOn || panoAutoCircle;
 
     var shot = null;
     var mode = '';
@@ -246,14 +248,14 @@
     if (hasShots) {
       shot = pipShotAt(pack, t, cfg.pipOverride);
       if (!shot) return null;
-      autoPip = fullMediaOn;
+      autoPip = forceCircle;
       mode = autoPip ? 'pip' : shot.mode;
     } else {
       if (layout === 'split' ? pipCfg.enabled === false : !pipCfg.enabled) return null;
       var p0 = pipCfg.t0 != null ? pipCfg.t0 : 0;
       var p1 = pipCfg.t1 != null ? pipCfg.t1 : pack.duration;
       if (!inWindow(t, p0, p1, pack.duration)) return null;
-      autoPip = fullMediaOn;
+      autoPip = forceCircle;
       mode = autoPip ? 'pip' : (layout === 'split' ? 'split' : 'pip');
     }
 
@@ -291,17 +293,152 @@
   }
 
   // 任意时刻的实际版式：主持人用 split 时是「地图 64% + 底部口播区」；pip/window 时是满屏地图；
-  // 全屏实拍在播或显式禁用主持人时强制满屏；没配置 shots（旧行为）时沿用基础 layout。
-  function layoutAt(pack, t, baseLayout, pipOverride) {
+  // 全屏实拍在播、3D 全景在播（默认开启 autoCircleInPanorama）或显式禁用主持人时强制满屏；没配置 shots（旧行为）时沿用基础 layout。
+  function layoutAt(pack, t, baseLayout, pipOverride, extra) {
     var base = baseLayoutOf(pack, baseLayout);
     if (isPipDisabled(pack, pipOverride)) return 'full';
     if (mediaFullAt(pack, t)) return 'full';
-    if (pack && pack.pip && Array.isArray(pack.pip.shots) && pack.pip.shots.length) {
+    var pipCfg = (pack && pack.pip && typeof pack.pip === 'object') ? pack.pip : {};
+    if (extra && extra.panoramaActive && pipCfg.autoCircleInPanorama !== false) return 'full';
+    if (Array.isArray(pipCfg.shots) && pipCfg.shots.length) {
       var shot = pipShotAt(pack, t, pipOverride);
       if (shot) return shot.mode === 'split' ? 'split' : 'full';
       return 'full';
     }
     return base;
+  }
+
+  // 智能动态主持人形态规划（画面平稳无大幅变化 → 底部 split；画面出现大幅变化 → 右上角圆窗 pip circle）：
+  // 自动识别全屏/框体实拍与档案、3D 全景（含俯冲拉远）、底部/居中重型信息卡（wall 如冬季硬冻/夏季泥汤、versus、graph、tree、line、chain、newspile、voices、bar-chart、rank、share、treaty、verdict）
+  // 以及大幅推拉镜头/长路线推进，合并邻近短空档并吸附完整字幕句界，杜绝频繁闪跳与句中切窗。
+  var MAJOR_OVERLAY_KINDS = {
+    wall: 1, versus: 1, graph: 1, tree: 1, line: 1, chain: 1, newspile: 1,
+    voices: 1, 'bar-chart': 1, rank: 1, share: 1, treaty: 1, verdict: 1,
+  };
+  function planPresenterShots(pack, story, opts) {
+    if (!pack || !isNum(pack.duration) || pack.duration <= 0) return [];
+    opts = opts || {};
+    var dur = pack.duration;
+    var minCalmSec = isNum(opts.minCalmSec) ? opts.minCalmSec : 4.5;
+    var minBurstSec = isNum(opts.minBurstSec) ? opts.minBurstSec : 3.2;
+    var circlePos = opts.circlePos || 'tr';
+    var circleWidth = isNum(opts.circleWidthPct) ? opts.circleWidthPct : 0.22;
+    var rawBusy = [];
+    function pushBusy(a, b, hard) {
+      if (!isNum(a) || !isNum(b)) return;
+      var s = Math.max(0, Math.min(dur, a));
+      var e = Math.max(0, Math.min(dur, b));
+      if (e > s + 0.05) rawBusy.push([s, e, !!hard]);
+    }
+    (pack.media || []).forEach(function (m) {
+      if (!m || !isNum(m.t0) || !isNum(m.t1)) return;
+      if (m.layout === 'full' || m.layout === 'frame' || m.kind === 'doc') pushBusy(m.t0, m.t1, true);
+    });
+    (pack.overlays || []).forEach(function (ov) {
+      if (!ov || !isNum(ov.t0) || !isNum(ov.t1)) return;
+      if (MAJOR_OVERLAY_KINDS[ov.kind] || ov.hero || ov.slot === 'bottom' || ov.slot === 'center') {
+        pushBusy(ov.t0, ov.t1, ov.kind === 'wall' || ov.kind === 'graph' || ov.kind === 'line' || ov.kind === 'versus' || ov.kind === 'tree' || !!ov.hero);
+      }
+    });
+    if (story && typeof story === 'object') {
+      (story.panoramas || []).forEach(function (pn) {
+        if (!pn || !isNum(pn.t0) || !isNum(pn.t1)) return;
+        pushBusy(pn.t0 - 1.8, pn.t1 + 1.4, true);
+      });
+      var stShots = Array.isArray(story.shots) ? story.shots : [];
+      for (var si = 1; si < stShots.length; si++) {
+        var prev = stShots[si - 1], cur = stShots[si];
+        if (!prev || !cur || !isNum(cur.t)) continue;
+        var dz = Math.abs((cur.zoom || 0) - (prev.zoom || 0));
+        var dp = Math.abs((cur.pitch || 0) - (prev.pitch || 0));
+        var db = Math.abs((cur.bearing || 0) - (prev.bearing || 0));
+        if (dz >= 1.4 || dp >= 12 || db >= 20) {
+          var mv = isNum(cur.move) ? cur.move : 1.5;
+          pushBusy(cur.t - mv, cur.t + 0.6, false);
+        }
+      }
+    }
+    if (!rawBusy.length) return [{ t0: 0, t1: Number(dur.toFixed(2)), mode: 'split' }];
+
+    // 合并重叠与间距 < minCalmSec 的繁忙区间，避免频繁圆窗↔底部分屏来回跳变
+    rawBusy.sort(function (a, b) { return a[0] - b[0]; });
+    var merged = [];
+    rawBusy.forEach(function (sp) {
+      if (!merged.length || sp[0] > merged[merged.length - 1][1] + minCalmSec) {
+        merged.push([sp[0], sp[1], sp[2]]);
+      } else {
+        if (sp[1] > merged[merged.length - 1][1]) merged[merged.length - 1][1] = sp[1];
+        merged[merged.length - 1][2] = merged[merged.length - 1][2] || sp[2];
+      }
+    });
+    // 过滤极短非硬触发闪烁（< minBurstSec）
+    merged = merged.filter(function (sp) { return sp[2] || (sp[1] - sp[0]) >= minBurstSec; });
+
+    // 将切换点吸附到最近的完整字幕句界（避免句中切换形态）
+    var caps = Array.isArray(pack.captions) ? pack.captions : [];
+    function snapCut(t, isStart) {
+      if (t <= 0.15) return 0;
+      if (t >= dur - 0.15) return dur;
+      if (!caps.length) return Number(t.toFixed(2));
+      for (var ci = 0; ci < caps.length; ci++) {
+        var c = caps[ci];
+        if (!c || !isNum(c.t0) || !isNum(c.t1)) continue;
+        if (t > c.t0 + 0.12 && t < c.t1 - 0.12) {
+          var snapped = isStart ? Math.max(0, c.t0 - 0.04) : Math.min(dur, c.t1 + 0.05);
+          return Number(snapped.toFixed(2));
+        }
+      }
+      return Number(t.toFixed(2));
+    }
+    var snappedBusy = [];
+    merged.forEach(function (sp) {
+      var a = snapCut(sp[0], true);
+      var b = snapCut(sp[1], false);
+      if (b <= a + 0.2) return;
+      if (!snappedBusy.length || a > snappedBusy[snappedBusy.length - 1][1] + 3.0) {
+        snappedBusy.push([a, b]);
+      } else if (b > snappedBusy[snappedBusy.length - 1][1]) {
+        snappedBusy[snappedBusy.length - 1][1] = b;
+      }
+    });
+
+    // 拼装覆盖 [0, dur] 的连续 split / circle shots[]，并保证首尾与中间无 <3s 碎片
+    var out = [];
+    var curT = 0;
+    snappedBusy.forEach(function (sp) {
+      if (sp[0] > curT + 0.05) {
+        if (sp[0] - curT < 3.0) {
+          if (out.length && out[out.length - 1].mode === 'pip') {
+            out[out.length - 1].t1 = Number(sp[1].toFixed(2));
+            curT = sp[1];
+            return;
+          }
+          if (!out.length) {
+            out.push({ t0: 0, t1: Number(sp[1].toFixed(2)), mode: 'pip', position: circlePos, shape: 'circle', widthPct: circleWidth });
+            curT = sp[1];
+            return;
+          }
+        }
+        out.push({ t0: Number(curT.toFixed(2)), t1: Number(sp[0].toFixed(2)), mode: 'split' });
+      }
+      out.push({ t0: Number(sp[0].toFixed(2)), t1: Number(sp[1].toFixed(2)), mode: 'pip', position: circlePos, shape: 'circle', widthPct: circleWidth });
+      curT = sp[1];
+    });
+    if (curT < dur - 0.05) {
+      if (dur - curT < 3.0 && out.length) out[out.length - 1].t1 = Number(dur.toFixed(2));
+      else out.push({ t0: Number(curT.toFixed(2)), t1: Number(dur.toFixed(2)), mode: 'split' });
+    }
+    // 合并相邻同形态段
+    var clean = [];
+    out.forEach(function (sh) {
+      if (clean.length && clean[clean.length - 1].mode === sh.mode) clean[clean.length - 1].t1 = sh.t1;
+      else clean.push(sh);
+    });
+    if (clean.length) {
+      clean[0].t0 = 0;
+      clean[clean.length - 1].t1 = Number(dur.toFixed(2));
+    }
+    return clean;
   }
 
   // 数字人展示节奏告警（不进 lintPack 硬错误）：每段至少 3 秒；30 秒内换形态不超过 4–5 次。
@@ -2500,6 +2637,11 @@
     });
 
     // 6. 口播区 / 数字人（兼容旧 split 底区·悬浮窗；pip.shots[] 支持 split/pip/window；显式禁用优先级最高）
+    if (pack && pack.pip && pack.pip.autoMode === 'dynamic' && (!Array.isArray(pack.pip.shots) || !pack.pip.shots.length)) {
+      pack = Object.assign({}, pack, {
+        pip: Object.assign({}, pack.pip, { shots: planPresenterShots(pack, opts.story) }),
+      });
+    }
     var pipDisabled = isPipDisabled(pack, opts.pip);
     var pipCfg = pack.pip ? Object.assign({}, pack.pip) : {};
     if (opts.pip != null) pipCfg.enabled = !!opts.pip;
@@ -2820,8 +2962,9 @@
 
     function render(t, extra) {
       t = Math.max(0, Math.min(pack.duration, t));
-      rootEl.classList.toggle('mp-split', layoutAt(pack, t, layout, opts.pip) === 'split');
       if (extra && extra.panoramaAlpha != null) setPanoramaAlpha(extra.panoramaAlpha);
+      var panoActive = curPanoramaAlpha > 0.05;
+      rootEl.classList.toggle('mp-split', layoutAt(pack, t, layout, opts.pip, { panoramaActive: panoActive }) === 'split');
       var hideInPanorama = pack.hideCardsInPanorama !== false;
       var cardPanoramaAlpha = hideInPanorama ? (1 - curPanoramaAlpha) : 1;
 
@@ -3209,7 +3352,7 @@
 
       // 数字人 / 口播：单一持久化宿主容器按 presenterSpecAt 定位，永不跨父节点重挂载 <video>
       if (pipSlot && presenterBoxEl && !pipDisabled) {
-        var specCfg = { baseLayout: layout, width: w, height: h, unit: unit, safePx: safePx, pipOverride: opts.pip };
+        var specCfg = { baseLayout: layout, width: w, height: h, unit: unit, safePx: safePx, pipOverride: opts.pip, panoramaActive: panoActive };
         var curSpec = presenterSpecAt(pack, t, specCfg);
         var morphActive = false;
         if (morphEnabled && morphCuts.length) {
@@ -3397,7 +3540,7 @@
     return {
       pack: pack,
       layout: layout,
-      layoutAt: function (t) { return layoutAt(pack, t, layout, opts.pip); },
+      layoutAt: function (t, extra) { return layoutAt(pack, t, layout, opts.pip, extra); },
       duration: pack.duration,
       rootEl: rootEl,
       setPanoramaAlpha: setPanoramaAlpha,
@@ -3425,6 +3568,7 @@
     mediaFullAt: mediaFullAt,
     presenterTimeAt: presenterTimeAt,
     presenterSpecAt: presenterSpecAt,
+    planPresenterShots: planPresenterShots,
     pipShotsOf: pipShotsOf,
     pipRhythmIssues: pipRhythmIssues,
     rhythmIssues: rhythmIssues,

@@ -21,6 +21,8 @@ MapStage Phase 3 — 自动化配音（Neural TTS）+ 自动对齐 + 纪录片�
 import argparse
 import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import json
 import math
 import os
@@ -487,6 +489,127 @@ def mix_into(stereo_buf, mono_or_stereo, t_sec, gain=1.0):
     stereo_buf[i0:i0 + n] += seg[:n] * gain
 
 
+def pause_after_caption(txt: str, is_chapter_end: bool = False) -> float:
+    """按标点与章节边界给自然真人播音停顿，绝不对语音做变速压缩。"""
+    if is_chapter_end:
+        return 0.48
+    s = str(txt or "").strip()
+    if s.endswith(("。", "！", "？", "!", "?")):
+        return 0.26
+    if s.endswith(("，", "；", "：", ",", ";", "—", "…")):
+        return 0.12
+    return 0.06
+
+
+def build_time_warper(old_caps, new_caps, old_dur, new_dur):
+    """基于逐句旧/新起止时间构造严格单调分段线性重映射 warp(t_old) -> t_new。"""
+    pairs = [(0.0, 0.0)]
+    for oc, nc in zip(old_caps, new_caps):
+        ot0, ot1 = float(oc.get("t0", 0.0)), float(oc.get("t1", 0.0))
+        nt0, nt1 = float(nc.get("t0", 0.0)), float(nc.get("t1", 0.0))
+        if ot0 > pairs[-1][0] + 1e-4:
+            pairs.append((ot0, max(pairs[-1][1], nt0)))
+        if ot1 > pairs[-1][0] + 1e-4:
+            pairs.append((ot1, max(pairs[-1][1], nt1)))
+    if old_dur > pairs[-1][0] + 1e-4:
+        pairs.append((float(old_dur), max(pairs[-1][1], float(new_dur))))
+
+    def warp(t):
+        x = float(t)
+        if x <= pairs[0][0]:
+            return round(pairs[0][1], 2)
+        if x >= pairs[-1][0]:
+            return round(pairs[-1][1], 2)
+        lo, hi = 0, len(pairs) - 1
+        while lo + 1 < hi:
+            mid = (lo + hi) // 2
+            if pairs[mid][0] <= x:
+                lo = mid
+            else:
+                hi = mid
+        x0, y0 = pairs[lo]
+        x1, y1 = pairs[hi]
+        frac = 0.0 if x1 <= x0 else (x - x0) / (x1 - x0)
+        return round(y0 + (y1 - y0) * frac, 2)
+
+    return warp
+
+
+def warp_pack_timings(pack, warp, new_dur):
+    """将 pack.json 中除 captions 外的所有视觉/章节/卡片/素材/主持人时间轴同步重映射。"""
+    pack["duration"] = round(float(new_dur), 2)
+    for key in ("chapters", "callouts", "bubbles", "overlays", "media"):
+        for it in pack.get(key) or []:
+            if "t0" in it:
+                it["t0"] = warp(it["t0"])
+            if "t1" in it:
+                it["t1"] = max(it["t0"] + 0.1, warp(it["t1"]))
+            if isinstance(it.get("focus"), list):
+                it["focus"] = [[warp(f[0]), f[1]] for f in it["focus"]]
+            if isinstance(it.get("highlights"), list):
+                for hl in it["highlights"]:
+                    if "t0" in hl:
+                        hl["t0"] = warp(hl["t0"])
+                    if "t1" in hl:
+                        hl["t1"] = max(hl["t0"] + 0.1, warp(hl["t1"]))
+    pip = pack.get("pip") or {}
+    shots = pip.get("shots") or []
+    for sh in shots:
+        if "t0" in sh:
+            sh["t0"] = warp(sh["t0"])
+        if "t1" in sh:
+            sh["t1"] = max(sh["t0"] + 0.1, warp(sh["t1"]))
+    if pack.get("chapters"):
+        pack["chapters"][-1]["t1"] = pack["duration"]
+    if shots:
+        shots[-1]["t1"] = pack["duration"]
+    return pack
+
+
+def warp_story_timings(story, warp, new_dur):
+    """将 story.json 中全部镜头、路线、标点、区域、时代与 3D 全景同步重映射到原生 1.0x 人声时间轴。"""
+    story["duration"] = round(float(new_dur), 2)
+    shots = story.get("shots") or []
+    for i, sh in enumerate(shots):
+        old_t = float(sh.get("t", 0.0))
+        new_t = warp(old_t)
+        if "move" in sh and sh["move"] is not None:
+            old_mv = float(sh["move"])
+            new_mv = round(max(0.2, new_t - warp(max(0.0, old_t - old_mv))), 2)
+            sh["move"] = new_mv
+        sh["t"] = new_t
+        if i > 0:
+            gap = round(sh["t"] - float(shots[i - 1]["t"]), 2)
+            mv = float(sh.get("move", 1.2))
+            if mv > gap - 0.12:
+                sh["move"] = round(max(0.2, gap - 0.12), 2)
+    for r in story.get("routes") or []:
+        if isinstance(r.get("draw"), list) and len(r["draw"]) >= 2:
+            d0 = warp(r["draw"][0])
+            d1 = max(d0 + 0.1, warp(r["draw"][1]))
+            r["draw"] = [d0, d1]
+        if r.get("hold") is not None:
+            r["hold"] = warp(r["hold"])
+        if r.get("hide") is not None:
+            r["hide"] = warp(r["hide"])
+    for key in ("markers", "eras", "cards", "panoramas"):
+        for it in story.get(key) or []:
+            if "t0" in it:
+                it["t0"] = warp(it["t0"])
+            if "t1" in it:
+                it["t1"] = max(it["t0"] + 0.1, warp(it["t1"]))
+    for reg in story.get("regions") or []:
+        for st in reg.get("states") or []:
+            if "t0" in st:
+                st["t0"] = warp(st["t0"])
+            if "t1" in st:
+                st["t1"] = max(st["t0"] + 0.1, warp(st["t1"]))
+    for b in story.get("beats") or []:
+        if "t" in b:
+            b["t"] = warp(b["t"])
+    return story
+
+
 def main():
     load_local_env()
     ap = argparse.ArgumentParser(description="MapStage Phase 3: TTS 配音（Edge / 豆包 Seed-TTS）+ SFX + 自动闪避 BGM 混音器")
@@ -503,8 +626,11 @@ def main():
     ap.add_argument("--no-sfx", action="store_true", help="关闭动作音效")
     ap.add_argument("--voice-only", default="", help="可选额外导出纯人声干音文件（无BGM/无SFX，专供 Vidu S3 非实时数字人口型驱动）")
     ap.add_argument("--fallback-edge", action="store_true", help="豆包调用失败时自动降级到 Edge TTS（默认显式报错）")
-    ap.add_argument("--auto-align", action="store_true", help="按真实 TTS 时长重排字幕时间轴")
+    ap.add_argument("--auto-align", action="store_true", help="按纯 1.0x 原生 TTS 时长重排字幕（零 atempo 变速），并分段线性同步 pack 与 story 时间轴")
     ap.add_argument("--write-pack", default="", help="配合 --auto-align 输出重排后的 pack.json")
+    ap.add_argument("--write-story", default="", help="配合 --auto-align --story 输出同步重排后的 story.json")
+    ap.add_argument("--cache-dir", default="", help="可选单句 TTS 本地缓存目录（按音色/语速/文本哈希复用，重混秒出）")
+    ap.add_argument("--workers", type=int, default=4, help="豆包 TTS 并发合成线程数（默认 4，设 1 为串行）")
     ap.add_argument("--srt", default="", help="可选导出 SRT 字幕文件路径")
     args = ap.parse_args()
 
@@ -541,29 +667,38 @@ def main():
         raw_clips = []
         used_engine = "doubao_tts" if provider == "doubao" else "edge_tts"
 
-        # 1. 逐句合成语音
+        # 1. 逐句合成语音（支持本地单句缓存与豆包并发加速）
         real_voice = DOUBAO_VOICE_PRESETS.get(voice_arg, voice_arg) if provider == "doubao" else voice_arg
-        print(f"[tts] provider={provider} | voice={real_voice} | captions={len(captions)} | rate={args.rate}", flush=True)
-        for idx, cap in enumerate(captions):
+        cache_dir = Path(args.cache_dir).resolve() if args.cache_dir else None
+        if cache_dir:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+        n_workers = max(1, int(args.workers)) if provider == "doubao" else 1
+        print(f"[tts] provider={provider} | voice={real_voice} | captions={len(captions)} | rate={args.rate} | workers={n_workers} | auto_align={args.auto_align}", flush=True)
+
+        def synth_one(idx, cap):
             txt = caption_plain_text(cap)
             tts_txt = tts_clean_text(txt)
             if not tts_txt:
-                raw_clips.append((idx, cap, np.zeros(0, dtype=np.float32)))
-                continue
-            mp3_p = tmp_dir / f"cap_{idx:02d}.mp3"
-            wav_p = tmp_dir / f"cap_{idx:02d}.wav"
-            used_spd = 1.0
-            trimmed = False
+                return idx, tts_txt, None, used_engine
+            mp3_p = tmp_dir / f"cap_{idx:03d}.mp3"
+            cache_hit = None
+            if cache_dir:
+                ck = hashlib.sha256(f"{provider}|{real_voice}|{model_id}|{args.rate}|{args.instructions}|{tts_txt}".encode("utf-8")).hexdigest()[:20]
+                cache_hit = cache_dir / f"{ck}.mp3"
+                if cache_hit.exists() and cache_hit.stat().st_size > 200:
+                    shutil.copyfile(cache_hit, mp3_p)
+                    return idx, tts_txt, mp3_p, used_engine
             tts_ok = False
             last_exc = None
-            for attempt in range(3):
+            eng = used_engine
+            src_audio = mp3_p
+            for _attempt in range(3):
                 try:
                     if provider == "doubao":
                         synth_doubao_tts(tts_txt, mp3_p, real_voice, args.rate, volc_key, model_id,
                                          instructions=args.instructions or None, session_id=doubao_session_id)
                     else:
                         asyncio.run(synth_edge_tts(tts_txt, mp3_p, real_voice, args.rate))
-                    src_audio = mp3_p
                     tts_ok = True
                     break
                 except Exception as exc:
@@ -575,28 +710,55 @@ def main():
                     raise RuntimeError(f"豆包语音合成失败（第 {idx + 1} 句）：{last_exc}")
                 if provider == "doubao" and args.fallback_edge:
                     print(f"  [warn] doubao fallback -> edge_tts on line {idx}: {last_exc}", flush=True)
-                    used_engine = "edge_tts(fallback)"
+                    eng = "edge_tts(fallback)"
                     asyncio.run(synth_edge_tts(tts_txt, mp3_p, "zh-CN-YunxiNeural", args.rate))
-                    src_audio = mp3_p
                 else:
-                    used_engine = "windows_sapi"
+                    eng = "windows_sapi"
                     print(f"  [warn] edge_tts fallback on line {idx}: {last_exc}", flush=True)
-                    sapi_wav = tmp_dir / f"cap_{idx:02d}_sapi.wav"
+                    sapi_wav = tmp_dir / f"cap_{idx:03d}_sapi.wav"
                     synth_windows_sapi(tts_txt, sapi_wav)
                     src_audio = sapi_wav
+            if cache_hit and src_audio == mp3_p and mp3_p.exists():
+                shutil.copyfile(mp3_p, cache_hit)
+            return idx, tts_txt, src_audio, eng
 
+        synth_results = {}
+        if n_workers > 1:
+            with ThreadPoolExecutor(max_workers=n_workers) as pool:
+                futs = [pool.submit(synth_one, idx, cap) for idx, cap in enumerate(captions)]
+                for fut in as_completed(futs):
+                    idx, tts_txt, src_audio, eng = fut.result()
+                    synth_results[idx] = (tts_txt, src_audio, eng)
+        else:
+            for idx, cap in enumerate(captions):
+                idx, tts_txt, src_audio, eng = synth_one(idx, cap)
+                synth_results[idx] = (tts_txt, src_audio, eng)
+
+        old_caps_snapshot = [{"t0": float(c.get("t0", 0.0)), "t1": float(c.get("t1", 0.0))} for c in captions]
+        old_duration = duration
+
+        for idx, cap in enumerate(captions):
+            tts_txt, src_audio, eng = synth_results[idx]
+            if eng != used_engine and "fallback" in eng:
+                used_engine = eng
+            if not tts_txt or src_audio is None:
+                raw_clips.append((idx, cap, np.zeros(0, dtype=np.float32)))
+                continue
+            wav_p = tmp_dir / f"cap_{idx:03d}.wav"
+            used_spd = 1.0
+            trimmed = False
             samples = decode_to_mono_48k(ffmpeg, src_audio, wav_p, atempo=1.0)
             dur_raw = len(samples) / SR
 
             if not args.auto_align:
-                # 若下一句之前有空隙，允许向后借最多 0.12s（但绝不撞到下一句或片尾）
+                # 固定槽位模式：仅允许极轻度微调，超过 slot 才加速；推荐优先使用 --auto-align 保持全程恒定 1.00x 原速
                 next_t0 = float(captions[idx + 1]["t0"]) if idx + 1 < len(captions) else duration
                 max_end = min(duration - 0.04, max(float(cap["t1"]), min(next_t0 - 0.06, float(cap["t1"]) + 0.12)))
                 slot_dur = max(0.35, max_end - float(cap["t0"]) - 0.03)
                 if dur_raw > slot_dur:
                     need_spd = min(1.48, (dur_raw / slot_dur) * 1.01)
                     used_spd = need_spd
-                    samples = decode_to_mono_48k(ffmpeg, src_audio, tmp_dir / f"cap_{idx:02d}_fit.wav", atempo=need_spd)
+                    samples = decode_to_mono_48k(ffmpeg, src_audio, tmp_dir / f"cap_{idx:03d}_fit.wav", atempo=need_spd)
                     if len(samples) / SR > slot_dur + 0.04:
                         trimmed = True
                         max_n = int((slot_dur + 0.04) * SR)
@@ -607,22 +769,33 @@ def main():
             flag = f" spd={used_spd:.2f}x" if used_spd > 1.01 else ""
             if trimmed:
                 flag += " TRIMMED!"
-            print(f"  [{idx + 1:02d}/{len(captions):02d}] t={cap['t0']:4.1f}-{cap['t1']:4.1f}s | raw={dur_raw:4.2f}s -> vo={len(samples)/SR:4.2f}s{flag} | {tts_txt}", flush=True)
+            print(f"  [{idx + 1:02d}/{len(captions):02d}] t={cap['t0']:5.1f}-{cap['t1']:5.1f}s | raw={dur_raw:4.2f}s -> vo={len(samples)/SR:4.2f}s{flag} | {tts_txt}", flush=True)
 
-        # 2. 若开启 --auto-align，按真实朗读时长重算每句 t0/t1
+        # 2. 若开启 --auto-align，按纯 1.00x 原生朗读时长重算每句 t0/t1，并分段线性同步 pack 与 story 全部时间轴
         if args.auto_align and raw_clips:
-            cur = 0.25
-            for idx, cap, samples in raw_clips:
-                d = max(0.5, len(samples) / SR)
+            ch_starts = {round(float(ch.get("t0", -1)), 2) for ch in (pack.get("chapters") or [])}
+            cur = max(0.25, old_caps_snapshot[0]["t0"]) if old_caps_snapshot else 0.25
+            for pos, (idx, cap, samples) in enumerate(raw_clips):
+                d = max(0.35, len(samples) / SR)
                 cap["t0"] = round(cur, 2)
-                cap["t1"] = round(cur + d + 0.14, 2)
-                cur = cap["t1"] + 0.06
-            duration = round(max(duration, cur + 0.5), 2)
-            pack["duration"] = duration
+                cap["t1"] = round(cur + d, 2)
+                is_ch_end = False
+                if pos + 1 < len(old_caps_snapshot):
+                    nxt_old = old_caps_snapshot[pos + 1]["t0"]
+                    is_ch_end = any(abs(nxt_old - cs) < 0.35 for cs in ch_starts)
+                cur = cap["t1"] + pause_after_caption(caption_plain_text(cap), is_ch_end)
+            duration = round(cur + 0.8, 2)
+            warp = build_time_warper(old_caps_snapshot, captions, old_duration, duration)
+            warp_pack_timings(pack, warp, duration)
             if args.write_pack:
                 wp = Path(args.write_pack).resolve()
                 wp.write_text(json.dumps(pack, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-                print(f"[align] wrote aligned pack -> {wp}", flush=True)
+                print(f"[align] wrote 1.0x synced pack ({old_duration:.1f}s -> {duration:.1f}s) -> {wp}", flush=True)
+            if story and args.write_story:
+                warp_story_timings(story, warp, duration)
+                ws = Path(args.write_story).resolve()
+                ws.write_text(json.dumps(story, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+                print(f"[align] wrote 1.0x synced story ({old_duration:.1f}s -> {duration:.1f}s) -> {ws}", flush=True)
 
         # 3. 拼装人声轨道 + 计算语音包络（供 BGM 自动闪避）
         total_n = int(math.ceil(duration * SR))

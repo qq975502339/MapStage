@@ -793,6 +793,51 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
     overlays: [{ id: 't1', kind: 'tree', t0: 0, t1: 3, root: { label: '根', children: [{ label: '一层', children: [{ label: '   ' }] }] } }],
   });
   assert.ok(deepTreeErr.some(e => e.includes('children[0].children[0]')));
+
+  // 动态主持人形态规划（画面平稳 → 底部 split；大幅视觉变化如 wall 冬季硬冻/夏季泥汤、全屏实拍、3D 全景 → 右上圆窗 circle，且句界吸附、零短抖动）
+  const dynPack = {
+    version: 1, id: 'dyn-host', duration: 60, layout: 'split',
+    captions: [
+      { t0: 0.2, t1: 4.5, text: '先平稳铺垫地理背景。' },
+      { t0: 4.6, t1: 11.8, text: '地图上慢慢看清大势。' },
+      { t0: 12.0, t1: 18.0, text: '冬天极寒风雪呼啸！' },
+      { t0: 18.2, t1: 26.5, text: '冬季硬冻，夏季泥汤，铁轨两年就报废。' },
+      { t0: 27.0, t1: 38.0, text: '回到平稳地图继续讲后续因果。' },
+      { t0: 38.5, t1: 48.0, text: '日俄战争爆发，进入旅顺港3D炮战！' },
+      { t0: 48.5, t1: 59.5, text: '最后平稳总结历史教训。' },
+    ],
+    media: [
+      { id: 'm-snow', kind: 'clip', src: 'snow', frames: 180, fps: 30, t0: 12.0, t1: 18.0, layout: 'full', label: '资料画面', credit: 'c', license: 'l' },
+    ],
+    overlays: [
+      { id: 'ov-wall', kind: 'wall', slot: 'bottom', t0: 18.2, t1: 26.5, cards: [{ word: '冬季硬冻' }, { word: '夏季泥汤' }] },
+    ],
+    pip: { enabled: true, morph: true },
+  };
+  const dynStory = {
+    duration: 60,
+    panoramas: [{ id: 'lushun', src: 'p.html', t0: 40.0, t1: 47.0 }],
+  };
+  const planned = Pack.planPresenterShots(dynPack, dynStory);
+  assert.ok(planned.length >= 4, '应分出平稳 split 与大幅变化 circle 段');
+  assert.equal(planned[0].t0, 0);
+  assert.equal(planned[planned.length - 1].t1, 60);
+  const pCalm = { ...dynPack, pip: { enabled: true, shots: planned } };
+  assert.equal(Pack.pipShotAt(pCalm, 5.0).mode, 'split');          // 平稳铺垫 → 底部
+  assert.equal(Pack.pipShotAt(pCalm, 15.0).mode, 'pip');           // 全屏实拍 → 圆窗
+  assert.equal(Pack.pipShotAt(pCalm, 15.0).shape, 'circle');
+  assert.equal(Pack.pipShotAt(pCalm, 22.0).mode, 'pip');           // 冬季硬冻/夏季泥汤 wall → 顺滑保持圆窗不跳回底部
+  assert.equal(Pack.pipShotAt(pCalm, 22.0).shape, 'circle');
+  assert.equal(Pack.pipShotAt(pCalm, 33.0).mode, 'split');         // 回到平稳地图 → 底部
+  assert.equal(Pack.pipShotAt(pCalm, 43.0).mode, 'pip');           // 3D 全景 → 圆窗
+  assert.equal(Pack.pipShotAt(pCalm, 54.0).mode, 'split');         // 结尾平稳总结 → 底部
+  assert.deepEqual(Pack.pipRhythmIssues(pCalm), []);
+  // 运行时 3D 全景在播时，即使显式写了 split 也自动满屏 + 右上圆窗
+  const splitInPano = { version: 1, id: 'sp-pano', duration: 20, layout: 'split', pip: { enabled: true, shots: [{ t0: 0, t1: 20, mode: 'split' }] } };
+  assert.equal(Pack.layoutAt(splitInPano, 5, 'split', undefined, { panoramaActive: true }), 'full');
+  const spPano = Pack.presenterSpecAt(splitInPano, 5, { width: 720, height: 1280, panoramaActive: true });
+  assert.equal(spPano.mode, 'pip');
+  assert.equal(spPano.shape, 'circle');
 }
 
 console.log('mapstage-pack.test ok');
