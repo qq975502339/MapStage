@@ -41,6 +41,28 @@ def find_ffmpeg():
     raise FileNotFoundError("未找到 ffmpeg，请将其加入 PATH 或安装 Gyan.FFmpeg")
 
 
+def detect_hw_encoder(ffmpeg, pref="auto"):
+    """探测本机可用 GPU 硬编器（优先 NVIDIA NVENC，其次 Intel QSV / AMD AMF），不可用则回退 libx264。"""
+    if pref == "cpu":
+        return "libx264"
+    order = {
+        "nvenc": ["h264_nvenc"],
+        "qsv": ["h264_qsv"],
+        "amf": ["h264_amf"],
+        "auto": ["h264_nvenc", "h264_qsv", "h264_amf"],
+    }.get(pref, ["h264_nvenc", "h264_qsv", "h264_amf"])
+    for enc in order:
+        res = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error",
+             "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1",
+             "-frames:v", "1", "-c:v", enc, "-f", "null", "-"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if res.returncode == 0:
+            return enc
+    return "libx264"
+
+
 def server_alive(base_url):
     try:
         with urllib.request.urlopen(f"{base_url}/host.html", timeout=2) as r:
@@ -116,6 +138,8 @@ def main():
     ap.add_argument("--avatar-resolution", choices=["720p", "1080p"], default="720p", help="Vidu S3 数字人输出分辨率")
     ap.add_argument("--contact", default="", help="可选输出抽样拼图路径（短片8帧，长片16帧）")
     ap.add_argument("--fast", action="store_true", help="开启长片极速渲染（seekFast + MJPEG管道，速度提升3~5倍）")
+    ap.add_argument("--hw", choices=["auto", "nvenc", "qsv", "amf", "cpu"], default="auto",
+                    help="GPU 硬件加速模式：auto（自动探测 RTX NVENC/QSV/AMF + D3D11 WebGL）/ cpu")
     ap.add_argument("--from", dest="t_from", type=float, default=0.0)
     ap.add_argument("--to", dest="t_to", type=float, default=None)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -193,11 +217,21 @@ def main():
         url = f"{base_url}/host.html?story={args.story}"
 
     try:
+        v_encoder = detect_hw_encoder(ffmpeg, args.hw)
+        use_gpu = (args.hw != "cpu")
+        chrome_args = ["--enable-webgl", "--ignore-gpu-blocklist"]
+        if use_gpu:
+            if sys.platform == "win32":
+                chrome_args += ["--use-gl=angle", "--use-angle=d3d11", "--enable-gpu-rasterization", "--enable-zero-copy"]
+            else:
+                chrome_args += ["--enable-gpu-rasterization", "--enable-zero-copy"]
+        else:
+            chrome_args += ["--disable-gpu-rasterization"]
         with sync_playwright() as p:
             browser = p.chromium.launch(
                 channel="chrome",
                 headless=True,
-                args=["--disable-gpu-rasterization", "--enable-webgl", "--ignore-gpu-blocklist"],
+                args=chrome_args,
             )
             ctx = browser.new_context(viewport={"width": args.width, "height": args.height}, device_scale_factor=1)
             page = ctx.new_page()
@@ -210,6 +244,15 @@ def main():
             boot_err = page.evaluate("() => window.__mapstageError || ''")
             if boot_err:
                 raise RuntimeError(f"页面启动失败: {boot_err}")
+            gl_renderer = page.evaluate("""() => {
+                try {
+                    const c = document.createElement('canvas');
+                    const gl = c.getContext('webgl2') || c.getContext('webgl');
+                    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+                    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown';
+                } catch (e) { return 'unknown'; }
+            }""")
+            print(f"[gpu] webgl={gl_renderer} | ffmpeg_encoder={v_encoder}", flush=True)
 
             duration = float(page.evaluate("() => window.__mapstageDuration || 30"))
             t_start = max(0.0, args.t_from)
@@ -271,11 +314,19 @@ def main():
                     "-af", f"atrim=start={t_start},asetpts=PTS-STARTPTS,apad,atrim=duration={total_frames / args.fps}",
                     "-c:a", "aac", "-profile:a", "aac_low", "-ar", "44100", "-ac", "2", "-b:a", "192k",
                 ]
+            if v_encoder == "h264_nvenc":
+                enc_args = ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(args.crf), "-b:v", "0"]
+            elif v_encoder == "h264_qsv":
+                enc_args = ["-c:v", "h264_qsv", "-global_quality", str(args.crf)]
+            elif v_encoder == "h264_amf":
+                enc_args = ["-c:v", "h264_amf", "-rc", "cqp", "-qp_i", str(args.crf), "-qp_p", str(args.crf)]
+            else:
+                enc_args = ["-c:v", "libx264", "-crf", str(args.crf)]
             ff_cmd += [
                 # 将截图的全范围颜色转换到播放器通用的 BT.709 视频范围。
                 "-vf", "scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p",
                 "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(args.crf),
+                *enc_args, "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart", str(out_mp4),
             ]
             ff_log_path = out_mp4.with_suffix(".ffmpeg.log")

@@ -31,14 +31,14 @@ const stock = '#e9ede4';
 const bounds = { x0: -85, x1: 85, z0: -78, z1: 70 };
 const H = createHarness({
   bounds, ground: C.ground, stock, autoOpen: false,
-  view: { target: [0, 0, 0], dist: 96, pitch: 40, yaw: -14, fov: 28, closer: 1.06 },
-  focus: [0, 2, 0],
-  light: { key: '#edf3ec', keyIntensity: 3.1, keyDir: [-0.58, 0.80, 0.56], fill: '#bccfd2',
-    fillIntensity: 0.85, fillDir: [0.45, 0.5, 1.0], sky: '#e2eae6', ground: '#6e7e74',
-    skyIntensity: 0.45, leak: '#283a36', mapSize: 1536, shadowExtent: 58 },
-  lens: { haze: '#d6e0da', hazeStart: 24, hazeEnd: 74, hazeAmount: 0.30, focusBand: 0.30, ramp: 0.30,
-    maxBlur: 14, nearGain: 1.0, tint: [0.975, 1.0, 0.985], saturation: 1.0, greenDesat: 0.14,
-    exposure: 0.95, contrast: 1.16, vignette: 0.08, vignetteColor: '#16241f' },
+  view: { target: [0, 1.5, 0], dist: 54, pitch: 30, yaw: -18, fov: 30, closer: 1.04 },
+  focus: [0, 1.8, 0],
+  light: { key: '#f7f2e6', keyIntensity: 3.15, keyDir: [-0.58, 0.72, 0.56], fill: '#b4cdd6',
+    fillIntensity: 1.05, fillDir: [0.45, 0.5, 1.0], sky: '#e2eae6', ground: '#6e7e74',
+    skyIntensity: 0.52, leak: '#283a36', mapSize: 2048, shadowExtent: 60 },
+  lens: { haze: '#d6e0da', hazeStart: 28, hazeEnd: 84, hazeAmount: 0.22, focusBand: 0.34, ramp: 0.30,
+    maxBlur: 11, nearGain: 0.9, tint: [0.99, 1.0, 0.985], saturation: 1.05, greenDesat: 0.10,
+    exposure: 0.97, contrast: 1.15, vignette: 0.08, vignetteColor: '#16241f' },
 });
 const { P2 } = H;
 const parts = createPaperParts(H, C);
@@ -208,23 +208,45 @@ for (let i = 0; i < 64; i++) {
   H.popup(outline, printStone(rock ? C.rock : C.moss), { x, z, res: 0.58, effects: 0, sway: rock ? 0 : 0.30 });
 }
 
-// 原木小站：深褐叠木墙 + 青苔绿瓦 + 一点窗灯
-const cabinFront = (P) => {
-  P.fill('#6f4f39');
+// ── 对标 harbour-dusk.jpg 丰富度：暖灯原木站房群 + 铁路小镇 + 站台雨棚 + 发光路灯 ──
+const warmCabin = (wallCol, litSeed = 0) => (P) => {
+  P.fill(wallCol);
+  const { x0, w, h } = P.box;
   for (let row = 0; row < 6; row++) {
-    P.layer((g) => P2.draw2.rect(g, -3.2 + 0.04 * (row % 2), 0.12 + row * 0.42, 6.4, 0.40),
-      row % 2 ? '#7c5a41' : '#74523b', { depth: 0.28, rim: 0.10 });
+    P.layer((g) => P2.draw2.rect(g, x0, 0.10 + row * (h * 0.14), w, h * 0.13),
+      row % 2 ? P2.shade(wallCol, 0.08) : P2.shade(wallCol, -0.05), { depth: 0.24, rim: 0.08 });
   }
-  for (const x of [-2.05, -0.98, 0.42, 1.44]) {
-    P.layer((g) => P2.draw2.rect(g, x, 0.96, 0.66, 0.78), C.cream, { depth: 0.62 });
-    P.layer((g) => P2.draw2.rect(g, x + 0.10, 1.06, 0.46, 0.60), x > 0 ? '#e2a44e' : '#3d4a44', { depth: 0.22 });
+  const cols = Math.max(2, Math.floor(w / 1.35));
+  for (let i = 0; i < cols; i++) {
+    const wx = x0 + (i + 0.5) * w / cols - 0.32;
+    const isLit = ((i + litSeed) % 3) !== 2;
+    P.layer((g) => P2.draw2.rect(g, wx - 0.06, h * 0.36, 0.76, 0.86), C.cream, { depth: 0.55 });
+    P.layer((g) => P2.draw2.rect(g, wx + 0.04, h * 0.42, 0.56, 0.70), isLit ? '#ffd46e' : '#3a4a44', { depth: 0.22 });
+    if (isLit) P.layer((g) => P2.draw2.rect(g, wx + 0.10, h * 0.46, 0.44, 0.58), '#fff1bf', { depth: 0.14 });
   }
 };
-const roofMoss = printStone('#5c7258');
-for (const [x, z, w, d, yaw, roof] of [[-15, 1, 6.4, 3.6, -0.27, roofMoss], [-21, 3.4, 3.4, 2.6, -0.39, printStone('#6a7d60')]]) {
-  const station = boxFold({ w, d, wallH: 2.55, roofH: 0.96, paper: H.paper,
-    paints: { front: cabinFront, gable: printStone('#664a36'), roof } });
-  H.popup(null, null, { x, z, yaw, node: station, height: 3.6, level: true });
+const villageSpecs = [
+  [-15.0,  1.0, 6.6, 3.6, 2.8, 1.15, -0.27, '#72503a', '#4d6654', 0],
+  [-21.4,  3.4, 3.9, 2.8, 2.6, 1.05, -0.34, '#8b5e40', '#6d4536', 1],
+  [-10.2,  4.6, 4.2, 2.8, 2.7, 1.10, -0.22, '#6c5a46', '#46585e', 2],
+  [ 14.2, -9.8, 4.8, 3.0, 2.9, 1.15, -0.26, '#84563c', '#526856', 0],
+  [ 19.6,-12.2, 4.4, 2.8, 3.1, 1.20, -0.22, '#9a6e4a', '#744034', 1],
+  [ 10.6, -5.8, 3.8, 2.6, 2.5, 1.00, -0.30, '#6a4d3b', '#475c58', 2],
+  [-18.8, -5.6, 4.6, 2.9, 2.6, 1.05, -0.24, '#7d5b42', '#4c6154', 1],
+];
+for (const [x, z, w, d, wallH, roofH, yaw, wCol, rCol, seed] of villageSpecs) {
+  const station = boxFold({ w, d, wallH, roofH, paper: H.paper,
+    paints: { front: warmCabin(wCol, seed), gable: printStone(P2.shade(wCol, -0.08)), roof: printStone(rCol) } });
+  H.popup(null, null, { x, z, yaw, node: station, height: wallH + roofH, level: true });
+}
+// 站台暖黄路灯排
+const uralLampMat = new THREE.MeshBasicMaterial({ color: '#ffe58c' });
+for (const [x, z] of [[-13.2, -1.6], [-8.8, -0.2], [8.4, -5.2], [13.5, -7.2], [18.2, -9.6]]) {
+  const post = dress.prop(x, z, 0);
+  board(post, 0.12, 2.3, 0.12, '#3a3430', 0, 1.15, 0);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), uralLampMat);
+  bulb.position.y = 2.42; post.add(bulb);
+  board(post, 0.50, 0.08, 0.50, '#3a3430', 0, 2.66, 0);
 }
 // 站房烟囱冒出的薄烟
 const puffShape = P2.shape.mound(P2.rng(71), { w: 1.25, h: 1.1, lobes: 6, depth: 0.32 });
@@ -305,37 +327,41 @@ const fogBanks = Array.from({ length: 5 }, (_, i) => {
 });
 
 H.onStep((time) => {
-  railway.layTrack(0.31 + 0.69 * smooth(0.48, 3.42, time));
-  railway.pose(0.26 + smooth(3.25, 7.32, time) * 0.49, time);
+  const u = THREE.MathUtils.clamp(time / 7.9, 0, 1);
+  // 首帧起即高速向前铺轨并紧接着蒸汽机车全程持续飞驰过桥，零静止等待！
+  railway.layTrack(0.36 + 0.64 * smooth(0.0, 0.34, u));
+  railway.pose(0.14 + 0.74 * smooth(0.04, 0.96, u), time * 1.35);
   for (const puff of chimneySmoke) {
     const i = chimneySmoke.indexOf(puff);
-    const f = (time * 0.24 + i / chimneySmoke.length) % 1;
+    const f = (time * 0.30 + i / chimneySmoke.length) % 1;
     puff.position.set(-14.4 - f * 2.6 - i * 0.1, 4.35 + f * 3.2, 0.4 - f * 1.3);
     puff.rotation.y = 0.1 + f * 0.5;
-    puff.scale.setScalar(Math.sin(Math.PI * f) * (0.5 + f * 0.75));
+    puff.scale.setScalar(Math.sin(Math.PI * f) * (0.45 + f * 0.65));
   }
   for (const { mist, x0, z0, speed } of fogBanks) {
     mist.position.set(x0 + Math.sin(time * speed * 0.4) * 3.2 + time * speed * 0.6, 1.2, z0);
     mist.rotation.y = 0.04 * Math.sin(time * 0.5);
     mist.scale.set(1, 0.85 + 0.12 * Math.sin(time * 0.7 + x0), 1);
   }
-  raft.position.z = 20.5 + Math.sin(time * 0.55) * 0.7;
-  raft.position.x = -9.6 + time * 0.12;
+  raft.position.z = 20.5 + Math.sin(time * 0.8) * 1.2 + u * 5.0;
+  raft.position.x = -9.6 + u * 2.4;
 });
 
 const shadowTarget = new THREE.Vector3();
 H.setCameraController((t, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt, frame }) => {
-  const settled = 1 - smooth(6.2, 7.75, t);
-  const tilt = smooth(0, 1.62, t) * settled;
-  const glide = smooth(1.5, 6.5, t) * settled;
-  // 低机位：从 2D 的 64° 俯角压到 38°，迎着河谷与桁架桥
-  const yaw = THREE.MathUtils.degToRad(-18 * tilt + 4 * glide);
-  const down = THREE.MathUtils.degToRad(64 - 26 * tilt);
-  // 开场/收尾距离对齐 2D 镜头（center [59.67,55.17]、zoom 9.85、scale 255）
+  const u = THREE.MathUtils.clamp(t / 7.9, 0, 1);
+  const dive = smooth(0.0, 0.24, u) * (1 - smooth(0.80, 1.0, u));
+  // 英雄低机位：从 2D 的 64° 一路顺滑压低到 30°，dist 推近到 54，紧贴桁架桥与行进列车环绕！
+  const yaw = THREE.MathUtils.degToRad(-24 * smooth(0.04, 0.90, u) * (1 - 0.55 * smooth(0.82, 1.0, u)));
+  const down = THREE.MathUtils.degToRad(64 - 34 * dive);
   const dist0 = matchDistance(frame, 9.85, 55.17, 255);
-  const push = (24 * tilt + 8 * glide) / 32;
-  const dist = dist0 + (88 - dist0) * push;
-  target.set(6.4 * glide, 1.2 * tilt, -2.6 * glide);
+  const dist = dist0 + (54 - dist0) * dive;
+  const engine = railway.engine.position;
+  target.set(
+    THREE.MathUtils.lerp(0, engine.x * 0.52, dive),
+    1.5 * dive,
+    THREE.MathUtils.lerp(0, engine.z * 0.52, dive),
+  );
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(down) * dist,
     target.y + Math.sin(down) * dist, target.z + Math.cos(yaw) * Math.cos(down) * dist);
   camera.lookAt(target);
@@ -344,9 +370,6 @@ H.setCameraController((t, _dt, { camera, target, lights, fitShadow, setFocus, sh
     shadowAt.copy(shadowTarget);
     fitShadow(lights, shadowTarget);
   }
-  const engine = railway.engine.position;
-  const front = curve.getPointAt(0.32 + 0.32 * smooth(0.48, 2.4, t));
-  front.lerp(engine, smooth(2.25, 3.45, t));
-  setFocus(front.x, 1.3, front.z);
+  setFocus(engine.x, 1.4, engine.z);
 });
 startBuiltPanorama(H, 7.9, ground, project);

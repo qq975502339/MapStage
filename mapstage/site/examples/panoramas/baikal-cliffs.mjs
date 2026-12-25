@@ -30,14 +30,14 @@ const stock = '#e8eef2';
 const bounds = { x0: -88, x1: 90, z0: -100, z1: 100 };
 const H = createHarness({
   bounds, ground: C.ground, stock, autoOpen: false,
-  view: { target: [0, 0, 0], dist: 104, pitch: 46, yaw: 176, fov: 28, closer: 1.06 },
-  focus: [0, 2, 0],
-  light: { key: '#eef6ff', keyIntensity: 3.3, keyDir: [-0.74, 0.86, -0.42], fill: '#b9d0de',
-    fillIntensity: 0.9, fillDir: [0.45, 0.5, -1.0], sky: '#dcedf7', ground: '#7f97a4',
-    skyIntensity: 0.5, leak: '#2c4658', mapSize: 1536, shadowExtent: 58 },
-  lens: { haze: '#cfe0ec', hazeStart: 30, hazeEnd: 96, hazeAmount: 0.26, focusBand: 0.30, ramp: 0.30,
-    maxBlur: 12, nearGain: 1.0, tint: [0.98, 1.0, 1.035], saturation: 1.02, greenDesat: 0.2,
-    exposure: 0.96, contrast: 1.18, vignette: 0.06, vignetteColor: '#14222e' },
+  view: { target: [0, 1.6, 0], dist: 56, pitch: 31, yaw: 174, fov: 30, closer: 1.04 },
+  focus: [0, 1.8, 0],
+  light: { key: '#f2f7ff', keyIntensity: 3.3, keyDir: [-0.74, 0.76, -0.42], fill: '#b4cde0',
+    fillIntensity: 1.05, fillDir: [0.45, 0.5, -1.0], sky: '#dcedf7', ground: '#7f97a4',
+    skyIntensity: 0.55, leak: '#2c4658', mapSize: 2048, shadowExtent: 60 },
+  lens: { haze: '#cfe0ec', hazeStart: 32, hazeEnd: 98, hazeAmount: 0.22, focusBand: 0.34, ramp: 0.30,
+    maxBlur: 11, nearGain: 0.9, tint: [0.985, 1.0, 1.03], saturation: 1.04, greenDesat: 0.16,
+    exposure: 0.96, contrast: 1.16, vignette: 0.07, vignetteColor: '#14222e' },
 });
 const { P2 } = H;
 const parts = createPaperParts(H, C);
@@ -271,11 +271,40 @@ for (const [x0, x1] of [[-30, -12], [-4, 12], [20, 34]]) {
     H.scene.add(wall);
   }
 }
-// 信号小屋（石墙、深灰顶、红灯）
-const hut = boxFold({ w: 3.1, d: 2.3, wallH: 2.0, roofH: 0.82, paper: H.paper,
-  paints: { front: (P) => { printStone('#9c8f80')(P); P.layer((g) => P2.draw2.rect(g, -0.42, 0.05, 0.84, 1.62), '#5a3a30', { depth: 0.36 }); P.layer((g) => P2.draw2.rect(g, 0.72, 0.98, 0.5, 0.52), '#f0b46a', { depth: 0.2 }); },
-    gable: printStone('#8c8174'), roof: printStone('#4e5a60') } });
-H.popup(null, null, { x: -22, z: coastAt(-22) + 6.2, yaw: 2.78, node: hut, height: 2.82, level: true });
+// ── 隧道工程营房群与暖黄工地灯塔（冷峻雪崖上的生命焦点，对标 harbour-dusk.jpg 暖冷对比）
+const campPaint = (wallCol) => (P) => {
+  printStone(wallCol)(P);
+  const { x0, w, h } = P.box;
+  const cols = Math.max(2, Math.floor(w / 1.25));
+  for (let i = 0; i < cols; i++) {
+    const wx = x0 + (i + 0.5) * w / cols - 0.25;
+    P.layer((g) => P2.draw2.rect(g, wx - 0.05, h * 0.42, 0.60, 0.68), '#354046', { depth: 0.30 });
+    P.layer((g) => P2.draw2.rect(g, wx, h * 0.47, 0.50, 0.56), '#ffd573', { depth: 0.18 });
+    P.layer((g) => P2.draw2.rect(g, wx + 0.07, h * 0.51, 0.36, 0.44), '#fff3c4', { depth: 0.12 });
+  }
+};
+for (const [bx, bzOff, bw, bd, bh, br, byaw, wCol, rCol] of [
+  [-22, 6.2, 3.6, 2.5, 2.3, 0.92, 2.78, '#9c8f80', '#48565e'],
+  [-17, 6.8, 4.2, 2.7, 2.6, 1.02, 2.86, '#87634c', '#525f64'],
+  [-11, 7.2, 3.8, 2.6, 2.4, 0.96, 2.82, '#a89a88', '#42505a'],
+  [ 18, 6.8, 4.4, 2.8, 2.6, 1.05, 2.94, '#8d5b44', '#4a5a60'],
+  [ 24, 6.4, 3.8, 2.6, 2.4, 0.96, 2.90, '#9a8e7e', '#45545c'],
+]) {
+  const bld = boxFold({ w: bw, d: bd, wallH: bh, roofH: br, paper: H.paper,
+    paints: { front: campPaint(wCol), gable: printStone(P2.shade(wCol, -0.08)), roof: printStone(rCol) } });
+  H.popup(null, null, { x: bx, z: coastAt(bx) + bzOff, yaw: byaw, node: bld, height: bh + br, level: true });
+}
+// 隧道与崖岸暖黄工地灯柱
+const baikalLampMat = new THREE.MeshBasicMaterial({ color: '#ffe690' });
+for (const lx of [-20, -13, -5, 3, 12, 20]) {
+  const post = new THREE.Group();
+  post.position.set(lx, 0, coastAt(lx) + 3.4);
+  H.scene.add(post);
+  board(post, 0.12, 2.5, 0.12, '#3a464e', 0, 1.25, 0);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.40, 0.40), baikalLampMat);
+  bulb.position.y = 2.62; post.add(bulb);
+  board(post, 0.54, 0.08, 0.54, '#2d3940', 0, 2.88, 0);
+}
 // 臂板信号机（红臂）
 for (const [x, yaw] of [[-14, 2.9], [14, 2.8]]) {
   const post = new THREE.Group();
@@ -399,45 +428,49 @@ const snowFlakes = Array.from({ length: 26 }, (_, i) => {
 });
 
 H.onStep((time) => {
-  const move = smooth(2.9, 5.49, time);
-  railway.pose(0.28 + 0.47 * move, time);
-  const fraction = 0.22 + smooth(0.48, 3.32, time) * 0.53;
+  const u = THREE.MathUtils.clamp(time / 5.97, 0, 1);
+  // 列车与破冰船首帧即起行，全程持续沿绝壁穿隧道、破浮冰，零静止僵直！
+  railway.pose(0.08 + 0.82 * smooth(0.02, 0.96, u), time * 1.35);
+  const fraction = 0.08 + 0.82 * smooth(0.02, 0.96, u);
   const p = ferryCurve.getPointAt(fraction), v = ferryCurve.getTangentAt(fraction);
-  ferry.position.set(p.x, Math.sin(time * 2.3) * 0.027, p.z);
+  ferry.position.set(p.x, Math.sin(time * 2.8) * 0.08, p.z);
   ferry.rotation.y = Math.atan2(v.x, v.z);
-  flag.rotation.y = Math.sin(time * 2.38) * 0.17;
+  ferry.rotation.z = Math.sin(time * 2.1) * 0.035;
+  flag.rotation.y = Math.sin(time * 3.0) * 0.24;
   for (const [i, puff] of ferrySmoke.entries()) {
     const f = (time * 0.5 + i / ferrySmoke.length) % 1;
     const back = ferryCurve.getPointAt(Math.max(0, fraction - f * 0.03));
     puff.position.set(back.x + Math.sin(f * 4 + i) * 0.4, 3.2 + f * 3.4, back.z - 0.8 * f);
     puff.rotation.y = 0.1 + f * 0.5;
-    puff.scale.setScalar(Math.sin(Math.PI * f) * (0.6 + f * 0.7));
+    puff.scale.setScalar(Math.sin(Math.PI * f) * (0.48 + f * 0.56));
   }
   for (const { floe, x, z, ph } of floes) {
-    floe.position.x = x + Math.sin(time * 0.4 + ph) * 0.22;
-    floe.position.z = z + Math.cos(time * 0.35 + ph) * 0.18;
-    floe.rotation.z = ph + Math.sin(time * 0.5 + ph) * 0.05;
+    floe.position.x = x + Math.sin(time * 0.55 + ph) * 0.35;
+    floe.position.z = z + Math.cos(time * 0.45 + ph) * 0.28;
+    floe.rotation.z = ph + Math.sin(time * 0.6 + ph) * 0.07;
   }
   for (const { flake, x, y0, z, sp } of snowFlakes) {
-    const f = (time * sp * 0.24 + (y0 * 0.31)) % 1;
-    flake.position.set(x + Math.sin(time * 0.7 + y0) * 0.7, y0 + 0.6 - f * 3.4 + 2.2, z);
-    flake.rotation.y = time * 0.4 + y0;
+    const f = (time * sp * 0.32 + (y0 * 0.31)) % 1;
+    flake.position.set(x + Math.sin(time * 0.9 + y0) * 0.9, y0 + 0.6 - f * 4.2 + 2.4, z);
+    flake.rotation.y = time * 0.5 + y0;
   }
 });
 
 const shadowTarget = new THREE.Vector3();
 H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus, shadowAt, frame }) => {
-  const settled = 1 - smooth(4.74, 5.92, time);
-  const tilt = smooth(0.08, 1.62, time) * settled;
-  const glide = smooth(1.25, 5.15, time) * settled;
-  // 横向扫过崖线：yaw 194° → 172°，俯角 64° → 46°
-  const yaw = THREE.MathUtils.degToRad(194 - 22 * tilt + 4 * glide);
-  const down = THREE.MathUtils.degToRad(64 - 18 * tilt);
-  // 开场/收尾距离对齐 2D 镜头（center [103.925,51.605]、zoom 9.86、scale 255）
+  const u = THREE.MathUtils.clamp(time / 5.97, 0, 1);
+  const dive = smooth(0.0, 0.24, u) * (1 - smooth(0.80, 1.0, u));
+  // 英雄低机位横向掠过绝壁隧道与破冰航道：yaw 194° → 166°，俯角 64° → 31°，dist 推近到 56！
+  const yaw = THREE.MathUtils.degToRad(194 - 28 * smooth(0.04, 0.90, u) * (1 - 0.55 * smooth(0.82, 1.0, u)));
+  const down = THREE.MathUtils.degToRad(64 - 33 * dive);
   const dist0 = matchDistance(frame, 9.86, 51.605, 255);
-  const push = (24 * tilt + 6 * glide) / 30;
-  const distance = dist0 + (100 - dist0) * push;
-  target.set(4.6 * glide, 1.2 * tilt, 3.8 * glide);
+  const distance = dist0 + (56 - dist0) * dive;
+  const engine = railway.engine.position;
+  target.set(
+    THREE.MathUtils.lerp(0, engine.x * 0.45 + 3.0, dive),
+    1.6 * dive,
+    THREE.MathUtils.lerp(0, engine.z * 0.45 + 2.0, dive),
+  );
   camera.position.set(target.x + Math.sin(yaw) * Math.cos(down) * distance,
     target.y + Math.sin(down) * distance, target.z + Math.cos(yaw) * Math.cos(down) * distance);
   camera.lookAt(target);
@@ -446,8 +479,7 @@ H.setCameraController((time, _dt, { camera, target, lights, fitShadow, setFocus,
     shadowAt.copy(shadowTarget);
     fitShadow(lights, shadowTarget);
   }
-  const engine = railway.engine.position;
-  const follow = smooth(2.72, 3.55, time);
+  const follow = smooth(0.30, 0.60, u);
   const focus = ferry.position.clone().lerp(engine, follow);
   setFocus(focus.x, 1.65, focus.z);
 });

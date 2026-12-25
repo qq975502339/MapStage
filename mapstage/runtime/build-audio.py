@@ -497,7 +497,7 @@ def main():
     ap.add_argument("--voice", default="", help="语音名：Edge 如 zh-CN-YunxiNeural；豆包 3.0 如 doubao-yichen / doubao-yunzhou / multi_male_ruyayichen_v3_uranus_bigtts")
     ap.add_argument("--resource-id", default="", help="豆包模型 ID（默认 doubao-seed-tts-3.0）")
     ap.add_argument("--instructions", default="", help="豆包 TTS 3.0 表达指令，例如 '沉稳有力、娓娓道来'")
-    ap.add_argument("--rate", default="+18%", help="TTS 基础语速（短视频讲解推荐 +15%~+20%）")
+    ap.add_argument("--rate", default="+0%", help="TTS 基础语速（自然沉稳讲解推荐 -5%~+5%，快节奏短视频可调 +10%~+15%）")
     ap.add_argument("--bgm", default="", help="可选自定义 BGM 音频文件（不填则自动生成温润纪录片铺底音乐）")
     ap.add_argument("--no-bgm", action="store_true", help="关闭背景音乐")
     ap.add_argument("--no-sfx", action="store_true", help="关闭动作音效")
