@@ -72,6 +72,7 @@
           "tone": { "type": "string", "enum": ["gold", "red", "cyan", "dark"] },
           "tagColor": { "type": "string" },
           "solid": { "type": "boolean" },
+          "hero": { "type": "boolean", "description": "全片唯一最重高潮镜头标记（配金光冲击闪帧与沉稳落位动画）。" },
           "rotate": { "type": "number" },
           "nodes": { "type": "array", "items": { "type": ["string", "number"] } },
           "segments": {
@@ -141,7 +142,197 @@
           "spark": { "type": "array", "items": { "type": "number" }, "minItems": 2 },
           "year": { "type": "string" },
           "note": { "type": "string" },
-          "kind": { "type": "string", "enum": ["note", "bar-chart", "compare", "fact", "quote", "treaty"] },
+          "kind": { "type": "string", "enum": ["note", "bar-chart", "compare", "fact", "quote", "treaty", "versus", "chain", "verdict", "newspile", "share", "rank", "line", "ask", "voices", "graph", "wall", "tree"] },
+          "hero": { "type": "boolean", "description": "全片唯一最重高潮镜头标记（配金光冲击闪帧与沉稳落位动画）。" },
+          "win": { "type": "string", "enum": ["left", "right"], "description": "versus 对比卡胜出/重点方。" },
+          "source": { "type": "string", "description": "底角出处/来源脚注（verdict / versus / chain / fact / line 等通用）。" },
+          "lines": { "type": "array", "items": { "type": "string" }, "description": "verdict / ask 卡片要点行（支持 **金**/==红==/~~青~~ 高亮）。" },
+          "value": { "type": "number", "description": "share 圆环占比数值（如 68 表示 68%）。" },
+          "label": { "type": "string", "description": "share 圆环中心/下方标签。" },
+          "color": { "type": "string", "description": "share / line 主强调色。" },
+          "down": { "type": "boolean", "description": "line 走势图下行警示模式（朱红曲线）。" },
+          "stamp": { "type": "string", "description": "newspile 堆叠完成后盖下的朱红总结印章。" },
+          "deny": { "type": "string", "description": "voices 多方表态后压下的反转/定调横条。" },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "description": "share 多段环形占比切片（可选）。",
+            "items": {
+              "type": "object",
+              "required": ["label", "value"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" },
+                "value": { "type": "number", "minimum": 0 },
+                "color": { "type": "string" }
+              }
+            }
+          },
+          "data": {
+            "type": "array",
+            "minItems": 2,
+            "description": "line 走势折线图数据点。",
+            "items": {
+              "type": "object",
+              "required": ["label", "value"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" },
+                "value": { "type": "number" }
+              }
+            }
+          },
+          "marks": {
+            "type": "array",
+            "description": "line 走势折线图关键拐点标注。",
+            "items": {
+              "type": "object",
+              "required": ["index", "label"],
+              "additionalProperties": false,
+              "properties": {
+                "index": { "type": "integer", "minimum": 0 },
+                "label": { "type": "string" },
+                "value": { "type": "string" }
+              }
+            }
+          },
+          "bands": {
+            "type": "array",
+            "description": "line 走势折线图的历史时期底色区间带（如战争/危机时期）。",
+            "items": {
+              "type": "object",
+              "required": ["from", "to"],
+              "additionalProperties": false,
+              "properties": {
+                "from": { "type": "integer", "minimum": 0 },
+                "to": { "type": "integer", "minimum": 0 },
+                "label": { "type": "string" },
+                "color": { "type": "string" }
+              }
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "minItems": 2,
+            "description": "graph 势力/同盟/供应链关系图节点（x/y 为 0–100 相对画布百分比坐标）。",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "x", "y"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string" },
+                "sub": { "type": "string" },
+                "x": { "type": "number", "minimum": 0, "maximum": 100 },
+                "y": { "type": "number", "minimum": 0, "maximum": 100 },
+                "color": { "type": "string" },
+                "hl": { "type": "boolean" }
+              }
+            }
+          },
+          "edges": {
+            "type": "array",
+            "description": "graph 关系连线（实线/虚线/双向箭头/弧度弯曲）。",
+            "items": {
+              "type": "object",
+              "required": ["from", "to"],
+              "additionalProperties": false,
+              "properties": {
+                "from": { "type": "string", "minLength": 1 },
+                "to": { "type": "string", "minLength": 1 },
+                "label": { "type": "string" },
+                "style": { "type": "string", "enum": ["solid", "dashed"] },
+                "both": { "type": "boolean" },
+                "bend": { "type": "number" },
+                "color": { "type": "string" }
+              }
+            }
+          },
+          "cards": {
+            "type": "array",
+            "minItems": 2,
+            "description": "wall 聚焦卡片墙（2–4 张并排原因/维度卡，按 focus 逐张点亮放大）。",
+            "items": {
+              "type": "object",
+              "required": ["word"],
+              "additionalProperties": false,
+              "properties": {
+                "word": { "type": "string" },
+                "sub": { "type": "string" },
+                "tag": { "type": "string" },
+                "badge": { "type": "string" },
+                "color": { "type": "string" }
+              }
+            }
+          },
+          "focus": {
+            "type": "array",
+            "description": "wall / graph 聚焦时间点列表：[[时刻秒, 卡片序号或节点id（-1为全亮）], ...]。",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": ["number", "string"] }
+            }
+          },
+          "root": {
+            "type": "object",
+            "required": ["label"],
+            "description": "tree 树状拆解根节点（最多 3 层：root -> children -> children）。",
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "sub": { "type": "string" },
+              "value": { "type": "string" },
+              "color": { "type": "string" },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["label"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": { "type": "string" },
+                    "sub": { "type": "string" },
+                    "value": { "type": "string" },
+                    "op": { "type": "string" },
+                    "color": { "type": "string" },
+                    "children": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["label"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": { "type": "string" },
+                          "sub": { "type": "string" },
+                          "value": { "type": "string" },
+                          "op": { "type": "string" },
+                          "color": { "type": "string" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 2,
+            "description": "chain 因果链步骤节点（2–5 步，随时间依次点亮）。",
+            "items": {
+              "type": "object",
+              "required": ["label"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" },
+                "value": { "type": "string" },
+                "sub": { "type": "string" },
+                "color": { "type": "string" }
+              }
+            }
+          },
           "slot": { "type": "string", "enum": ["tl", "bl", "tr", "br", "bottom", "center"] },
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
@@ -191,13 +382,19 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["label", "value"],
               "additionalProperties": false,
               "properties": {
                 "label": { "type": "string" },
                 "value": { "type": "number", "minimum": 0 },
                 "display": { "type": "string" },
-                "color": { "type": "string" }
+                "color": { "type": "string" },
+                "hl": { "type": "boolean" },
+                "source": { "type": "string" },
+                "head": { "type": "string" },
+                "date": { "type": "string" },
+                "tag": { "type": "string" },
+                "who": { "type": "string" },
+                "text": { "type": "string" }
               }
             }
           },
@@ -207,6 +404,8 @@
             "additionalProperties": false,
             "properties": {
               "head": { "type": "string" },
+              "value": { "type": "string" },
+              "sub": { "type": "string" },
               "color": { "type": "string" },
               "bullets": { "type": "array", "items": { "type": "string" } }
             }
@@ -217,6 +416,8 @@
             "additionalProperties": false,
             "properties": {
               "head": { "type": "string" },
+              "value": { "type": "string" },
+              "sub": { "type": "string" },
               "color": { "type": "string" },
               "bullets": { "type": "array", "items": { "type": "string" } }
             }
@@ -266,6 +467,7 @@
         "t1": { "type": "number", "exclusiveMinimum": 0 },
         "src": { "type": "string" },
         "label": { "type": "string" },
+        "morph": { "type": "boolean", "description": "形态切换（split/pip/window/全屏素材自动圆窗）是否启用 0.4s 确定性平滑变形，默认 true。" },
         "shots": {
           "type": "array",
           "description": "数字人出镜段：按时间切换形态；每种形态建议停 3 秒以上、30 秒内不超过 4–5 次。",
@@ -297,11 +499,41 @@
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "minLength": 1 },
-          "kind": { "type": "string", "enum": ["clip", "photo"] },
+          "kind": { "type": "string", "enum": ["clip", "photo", "doc"] },
           "src": { "type": "string", "minLength": 1 },
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
           "layout": { "type": "string", "enum": ["frame", "full", "backdrop", "pip"] },
+          "transition": { "type": "string", "enum": ["fade", "cut"], "description": "入出转场方式：cut 为零闪动硬切；相邻全屏素材默认在接缝处硬切。" },
+          "masthead": { "type": "string", "description": "档案/新闻报头条（doc/photo 可选，如 '1896 · 圣彼得堡公报'）。" },
+          "imgSize": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "description": "原图参考尺寸 [w, h]（与 snap_news.mjs 导出的 boxes.json cssW 坐标系对齐）。"
+          },
+          "highlights": {
+            "type": "array",
+            "description": "档案/新闻荧光笔划重点：rect 为 [x,y,w,h]（0–1 比例或 imgSize 像素坐标）。",
+            "items": {
+              "type": "object",
+              "required": ["t0", "t1", "rect"],
+              "additionalProperties": false,
+              "properties": {
+                "t0": { "type": "number", "minimum": 0 },
+                "t1": { "type": "number", "exclusiveMinimum": 0 },
+                "rect": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": { "type": "number", "minimum": 0 }
+                },
+                "color": { "type": "string" },
+                "spot": { "type": "boolean", "description": "是否开启聚光灯压暗周围原文，只留高亮句最亮。" }
+              }
+            }
+          },
           "position": { "type": "string", "enum": ["tr", "br", "bl", "tl"] },
           "fit": { "type": "string", "enum": ["cover", "contain"] },
           "zoom": { "type": "number", "minimum": 1 },

@@ -90,20 +90,23 @@ node mapstage/runtime/sourcing/snap_news.mjs jobs.json [只截的id…]
 
 - 拆分镜表新增「素材」列：`地图 / 全景 / 实拍片段 / 档案照 / 原文截图 / 生成道具`，写清来源档位与入点。
 - 先拼联系表、出 3–4 张关键样帧，方向确认后再做整片。
-- `pack.media[]` 字段：`id / kind(clip|photo) / src / frames / fps / t0 / t1 / layout(frame|full|backdrop|pip) / fit / zoom / ax / ay / label / credit / source / license`。
-- `credit` 与 `license` 必填；`label` 至少写「资料画面」「资料照」「AI 生成」之一（由 `verify.mjs` 与 `lintPack` 检查）。
+- `pack.media[]` 字段：`id / kind(clip|photo|doc) / src / frames / fps / t0 / t1 / layout(frame|full|backdrop|pip) / transition(fade|cut) / fit / zoom / ax / ay / masthead / imgSize / highlights / label / credit / source / license`。
+- **档案/新闻截图荧光笔划重点（`kind: "doc"`）**：直接消费 `snap_news.mjs` 导出的截图与 `.boxes.json` 坐标；配 `masthead`（报头，如 `"1896 · 圣彼得堡公报"`）、`imgSize: [w, h]` 与 `highlights: [{ t0, t1, rect: [x,y,w,h], color? }]`，引擎按原图比例零偏移对齐，随 `t` 从左到右扫出荧光笔高亮（`build-audio.py` 自动配轻柔 `tick` 笔刷音效）。
+- **连续证据快切组（`transition: "cut"`）**：2–3 个紧邻的 `layout: "full"` 镜头（接缝间距 ≤0.15s）默认自动零闪动硬切（`opacity = 1` 不露底图/黑帧），右上角圆窗主持人保持稳定不动。
+- `credit` 与 `license` 必填；`label` 至少写「资料画面」「资料照」「档案原件」「AI 生成」之一（由 `verify.mjs` 与 `lintPack` 检查）。
 
 ## 素材节奏（导演自检）
 
-实拍是穿插证据，不是底图。分镜时按导演视角安排：**地图 → 实拍短段 → 回地图/主持人**，不要让素材挂住不放，也不要同一素材连着播。
+实拍是穿插证据，不是底图。分镜时按导演视角安排：**地图 → 实拍短段（或 2–3 镜快切组）→ 回地图/主持人**，不要让素材挂住不放，也不要同一素材连着播。
 
-- 单条素材建议停 1.5–6 秒；超过 8 秒告警，短于 1.5 秒告警。
+- 单条素材建议停 1.5–6 秒；超过 8 秒告警，短于 1.5 秒告警。连续 2–3 镜快切组内单镜允许 1.0–2.5 秒，但整组不超过 3 镜、总时长 ≤8 秒；两段全屏素材组间至少留 2.5 秒地图主舞台。
+- 连续离开地图主舞台（含全屏素材 + `story.panoramas`）≤45 秒短片建议不超过 4.5 秒，长片不超过 6.0 秒。
 - 同一 `src` 不紧挨重复，中间至少留 0.5 秒地图段。
 - 全片实拍占比：历史/地理类建议 ≤35%（默认）；时事类可在 `pack.json` 写 `"genre": "current"` 放宽到 50%。
 - 主持形态切换 + 素材进出，每 30 秒建议 ≤10 次。
 
 ```bash
-node mapstage/runtime/check-rhythm.mjs <pack.json>
+node mapstage/runtime/check-rhythm.mjs <pack.json> --story <story.json>
 ```
 
 有告警先调整时间窗/分镜；确需保留（例如关键档案影像必须完整看 8 秒以上）在交付说明里写明理由。

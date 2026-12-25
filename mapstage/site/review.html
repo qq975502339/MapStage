@@ -671,7 +671,7 @@
       return;
     }
     var MP = window.MapStagePack;
-    var issues = (MP && MP.rhythmIssues) ? MP.rhythmIssues(pack) : [];
+    var issues = (MP && MP.rhythmIssues) ? MP.rhythmIssues(pack, state.story) : [];
     var media = Array.isArray(pack.media) ? pack.media : [];
     var shots = (pack.pip && Array.isArray(pack.pip.shots)) ? pack.pip.shots : [];
     $('tabMedia').textContent = '素材与节奏' + (media.length || issues.length ? ' (' + media.length + (issues.length ? '·⚠' + issues.length : '') + ')' : '');
@@ -679,7 +679,7 @@
     // 1. 导演节奏自检
     var secR = document.createElement('div');
     secR.className = 'meta-sec';
-    secR.innerHTML = '<div class="meta-sec-hd"><span>导演节奏自检</span><small>' + (pack.genre === 'current' ? '时事类(≤50%)' : '历史/地理类(≤35%)') + '</small></div>';
+    secR.innerHTML = '<div class="meta-sec-hd"><span>导演节奏自检' + (state.story ? '（联合）' : '') + '</span><small>' + (pack.genre === 'current' ? '时事类(≤50%)' : '历史/地理类(≤35%)') + '</small></div>';
     if (!issues.length) {
       var ok = document.createElement('div');
       ok.className = 'rhy-ok';
@@ -938,8 +938,9 @@
     $('btnVideo').disabled = $('btnLive').disabled = true;
     setPlaying(false);
     closeComposer();
-    var pack = proj.pack ? await (await fetch('/' + proj.pack)).json() : null;
-    var story = proj.story ? await (await fetch('/' + proj.story)).json() : null;
+    function assetUrl(p) { return /^(\/|https?:)/.test(p) ? p : ('/' + p); }
+    var pack = proj.pack ? await (await fetch(assetUrl(proj.pack))).json() : null;
+    var story = proj.story ? await (await fetch(assetUrl(proj.story))).json() : null;
     if (request !== loadId) return;
     state.project = proj;
     state.pack = pack;
@@ -1177,6 +1178,18 @@
     var q = new URLSearchParams(location.search);
     var data = await (await fetch('/api/projects')).json();
     state.projects = data.projects || [];
+    var qStory = q.get('story'), qPack = q.get('pack');
+    if (qStory && qPack) {
+      var customId = q.get('id') || 'live-custom';
+      state.projects.unshift({
+        id: customId,
+        title: q.get('title') || '实时演示（免渲染直看）',
+        story: qStory,
+        pack: qPack,
+        video: null,
+        duration: null,
+      });
+    }
     var sel = $('projSel');
     sel.innerHTML = '';
     state.projects.forEach(function (p, i) {
@@ -1189,7 +1202,7 @@
     var latest = state.projects.filter(function (p) { return p.video; }).sort(function (a, b) {
       return b.videoUpdated - a.videoUpdated;
     })[0];
-    var wantId = q.get('id') || (latest && latest.id);
+    var wantId = (qStory && qPack) ? state.projects[0].id : (q.get('id') || (latest && latest.id));
     var idx = state.projects.findIndex(function (p) { return p.id === wantId; });
     if (idx < 0) idx = 0;
     if (state.projects[idx]) {

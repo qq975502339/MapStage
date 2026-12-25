@@ -51,6 +51,7 @@ const required = [
   '../runtime/sourcing/matte_clean.py',
   '../references/sourcing.md',
   '../references/presenter.md',
+  '../references/scriptwriting.md',
 ];
 
 let ok = true;

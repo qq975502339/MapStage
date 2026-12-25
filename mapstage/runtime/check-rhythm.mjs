@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 导演节奏自检：检查 pack.json 的数字人形态节奏、实拍素材时长/占比/连续/冲突、30 秒总切换次数。
-// 用法：node mapstage/runtime/check-rhythm.mjs <pack.json> [--allow-warnings]
+// 导演节奏自检：支持单查 pack.json，或传 --story <story.json> 做 story+pack 联合检查
+//（开头 4 秒法则、防死屏、离开地图超时、主持人句界切换、快切组、全片唯一 hero: true、素材占比、30 秒切换密度）。
+// 用法：node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--allow-warnings]
 // 退出码：lint 硬错误或节奏告警时 1；加 --allow-warnings 时告警不导致失败。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,9 +12,17 @@ const Pack = require('../tuner/assets/mapstage-pack.js');
 
 const args = process.argv.slice(2);
 const allowWarnings = args.includes('--allow-warnings');
-const file = args.find(a => !a.startsWith('--'));
+let storyFile = '';
+let file = '';
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === '--allow-warnings') continue;
+  if (a === '--story' && i + 1 < args.length) { storyFile = args[++i]; continue; }
+  if (a.startsWith('--story=')) { storyFile = a.slice('--story='.length); continue; }
+  if (!a.startsWith('--') && !file) file = a;
+}
 if (!file) {
-  console.error('用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--allow-warnings]');
+  console.error('用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--allow-warnings]');
   process.exit(2);
 }
 const abs = path.resolve(file);
@@ -24,9 +33,18 @@ try {
   console.error('读不了 pack.json: ' + err.message);
   process.exit(2);
 }
+let story = null;
+if (storyFile) {
+  try {
+    story = JSON.parse(fs.readFileSync(path.resolve(storyFile), 'utf8'));
+  } catch (err) {
+    console.error('读不了 story.json: ' + err.message);
+    process.exit(2);
+  }
+}
 
 const errors = Pack.lintPack(pack);
-const warnings = Pack.rhythmIssues(pack);
+const warnings = Pack.rhythmIssues(pack, story);
 if (errors.length) {
   console.log('错误（必须先修）：');
   errors.forEach(e => console.log('  - ' + e));
@@ -36,7 +54,7 @@ if (warnings.length) {
   warnings.forEach(w => console.log('  - ' + w));
 }
 if (!errors.length && !warnings.length) {
-  console.log('rhythm ok');
+  console.log(story ? 'rhythm ok (joint story+pack)' : 'rhythm ok');
   process.exit(0);
 }
 if (errors.length) process.exit(1);

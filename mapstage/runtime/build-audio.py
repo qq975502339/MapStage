@@ -298,6 +298,47 @@ def sfx_alert():
     return (y / (np.max(np.abs(y)) + 1e-6) * 0.35).astype(np.float32)
 
 
+def sfx_whoosh():
+    """柔和气流感过渡“呼”声（适合主持人形态平滑变形 morph 与全屏实拍进出）"""
+    dur = 0.30
+    t = np.linspace(0, dur, int(SR * dur), endpoint=False)
+    rng = np.random.default_rng(131)
+    n = rng.standard_normal(len(t))
+    b, a = signal.butter(2, [280 / (SR / 2), 1850 / (SR / 2)], btype="band")
+    sw = signal.lfilter(b, a, n)
+    env = np.sin(np.pi * np.minimum(1.0, t / dur)) ** 1.5
+    y = sw * env
+    return (y / (np.max(np.abs(y)) + 1e-6) * 0.34).astype(np.float32)
+
+
+def sfx_tick():
+    """清脆干爽荧光笔/纸面划重点“嚓”声（适合 media[].highlights[] 划词）"""
+    dur = 0.13
+    t = np.linspace(0, dur, int(SR * dur), endpoint=False)
+    rng = np.random.default_rng(149)
+    n = rng.standard_normal(len(t))
+    b, a = signal.butter(2, [1400 / (SR / 2), 4800 / (SR / 2)], btype="band")
+    brush = signal.lfilter(b, a, n) * np.minimum(1.0, t / 0.015) * np.exp(-t * 22.0)
+    click = np.sin(2 * np.pi * 920 * t) * np.exp(-t * 48.0) * 0.35
+    y = brush * 0.78 + click
+    return (y / (np.max(np.abs(y)) + 1e-6) * 0.28).astype(np.float32)
+
+
+def sfx_impact():
+    """沉稳克制的纪录片重音冲击（专供全片唯一 hero: true 最重高潮镜头）"""
+    dur = 0.56
+    t = np.linspace(0, dur, int(SR * dur), endpoint=False)
+    f_sub = 98.0 * np.exp(-t * 6.5) + 42.0
+    sub = np.sin(2 * np.pi * np.cumsum(f_sub) / SR) * np.exp(-t * 5.2)
+    harm = (0.45 * np.sin(2 * np.pi * 146.83 * t) + 0.25 * np.sin(2 * np.pi * 220.0 * t)) * np.exp(-t * 6.8)
+    rng = np.random.default_rng(173)
+    hit = rng.standard_normal(len(t)) * np.exp(-t * 42.0)
+    b, a = signal.butter(2, 1100 / (SR / 2), btype="low")
+    hit = signal.lfilter(b, a, hit) * 0.5
+    y = (sub * 0.85 + harm * 0.55 + hit) * np.minimum(1.0, t / 0.005)
+    return (y / (np.max(np.abs(y)) + 1e-6) * 0.78).astype(np.float32)
+
+
 def gen_documentary_bgm(duration_s):
     """生成温润克制的历史纪录片铺底音乐（D 小调五声弦乐铺底 + 柔和脉冲，48kHz 立体声）"""
     n = int(math.ceil(duration_s * SR))
@@ -379,13 +420,38 @@ def load_bgm_file(ffmpeg, bgm_path, duration_s, tmp_dir):
 
 def collect_auto_sfx(pack, story):
     cues = []
+    dur = float(pack.get("duration") or 0)
     for c in pack.get("callouts") or []:
-        if c.get("style") == "stamp":
+        if c.get("hero"):
+            cues.append((float(c["t0"]), "impact", f"hero-callout:{c.get('text', '')}"))
+        elif c.get("style") == "stamp":
             cues.append((float(c["t0"]), "thud", f"stamp:{c.get('text', '')}"))
     for ov in pack.get("overlays") or []:
-        cues.append((float(ov["t0"]), "pop", f"overlay:{ov.get('id', '')}"))
+        if ov.get("hero"):
+            cues.append((float(ov["t0"]), "impact", f"hero-overlay:{ov.get('id', '')}"))
+        else:
+            cues.append((float(ov["t0"]), "pop", f"overlay:{ov.get('id', '')}"))
     for b in pack.get("bubbles") or []:
         cues.append((float(b["t0"]), "pop", f"bubble:{b.get('id', '')}"))
+    # 主持人形态切换 & 全屏素材进出（自动缩圆窗/恢复）配轻柔 whoosh；荧光笔划重点配 tick
+    pip_cfg = pack.get("pip") or {}
+    shots = sorted([s for s in (pip_cfg.get("shots") or []) if isinstance(s, dict) and "t0" in s], key=lambda s: float(s["t0"]))
+    for si in range(1, len(shots)):
+        cues.append((float(shots[si]["t0"]), "whoosh", f"pip-shot:{si}"))
+    media = sorted([m for m in (pack.get("media") or []) if isinstance(m, dict) and "t0" in m and "t1" in m], key=lambda m: float(m["t0"]))
+    full_media = [m for m in media if m.get("layout") == "full"]
+    for mi, m in enumerate(full_media):
+        t0, t1 = float(m["t0"]), float(m["t1"])
+        adj_prev = mi > 0 and abs(t0 - float(full_media[mi - 1]["t1"])) <= 0.15
+        adj_next = mi + 1 < len(full_media) and abs(float(full_media[mi + 1]["t0"]) - t1) <= 0.15
+        if t0 > 0.05 and not adj_prev:
+            cues.append((t0, "whoosh", f"media-in:{m.get('id', '')}"))
+        if (dur <= 0 or t1 < dur - 0.1) and not adj_next:
+            cues.append((t1, "whoosh", f"media-out:{m.get('id', '')}"))
+    for m in media:
+        for hi, hl in enumerate(m.get("highlights") or []):
+            if isinstance(hl, dict) and "t0" in hl:
+                cues.append((float(hl["t0"]), "tick", f"hl:{m.get('id', '')}#{hi}"))
     if story:
         for r in story.get("routes") or []:
             if r.get("style") in ("cut", "slash") and r.get("draw"):
@@ -396,7 +462,7 @@ def collect_auto_sfx(pack, story):
                 cues.append((float(mk["t0"]), "spark", f"marker:{mk.get('id', '')}"))
             elif k == "cross":
                 cues.append((float(mk["t0"]), "alert", f"marker:{mk.get('id', '')}"))
-    # 合并 0.15s 内重复同类型音效避免叠加爆音
+    # 合并 0.18s 内重复同类型音效避免叠加爆音
     cues.sort(key=lambda x: x[0])
     dedup = []
     for t, kind, note in cues:
@@ -600,11 +666,18 @@ def main():
 
         sfx_cues = []
         if not args.no_sfx:
-            bank = {"thud": sfx_thud(), "pop": sfx_pop(), "cut": sfx_cut(), "spark": sfx_spark(), "alert": sfx_alert()}
+            bank = {
+                "thud": sfx_thud(), "pop": sfx_pop(), "cut": sfx_cut(),
+                "spark": sfx_spark(), "alert": sfx_alert(),
+                "whoosh": sfx_whoosh(), "tick": sfx_tick(), "impact": sfx_impact(),
+            }
             sfx_cues = collect_auto_sfx(pack, story)
             for t_cue, kind, note in sfx_cues:
-                mix_into(mix, bank[kind], t_cue, gain=0.45)
-            print(f"[sfx] mixed {len(sfx_cues)} cues: {[(round(t,1), k) for t, k, _ in sfx_cues]}", flush=True)
+                mix_into(mix, bank[kind], t_cue, gain=0.52 if kind == "impact" else 0.45)
+            per_min = len(sfx_cues) / max(0.05, duration / 60.0)
+            print(f"[sfx] mixed {len(sfx_cues)} cues ({per_min:.1f}/min, target 25-35/min): {[(round(t,1), k) for t, k, _ in sfx_cues]}", flush=True)
+            if per_min > 45.0:
+                print(f"  [warn] SFX 密度偏高（{per_min:.1f}/min > 45/min），建议精简卡片/高亮节点避免听觉疲劳", flush=True)
 
         # 柔和防削波限幅
         mix = np.tanh(mix * 1.05) * 0.94

@@ -312,4 +312,306 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(badErrs.some(e => e.includes('t0/t1 不合法')));
 }
 
+// 5. 借鉴 wallstreet 节奏与组件升级：versus / chain / verdict / doc+highlights / hero / morph / 联合 story+pack 导演节奏检查
+{
+  const upgraded = {
+    version: 1, id: 'ws-upgrade', duration: 30, layout: 'split',
+    topic: '联合节奏测试',
+    captions: [
+      { t0: 0.2, t1: 4.8, text: '开篇第一句，先把**问题**立住。' },
+      { t0: 5.0, t1: 10.0, text: '第二句切到**右侧竖窗**，展开对比。' },
+      { t0: 10.2, t1: 15.0, text: '第三句看三步**因果链**。' },
+      { t0: 15.2, t1: 20.0, text: '第四句翻开==原件档案==划重点。' },
+      { t0: 20.2, t1: 24.5, text: '第五句切两镜实拍快切。' },
+      { t0: 24.8, t1: 29.5, text: '最后定调：**地理决定命运**。' },
+    ],
+    callouts: [
+      { t0: 0.2, t1: 4.5, style: 'headline', text: '为何**改道**？' },
+    ],
+    overlays: [
+      {
+        id: 'vs1', kind: 'versus', slot: 'bottom', t0: 5.2, t1: 9.8,
+        kicker: '双线对比', title: '绕行 vs 借道', win: 'right', vs: 'VS',
+        left: { head: '北线绕行', value: '2,100 km', sub: '冻土施工难', color: '#4dd8ff', bullets: ['多绕近 600 公里'] },
+        right: { head: '东北直穿', value: '1,520 km', sub: '直线省工期', color: '#ffd447', bullets: ['直插海参崴'] },
+        source: '俄国交通部 1896 勘测档案',
+      },
+      {
+        id: 'ch1', kind: 'chain', slot: 'bottom', t0: 10.3, t1: 14.8,
+        kicker: '因果推进', title: '为何必须借道',
+        steps: [
+          { label: '缺出海口', value: '海参崴冰封', sub: '冬季 4 个月停航' },
+          { label: '绕行太慢', value: '+580 km', sub: '预算翻倍' },
+          { label: '签密约借道', value: '1896', sub: '中东铁路落地' },
+        ],
+      },
+      {
+        id: 'vd1', kind: 'verdict', slot: 'center', t0: 25.0, t1: 29.5, hero: true,
+        kicker: '核心结论', stat: '580 km', title: '一条铁路改变东北百年格局',
+        lines: ['不是省路费，而是抢**不冻港**与**时间窗口**'],
+        source: '历史地理档案汇总',
+      },
+    ],
+    pip: {
+      enabled: true, morph: true, src: 'out/avatar.mp4',
+      shots: [
+        { t0: 0, t1: 5.0, mode: 'split' },
+        { t0: 5.0, t1: 15.0, mode: 'window', side: 'right', widthPct: 0.30 },
+        { t0: 15.0, t1: 25.0, mode: 'pip', position: 'tr', shape: 'circle', widthPct: 0.22 },
+        { t0: 25.0, t1: 30.0, mode: 'split' },
+      ],
+    },
+    media: [
+      {
+        id: 'doc1', kind: 'doc', src: 'assets/docs/treaty.png', t0: 15.4, t1: 19.6,
+        layout: 'frame', masthead: '1896 · 圣彼得堡公报', imgSize: [1600, 1000],
+        highlights: [{ t0: 16.0, t1: 17.5, rect: [180, 320, 680, 64] }],
+        label: '档案原件', credit: '公版历史报刊', license: 'public-domain',
+      },
+      {
+        id: 'cut1', kind: 'photo', src: 'assets/photos/a.jpg', t0: 20.5, t1: 22.0,
+        layout: 'full', transition: 'cut', label: '资料照', credit: '作者A', license: 'cc-by-sa',
+      },
+      {
+        id: 'cut2', kind: 'photo', src: 'assets/photos/b.jpg', t0: 22.0, t1: 23.8,
+        layout: 'full', transition: 'cut', label: '资料照', credit: '作者B', license: 'cc-by-sa',
+      },
+    ],
+  };
+  const jointStory = {
+    version: 1, id: 'ws-story', duration: 30,
+    shots: [
+      { t: 0, center: [120, 45], zoom: 4.5 },
+      { t: 5.0, center: [126, 46], zoom: 5.5 },
+      { t: 10.2, center: [130, 44], zoom: 6.0 },
+      { t: 15.2, center: [125, 43], zoom: 5.8 },
+      { t: 20.2, center: [122, 41], zoom: 5.5 },
+      { t: 25.0, center: [126, 45], zoom: 4.8 },
+    ],
+    routes: [{ id: 'r1', draw: [1.0, 9.0] }],
+    markers: [],
+    panoramas: [],
+  };
+  assert.deepEqual(Pack.lintPack(upgraded), []);
+  checkPack(upgraded, schema, 'ws-upgrade');
+  assert.deepEqual(Pack.rhythmIssues(upgraded, jointStory), []);
+
+  // presenterSpecAt 确定性计算 split / window / pip / auto-pip 矩形
+  const spSplit = Pack.presenterSpecAt(upgraded, 2.0, { width: 720, height: 1280 });
+  const spWin = Pack.presenterSpecAt(upgraded, 7.0, { width: 720, height: 1280 });
+  const spAutoPip = Pack.presenterSpecAt(upgraded, 21.0, { width: 720, height: 1280 });
+  assert.equal(spSplit.mode, 'split');
+  assert.equal(spWin.mode, 'window');
+  assert.equal(spAutoPip.mode, 'pip');
+  assert.equal(spAutoPip.shape, 'circle');
+  assert.ok(spWin.width > spAutoPip.width);
+
+  // 反向测试：句中切形态 + 开头 4 秒堆叠 + 死屏 + 离开地图超时 + 缺/多 hero + 超 3 镜快切组
+  const midSentenceSwitch = {
+    ...upgraded,
+    pip: {
+      shots: [
+        { t0: 0, t1: 7.5, mode: 'split' }, // 7.5s 落在第二句 [5.0, 10.0] 中间！
+        { t0: 7.5, t1: 30, mode: 'pip' },
+      ],
+    },
+  };
+  assert.ok(Pack.rhythmIssues(midSentenceSwitch).some(m => m.includes('半句话中间切换形态')));
+
+  const crowdedOpening = {
+    version: 1, id: 'crowd', duration: 20,
+    callouts: [
+      { t0: 0.2, t1: 3, style: 'headline', text: 'A', hero: true },
+      { t0: 1.5, t1: 3.5, style: 'pill', text: 'B', hero: true },
+    ],
+    overlays: [{ id: 'o1', kind: 'note', t0: 2.0, t1: 5, bullets: ['x'] }],
+    bubbles: [{ id: 'b1', t0: 2.5, t1: 5, text: 'hi' }],
+  };
+  const crowdIssues = Pack.rhythmIssues(crowdedOpening);
+  assert.ok(crowdIssues.some(m => m.includes('开头 4 秒内同时堆了')));
+  assert.ok(crowdIssues.some(m => m.includes('处 hero: true')));
+
+  const noHeroDeadScreen = {
+    version: 1, id: 'dead', duration: 25,
+    callouts: [{ t0: 0.2, t1: 3, style: 'headline', text: '开场' }],
+    media: [{ id: 'f1', kind: 'photo', src: 'a.jpg', t0: 14, t1: 19.5, layout: 'full', label: '资料照', credit: 'c', license: 'l' }],
+  };
+  const deadStory = { version: 1, id: 's', duration: 25, shots: [{ t: 0, center: [100, 35], zoom: 4 }] };
+  const deadIssues = Pack.rhythmIssues(noHeroDeadScreen, deadStory);
+  assert.ok(deadIssues.some(m => m.includes('死屏风险')));
+  assert.ok(deadIssues.some(m => m.includes('连续离开地图主舞台')));
+  assert.ok(deadIssues.some(m => m.includes('未标 hero: true')));
+
+  // 4 镜连续快切组告警
+  const fourCutBlock = {
+    version: 1, id: 'four-cut', duration: 30,
+    callouts: [{ t0: 0.2, t1: 3, style: 'headline', text: 'A', hero: true }],
+    media: [0, 1, 2, 3].map(i => ({
+      id: 'c' + i, kind: 'photo', src: 'p' + i + '.jpg',
+      t0: 8 + i * 1.2, t1: 8 + (i + 1) * 1.2,
+      layout: 'frame', transition: 'cut', label: '资料照', credit: 'c', license: 'l',
+    })),
+  };
+  assert.ok(Pack.rhythmIssues(fourCutBlock).some(m => m.includes('超过 3 镜建议上限')));
+
+  // lint 拦截非法 versus / chain / verdict / highlights
+  const badNew = Pack.lintPack({
+    version: 1, id: 'bad-new', duration: 10,
+    overlays: [
+      { id: 'v1', kind: 'versus', t0: 0, t1: 5, win: 'middle' },
+      { id: 'c1', kind: 'chain', t0: 0, t1: 5, steps: [{ label: 'only one' }] },
+      { id: 'd1', kind: 'verdict', t0: 0, t1: 5 },
+    ],
+    media: [{
+      id: 'm1', kind: 'doc', src: 'x.png', t0: 0, t1: 5, layout: 'frame', transition: 'wipe',
+      imgSize: [0, 100], highlights: [{ t0: 3, t1: 2, rect: [1, 2] }],
+      label: '档案', credit: 'c', license: 'l',
+    }],
+  });
+  assert.ok(badNew.some(e => e.includes('versus 必须提供 left 与 right')));
+  assert.ok(badNew.some(e => e.includes('chain 必须提供至少 2 条 steps')));
+  assert.ok(badNew.some(e => e.includes('verdict 必须提供')));
+  assert.ok(badNew.some(e => e.includes('transition 只能是')));
+  assert.ok(badNew.some(e => e.includes('imgSize')));
+  assert.ok(badNew.some(e => e.includes('highlights[0]')));
+
+  // 6 个新增 vpro 版式组件（newspile / share / rank / line / ask / voices）：lint + schema
+  const extraComponents = {
+    version: 1, id: 'ws-extra-6', duration: 30, layout: 'full',
+    overlays: [
+      {
+        id: 'ask1', kind: 'ask', slot: 'center', t0: 0.2, t1: 4.0, kicker: '开篇悬念',
+        lines: ['为什么修一条铁路，', '竟然要绕开**本国领土**？'],
+      },
+      {
+        id: 'np1', kind: 'newspile', slot: 'center', t0: 4.5, t1: 9.0, stamp: '各方震动',
+        items: [
+          { source: '圣彼得堡公报', date: '1896.06', head: '远东铁路获准直穿满洲腹地' },
+          { source: '伦敦泰晤士报', date: '1896.09', head: '俄国借道东北，远东均势改写' },
+          { source: '东京朝日新闻', date: '1896.10', head: '不冻港之争提前打响' },
+        ],
+      },
+      {
+        id: 'sh1', kind: 'share', slot: 'bottom', t0: 9.5, t1: 14.0,
+        kicker: '运力占比', title: '中东铁路占东北外贸货运比重', value: 68, label: '占全区运力三分之二',
+        segments: [
+          { label: '中东铁路干线', value: 68, color: '#ffd447' },
+          { label: '水运与传统驿道', value: 32, color: '#4dd8ff' },
+        ],
+      },
+      {
+        id: 'rk1', kind: 'rank', slot: 'bottom', t0: 14.5, t1: 19.0,
+        kicker: '里程排行', title: '1900 年代主要干线里程', unit: ' km',
+        items: [
+          { label: '西伯利亚主干', value: 9288 },
+          { label: '中东铁路干支线', value: 2489, hl: true },
+          { label: '南满铁路支线', value: 1129 },
+        ],
+      },
+      {
+        id: 'ln1', kind: 'line', slot: 'bottom', t0: 19.5, t1: 24.5,
+        kicker: '人口爆发', title: '哈尔滨人口十年跃升（万人）', unit: '万',
+        data: [
+          { label: '1898', value: 1 },
+          { label: '1903', value: 4 },
+          { label: '1907', value: 8 },
+          { label: '1912', value: 16 },
+        ],
+        marks: [{ index: 1, label: '通车', value: '4万' }, { index: 3, label: '枢纽成型', value: '16万' }],
+        source: '东北历史人口统计',
+      },
+      {
+        id: 'vc1', kind: 'voices', slot: 'bottom', t0: 25.0, t1: 29.5, hero: true,
+        kicker: '朝野争论', title: '借道前夕的三方表态',
+        items: [
+          { who: '维特', text: '直线穿行可省 **580 公里**，必须借道！', color: '#ffd447' },
+          { who: '清廷主和派', text: '以路换援，可制衡日本。', color: '#4dd8ff' },
+        ],
+        deny: '现实结果：铁路修通，主权却随铁轨一并流失',
+      },
+    ],
+  };
+  assert.deepEqual(Pack.lintPack(extraComponents), []);
+  checkPack(extraComponents, schema, 'ws-extra-6');
+  const badExtra = Pack.lintPack({
+    version: 1, id: 'bad-extra', duration: 10,
+    overlays: [
+      { id: 'a', kind: 'newspile', t0: 0, t1: 2 },
+      { id: 'b', kind: 'share', t0: 0, t1: 2 },
+      { id: 'c', kind: 'rank', t0: 0, t1: 2 },
+      { id: 'd', kind: 'line', t0: 0, t1: 2, data: [{ label: '1', value: 1 }] },
+      { id: 'e', kind: 'ask', t0: 0, t1: 2 },
+      { id: 'f', kind: 'voices', t0: 0, t1: 2 },
+      { id: 'g', kind: 'graph', t0: 0, t1: 2, nodes: [{ id: 'x', label: 'A', x: 50, y: 50 }] },
+      { id: 'h', kind: 'wall', t0: 0, t1: 2, cards: [{ word: '仅一张' }] },
+      { id: 'i', kind: 'tree', t0: 0, t1: 2 },
+    ],
+  });
+  assert.ok(badExtra.length >= 9);
+
+  // 精选 3 个 xiaolin 组件（graph / wall / tree）+ 2 处增强（line.bands / doc.spot）：lint + schema
+  const xlPack = {
+    version: 1, id: 'xl-curated', duration: 30, layout: 'full',
+    overlays: [
+      {
+        id: 'gr1', kind: 'graph', slot: 'bottom', t0: 0.5, t1: 7.0,
+        kicker: '势力博弈', title: '1900 远东四方格局',
+        nodes: [
+          { id: 'ru', label: '沙俄', sub: '南下修路', x: 20, y: 24, color: '#ff5247', hl: true },
+          { id: 'cn', label: '大清', sub: '东北腹地', x: 50, y: 55, color: '#ffd447' },
+          { id: 'jp', label: '日本', sub: '争夺半岛', x: 82, y: 26, color: '#4dd8ff' },
+          { id: 'uk', label: '英国', sub: '远东制衡', x: 82, y: 80, color: '#52d681' },
+        ],
+        edges: [
+          { from: 'ru', to: 'cn', label: '中俄密约', style: 'solid' },
+          { from: 'jp', to: 'uk', label: '英日同盟', style: 'solid', both: true },
+          { from: 'ru', to: 'jp', label: '不冻港冲突', style: 'dashed', both: true, bend: -0.2 },
+        ],
+      },
+      {
+        id: 'wl1', kind: 'wall', slot: 'bottom', t0: 7.5, t1: 14.0,
+        kicker: '核心成因', title: '为何非借道东北不可？',
+        cards: [
+          { tag: '原因 01', word: '省里程', badge: '-580 km', sub: '直线穿行避开黑龙江大弯' },
+          { tag: '原因 02', word: '避冻土', sub: '北岸永冻土造价翻倍' },
+          { tag: '原因 03', word: '抢海港', sub: '南接旅顺大连不冻港' },
+        ],
+        focus: [[7.5, 0], [9.8, 1], [12.0, 2]],
+      },
+      {
+        id: 'tr1', kind: 'tree', slot: 'bottom', t0: 14.5, t1: 21.0,
+        kicker: '结构拆解', title: '中东铁路路权架构',
+        root: {
+          label: '中东铁路公司', sub: '沙俄实控',
+          children: [
+            { label: '北干线', value: '满洲里—绥芬河', op: '→', children: [{ label: '直达海参崴' }] },
+            { label: '南支线', value: '哈尔滨—旅顺', op: '→', children: [{ label: '旅顺军港' }, { label: '大连商港' }] },
+          ],
+        },
+      },
+      {
+        id: 'ln2', kind: 'line', slot: 'bottom', t0: 21.5, t1: 29.0, hero: true,
+        kicker: '历史走势', title: '中东铁路年货运量（万吨）', unit: '万',
+        data: [
+          { label: '1903', value: 45 },
+          { label: '1904', value: 180 },
+          { label: '1905', value: 210 },
+          { label: '1908', value: 130 },
+          { label: '1913', value: 260 },
+        ],
+        bands: [{ from: 1, to: 2, label: '日俄战争', color: '#ff5247' }],
+        marks: [{ index: 2, label: '军运高峰', value: '210万' }],
+      },
+    ],
+    media: [{
+      id: 'doc-spot', kind: 'doc', src: 'assets/docs/t.png', t0: 22.0, t1: 25.0, layout: 'frame',
+      masthead: '1896 · 公报', imgSize: [1600, 1000],
+      highlights: [{ t0: 22.4, t1: 23.6, rect: [96, 326, 1340, 56], spot: true }],
+      label: '档案原件', credit: '公版', license: 'public-domain',
+    }],
+  };
+  assert.deepEqual(Pack.lintPack(xlPack), []);
+  checkPack(xlPack, schema, 'xl-curated');
+}
+
 console.log('mapstage-pack.test ok');
