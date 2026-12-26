@@ -131,7 +131,7 @@ def main():
     ap.add_argument("--layout", choices=["full", "split"], default=None, help="覆盖 pack.json 中的 full/split 版式")
     ap.add_argument("--audio", default="", help="可选音频文件路径（MP3/WAV/M4A）")
     ap.add_argument("--auto-audio", action="store_true", help="自动调用 build-audio.py 生成配音(TTS) + SFX + 自动闪避 BGM 并混入成品")
-    ap.add_argument("--tts-provider", choices=["auto", "edge", "doubao"], default="auto", help="配音引擎：auto / edge / doubao（豆包语音大模型）")
+    ap.add_argument("--tts-provider", choices=["auto", "edge", "doubao"], default="edge", help="配音引擎：默认 edge（免费预览）；用户确认定稿后再显式传 doubao（豆包语音大模型）")
     ap.add_argument("--tts-resource-id", default="", help="豆包 X-Api-Resource-Id（默认读取 .env.local 或 seed-tts-2.0）")
     ap.add_argument("--voice", default="", help="配音音色：Edge 如 zh-CN-YunxiNeural；豆包如 doubao-xiaoming")
     ap.add_argument("--rate", default="+20%", help="配合 --auto-audio 使用的 TTS 语速")

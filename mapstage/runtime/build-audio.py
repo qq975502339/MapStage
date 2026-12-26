@@ -616,7 +616,7 @@ def main():
     ap.add_argument("--pack", required=True, help="pack.json 路径")
     ap.add_argument("--story", default="", help="可选 story.json 路径（用于自动提取切割/火花/红叉音效节点）")
     ap.add_argument("--out", required=True, help="输出音频路径（.m4a / .mp3 / .wav）")
-    ap.add_argument("--provider", choices=["auto", "edge", "doubao"], default="auto", help="TTS 引擎：edge / doubao（豆包语音合成大模型 3.0）/ auto")
+    ap.add_argument("--provider", choices=["auto", "edge", "doubao"], default="edge", help="TTS 引擎：默认 edge（免费预览）；待用户定稿确认后再显式传 doubao（豆包语音合成大模型 3.0）")
     ap.add_argument("--voice", default="", help="语音名：Edge 如 zh-CN-YunxiNeural；豆包 3.0 如 doubao-yichen / doubao-yunzhou / multi_male_ruyayichen_v3_uranus_bigtts")
     ap.add_argument("--resource-id", default="", help="豆包模型 ID（默认 doubao-seed-tts-3.0）")
     ap.add_argument("--instructions", default="", help="豆包 TTS 3.0 表达指令，例如 '沉稳有力、娓娓道来'")
@@ -634,7 +634,7 @@ def main():
     ap.add_argument("--srt", default="", help="可选导出 SRT 字幕文件路径")
     args = ap.parse_args()
 
-    # 解析 provider 与默认音色（配置了 VOLC_SPEECH_API_KEY 时 auto 默认优先用豆包 TTS 3.0）
+    # 解析 provider 与默认音色（默认优先走免费 Edge TTS 预览，只有用户显式传 --provider doubao 或豆包音色时才调付费豆包）
     volc_key = os.environ.get("VOLC_SPEECH_API_KEY", "").strip()
     model_id = (args.resource_id or os.environ.get("VOLC_SPEECH_MODEL_ID") or "doubao-seed-tts-3.0").strip()
     voice_arg = args.voice.strip()
