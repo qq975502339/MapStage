@@ -56,13 +56,16 @@ const siteMatchers = sites
     return { site: s, names: [...new Set([s.name, ...parts])] };
   });
 
+const zoomDelta = pk.splitZoomDelta != null ? Number(pk.splitZoomDelta) : -0.45;
 const issues = [];
 for (const cap of (pk.captions || [])) {
   const txt = String(cap.text || '').replace(/[*=~]/g, '');
   const tMid = (cap.t0 + cap.t1) * 0.5;
   if (isCoveredByFull(tMid)) continue;
-  const cam = MS.cameraAt(shots, tMid);
-  if (!cam) continue;
+  const rawCam = MS.cameraAt(shots, tMid);
+  if (!rawCam) continue;
+  const zdScale = 1 - Math.max(0, Math.min(1, (rawCam.zoom - 6.5) / 2));
+  const cam = { ...rawCam, zoom: rawCam.zoom + zoomDelta * zdScale };
   const act = activeAt(tMid);
   for (const { site, names } of siteMatchers) {
     if (!names.some(n => txt.includes(n))) continue;

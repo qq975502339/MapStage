@@ -2614,7 +2614,11 @@
             function render(t) {
               t = Math.max(0, Math.min(story.duration, t));
               var cam = shots.length ? cameraAt(shots, t) : null;
-              if (cam && zoomDelta) cam = Object.assign({}, cam, { zoom: cam.zoom + zoomDelta });
+              if (cam && zoomDelta) {
+                // 仅作用于 2D 宏观/中景机位；进入 3D 全景俯冲区（zoom 6.5→8.5）时平滑归零，保证 3D 对位像素精确
+                var zdScale = 1 - smoothstep((cam.zoom - 6.5) / 2);
+                if (zdScale > 0) cam = Object.assign({}, cam, { zoom: cam.zoom + zoomDelta * zdScale });
+              }
               var camChanged = false;
               if (cam) {
                 var ck = cam.center[0].toFixed(5) + ',' + cam.center[1].toFixed(5) + ',' +

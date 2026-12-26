@@ -58,6 +58,11 @@
       var layout = q.get('layout') || (pack && pack.layout) || 'full';
       var pipOptEarly = q.has('pip') ? (q.get('pip') === '1' || q.get('pip') === 'true') : undefined;
       var splitZoomDelta = (pack && pack.splitZoomDelta != null) ? pack.splitZoomDelta : -0.45;
+      // 竖屏下 split 与 full（圆窗）宽度相同，full 默认沿用相同缩放补偿，避免切圆窗时地图突兀放大 1.37 倍把边缘切出画
+      var fullZoomDelta = (pack && pack.fullZoomDelta != null)
+        ? pack.fullZoomDelta
+        : (innerHeight > innerWidth ? splitZoomDelta : 0);
+      function zoomDeltaFor(mode) { return mode === 'split' ? splitZoomDelta : fullZoomDelta; }
       // 一条片可按 pip.shots[].mode 与全屏实拍（media layout:"full"）混用 split 与 full，统一走 MapStagePack.layoutAt。
       function packLayoutAt(t) {
         if (pack && window.MapStagePack && typeof MapStagePack.layoutAt === 'function') {
@@ -77,7 +82,7 @@
         if (story.preset) preset = await (await fetch(new URL(story.preset, storyUrl))).json();
         stage = await MapStage.mount(mapBox, {
           preset: preset, story: story, storyBase: storyUrl.href, preserve: true, expose: false,
-          zoomDelta: initialLayout === 'split' ? splitZoomDelta : 0,
+          zoomDelta: zoomDeltaFor(initialLayout),
         });
         window.stage = stage;
         collectText([story.sites, story.regions, story.eras, story.routes, story.markers, story.cards, story.beats]);
@@ -137,7 +142,7 @@
         if (want !== lastLayout) {
           lastLayout = want;
           stageEl.setAttribute('data-layout', want);
-          if (stage && stage.setZoomDelta) stage.setZoomDelta(want === 'split' ? splitZoomDelta : 0);
+          if (stage && stage.setZoomDelta) stage.setZoomDelta(zoomDeltaFor(want));
           if (stage && stage.resize) stage.resize();
           if (window.__mapstageInfo) window.__mapstageInfo.layout = want;
         }
