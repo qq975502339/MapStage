@@ -17,6 +17,7 @@ MapStage + MapStagePack 确定性视频导出器（Python Playwright + FFmpeg）
 """
 import argparse
 import base64
+import json
 import os
 import shutil
 import subprocess
@@ -140,9 +141,17 @@ def main():
     ap.add_argument("--fast", action="store_true", help="开启长片极速渲染（seekFast + MJPEG管道，速度提升3~5倍）")
     ap.add_argument("--hw", choices=["auto", "nvenc", "qsv", "amf", "cpu"], default="auto",
                     help="GPU 硬件加速模式：auto（自动探测 RTX NVENC/QSV/AMF + D3D11 WebGL）/ cpu")
+    ap.add_argument("--shards", type=int, default=0,
+                    help="多进程分段并行渲染路数：0=自动（≥30秒自动开4~6路并行提速3~5倍），1=单进程")
     ap.add_argument("--from", dest="t_from", type=float, default=0.0)
     ap.add_argument("--to", dest="t_to", type=float, default=None)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    # 内部子进程分片参数（由主进程 --shards 自动传入）
+    ap.add_argument("--_shard-idx", dest="shard_idx", type=int, default=-1, help=argparse.SUPPRESS)
+    ap.add_argument("--_frame-start", dest="frame_start", type=int, default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_frame-end", dest="frame_end", type=int, default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_base-from", dest="base_from", type=float, default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_base-to", dest="base_to", type=float, default=None, help=argparse.SUPPRESS)
     args = ap.parse_args()
     if args.fps <= 0:
         ap.error("--fps 必须为正数")
@@ -216,10 +225,151 @@ def main():
     else:
         url = f"{base_url}/host.html?story={args.story}"
 
+    def fetch_duration():
+        for rel in (args.pack, args.story):
+            if not rel:
+                continue
+            try:
+                u = rel if rel.startswith(("http://", "https://")) else f"{base_url}/{rel.lstrip('/')}"
+                with urllib.request.urlopen(u, timeout=5) as r:
+                    obj = json.loads(r.read().decode("utf-8"))
+                    if obj.get("duration"):
+                        return float(obj["duration"])
+            except Exception:
+                pass
+        return None
+
     try:
+        # ── 多进程分段并行渲染调度（主进程分片 → N 路 Chrome+NVENC 并发 → 无损 -c:v copy 拼接混音）──
+        is_child = args.shard_idx >= 0 and args.frame_start is not None and args.frame_end is not None
+        if not is_child:
+            probe_dur = fetch_duration()
+            if probe_dur is not None:
+                p_start = max(0.0, args.t_from)
+                p_end = probe_dur if args.t_to is None else min(probe_dur, args.t_to)
+                span_s = max(0.0, p_end - p_start)
+                if args.shards == 0:
+                    cpus = os.cpu_count() or 8
+                    if span_s >= 90.0:
+                        want_shards = min(6, max(2, cpus // 2))
+                    elif span_s >= 30.0:
+                        want_shards = min(4, max(2, cpus // 3))
+                    else:
+                        want_shards = 1
+                else:
+                    want_shards = max(1, min(8, args.shards))
+                total_f = max(1, int(round(span_s * args.fps)))
+                if want_shards > 1 and total_f >= want_shards * 12:
+                    t_wall0 = time.time()
+                    shard_dir = out_mp4.parent / f"_shards_{out_mp4.stem}_{os.getpid()}"
+                    shard_dir.mkdir(parents=True, exist_ok=True)
+                    parts = []
+                    procs = []
+                    logs = []
+                    print(f"[shards] launching {want_shards} parallel GPU workers for {total_f} frames ({p_start:.2f}s -> {p_end:.2f}s)...", flush=True)
+                    try:
+                        for k in range(want_shards):
+                            f0 = (total_f * k) // want_shards
+                            f1 = (total_f * (k + 1)) // want_shards
+                            part_mp4 = shard_dir / f"part_{k:02d}.mp4"
+                            part_log = shard_dir / f"part_{k:02d}.log"
+                            parts.append(part_mp4)
+                            cmd_c = [
+                                sys.executable, str(Path(__file__).resolve()),
+                                "--story", args.story,
+                                "--out", str(part_mp4),
+                                "--width", str(args.width),
+                                "--height", str(args.height),
+                                "--fps", str(args.fps),
+                                "--crf", str(args.crf),
+                                "--hw", args.hw,
+                                "--shards", "1",
+                                "--port", str(args.port),
+                                "--_shard-idx", str(k),
+                                "--_frame-start", str(f0),
+                                "--_frame-end", str(f1),
+                                "--_base-from", f"{p_start:.6f}",
+                                "--_base-to", f"{p_end:.6f}",
+                            ]
+                            if args.pack:
+                                cmd_c += ["--pack", args.pack]
+                            if args.pip is not None:
+                                cmd_c += ["--pip", args.pip]
+                            if args.layout is not None:
+                                cmd_c += ["--layout", args.layout]
+                            if args.fast:
+                                cmd_c += ["--fast"]
+                            lf = open(part_log, "wb")
+                            logs.append((k, part_log, lf))
+                            procs.append((k, subprocess.Popen(cmd_c, stdout=lf, stderr=subprocess.STDOUT)))
+
+                        failed = []
+                        for k, proc in procs:
+                            rc = proc.wait()
+                            if rc != 0:
+                                failed.append((k, rc))
+                        for _, _, lf in logs:
+                            lf.close()
+                        if failed:
+                            k0, rc0 = failed[0]
+                            err_tail = (shard_dir / f"part_{k0:02d}.log").read_text(encoding="utf-8", errors="ignore")[-800:]
+                            raise RuntimeError(f"分片 shard {k0} 失败 (exit={rc0}):\n{err_tail}")
+
+                        # 无损拼接全部视频分片并混入完整音轨
+                        concat_txt = shard_dir / "concat.txt"
+                        concat_txt.write_text(
+                            "\n".join(f"file '{p.as_posix()}'" for p in parts) + "\n",
+                            encoding="utf-8",
+                        )
+                        ff_merge = [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt)]
+                        if audio_file:
+                            ff_merge += [
+                                "-i", str(Path(audio_file).resolve()),
+                                "-map", "0:v:0", "-map", "1:a:0",
+                                "-af", f"atrim=start={p_start},asetpts=PTS-STARTPTS,apad,atrim=duration={total_f / args.fps}",
+                                "-c:v", "copy",
+                                "-c:a", "aac", "-profile:a", "aac_low", "-ar", "44100", "-ac", "2", "-b:a", "192k",
+                                "-movflags", "+faststart", str(out_mp4),
+                            ]
+                        else:
+                            ff_merge += ["-c:v", "copy", "-movflags", "+faststart", str(out_mp4)]
+                        m_res = subprocess.run(ff_merge, capture_output=True, text=True)
+                        if m_res.returncode != 0:
+                            raise RuntimeError(f"分片拼接失败: {m_res.stderr[-500:]}")
+
+                        # 从拼接成片极速抽取接触表
+                        if args.contact:
+                            n_contact = 16 if span_s > 90 else 8
+                            c_dir = shard_dir / "contact"
+                            c_dir.mkdir(exist_ok=True)
+                            c_files, c_times = [], []
+                            for ci in range(n_contact):
+                                rel_t = (ci + 0.5) * (total_f / float(args.fps)) / float(n_contact)
+                                abs_t = p_start + rel_t
+                                cf = c_dir / f"c{ci:02d}.jpg"
+                                subprocess.run(
+                                    [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                                     "-ss", f"{rel_t:.3f}", "-i", str(out_mp4), "-frames:v", "1", "-q:v", "3", str(cf)],
+                                    check=True,
+                                )
+                                c_files.append(cf)
+                                c_times.append(abs_t)
+                            stitch_contact(ffmpeg, c_files, c_times, Path(args.contact).resolve())
+                            print(f"[contact] {Path(args.contact).resolve()}", flush=True)
+
+                        el_all = time.time() - t_wall0
+                        mb = out_mp4.stat().st_size / (1024 * 1024)
+                        print(f"[done] {out_mp4} ({mb:.2f} MB, {total_f} frames @ {args.fps}fps | {want_shards} shards in {el_all:.1f}s = {total_f / max(0.1, el_all):.1f} eff-fps)", flush=True)
+                        return
+                    finally:
+                        for _, proc in procs:
+                            if proc.poll() is None:
+                                proc.terminate()
+                        shutil.rmtree(shard_dir, ignore_errors=True)
+
         v_encoder = detect_hw_encoder(ffmpeg, args.hw)
         use_gpu = (args.hw != "cpu")
-        chrome_args = ["--enable-webgl", "--ignore-gpu-blocklist"]
+        chrome_args = ["--enable-webgl", "--ignore-gpu-blocklist", "--disable-frame-rate-limit", "--disable-gpu-vsync"]
         if use_gpu:
             if sys.platform == "win32":
                 chrome_args += ["--use-gl=angle", "--use-angle=d3d11", "--enable-gpu-rasterization", "--enable-zero-copy"]
@@ -255,11 +405,23 @@ def main():
             print(f"[gpu] webgl={gl_renderer} | ffmpeg_encoder={v_encoder}", flush=True)
 
             duration = float(page.evaluate("() => window.__mapstageDuration || 30"))
-            t_start = max(0.0, args.t_from)
-            t_end = duration if args.t_to is None else min(duration, args.t_to)
-            if t_start >= t_end:
-                raise ValueError(f"片段起点 {t_start}s 超出片长 {duration}s")
-            total_frames = max(1, int(round((t_end - t_start) * args.fps)))
+            if is_child:
+                base_start = args.base_from
+                base_end = args.base_to
+                f_start = args.frame_start
+                f_end = args.frame_end
+                t_start = min(base_end, base_start + f_start / args.fps)
+                t_end = min(base_end, base_start + max(f_start, f_end - 1) / args.fps)
+                total_frames = max(1, f_end - f_start)
+            else:
+                base_start = max(0.0, args.t_from)
+                base_end = duration if args.t_to is None else min(duration, args.t_to)
+                if base_start >= base_end:
+                    raise ValueError(f"片段起点 {base_start}s 超出片长 {duration}s")
+                t_start, t_end = base_start, base_end
+                f_start = 0
+                total_frames = max(1, int(round((t_end - t_start) * args.fps)))
+                f_end = total_frames
 
             # 预热所有关键机位与 地图推拉过渡段瓦片（过渡段每 0.45s 采样一次，避免推镜中途掉帧加载）
             warm_step = 4.0 if (t_end - t_start) > 90 else 1.5
@@ -349,7 +511,8 @@ def main():
             t0_wall = time.time()
             print(f"[render] {total_frames} frames ({t_start:.2f}s -> {t_end:.2f}s, mode={'fast' if use_fast else 'full'})...", flush=True)
             for i in range(total_frames):
-                t = min(t_end, t_start + i / args.fps)
+                global_i = f_start + i
+                t = min(base_end, base_start + global_i / args.fps)
                 # 极速模式下每 10 秒、首尾帧、或版式/实拍切点附近做完整 seek，避免 64%↔100% resize 后底图未刷新
                 near_cut = any(abs(t - ct) <= 0.08 for ct in cut_boundaries)
                 fn = "__mapstageSeek" if (not use_fast or i == 0 or i == total_frames - 1 or near_cut or (i % max(1, args.fps * 10) == 0)) else seek_fn
