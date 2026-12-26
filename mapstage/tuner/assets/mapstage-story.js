@@ -1036,9 +1036,9 @@
     '.ms-label[data-tier=region] i{display:none}' +
     '.ms-label[data-style=pill]{background:rgba(28,20,15,.94);color:#fff9ec;padding:4px 10px;border-radius:4px;border:1.5px solid #d9b56c;-webkit-text-stroke:0;text-shadow:none;box-shadow:0 2px 5px rgba(20,14,10,.36);font-size:14.5px;font-weight:700;letter-spacing:.03em;-webkit-font-smoothing:antialiased}' +
     '.ms-label[data-style=pill] i{width:7px;height:7px;background:#f2c451;box-shadow:none}' +
-    '.ms-label[data-style=pill][data-tier=capital]{background:linear-gradient(180deg,#ef3b2d,#c41d15);color:#ffffff;border-color:#ffe57f;font-size:16px;padding:5px 11px;box-shadow:0 2px 7px rgba(24,14,10,.38)}' +
-    '.ms-label[data-style=pill][data-tier=capital] i{width:8px;height:8px;background:#fff099}' +
-    '.ms-label[data-style=pill][data-state=active]{background:linear-gradient(180deg,#f53d2f,#c91f16);color:#ffffff;border-color:#ffe885;font-size:16px;padding:5px 11px;box-shadow:0 0 0 2px rgba(255,232,133,.6),0 3px 8px rgba(24,14,10,.42)}' +
+    '.ms-label[data-style=pill][data-tier=capital]{background:rgba(28,20,15,.95);color:#fff8e6;border:1.8px solid #f0c451;font-size:15.5px;padding:4.5px 10.5px;box-shadow:0 2px 6px rgba(20,14,10,.38)}' +
+    '.ms-label[data-style=pill][data-tier=capital] i{width:8px;height:8px;background:#ffd866}' +
+    '.ms-label[data-style=pill][data-state=active],.ms-label[data-style=pill][data-tier=capital][data-state=active]{background:linear-gradient(180deg,#f53d2f,#c91f16);color:#ffffff;border-color:#ffe885;font-size:16px;padding:5px 11px;box-shadow:0 0 0 2px rgba(255,232,133,.6),0 3px 8px rgba(24,14,10,.42)}' +
     '.ms-label[data-style=pill][data-state=dim],.ms-label[data-style=pill][data-tier=capital][data-state=dim]{background:rgba(46,37,30,.54);color:rgba(240,230,212,.86);border-color:rgba(190,165,126,.4);box-shadow:none;font-size:13px;padding:3px 8px}' +
     '.ms-label[data-style=pill][data-tier=capital][data-state=dim] i{width:6px;height:6px;background:rgba(218,195,155,.72)}' +
     '.ms-label[data-state=active]{color:#9e1d16;font-size:1.15em}.ms-label[data-state=active] i{background:#c8251d;width:12px;height:12px}' +
@@ -1058,7 +1058,8 @@
     'background:rgba(30,21,16,.94);color:#fff9ec;border:1.5px solid #d9b56c;border-bottom:2px solid #9e783d;' +
     'border-radius:3px;box-shadow:0 2px 5px rgba(42,26,16,.36);font-family:"Noto Serif SC","Songti SC",serif}' +
     '.ms-panorama-story .ms-label[data-style=pill] i{background:#f2c451;border-radius:1px;transform:rotate(45deg)}' +
-    '.ms-panorama-story .ms-label[data-style=pill][data-tier=capital],.ms-panorama-story .ms-label[data-style=pill][data-state=active]{' +
+    '.ms-panorama-story .ms-label[data-style=pill][data-tier=capital]{background:rgba(28,20,15,.95);color:#fff8e6;border:1.8px solid #f0c451;border-bottom:2px solid #b8882e;box-shadow:0 2px 6px rgba(28,18,12,.38)}' +
+    '.ms-panorama-story .ms-label[data-style=pill][data-state=active],.ms-panorama-story .ms-label[data-style=pill][data-tier=capital][data-state=active]{' +
     'background:linear-gradient(180deg,#f23b2d,#c41d15);color:#ffffff;border-color:#ffe57f;border-bottom:2px solid #d49e2a;' +
     'box-shadow:0 0 0 2px rgba(255,229,127,.55),0 3px 7px rgba(42,20,12,.38)}' +
     '.ms-panorama-story .ms-label[data-style=pill][data-state=dim],.ms-panorama-story .ms-label[data-style=pill][data-tier=capital][data-state=dim]{background:rgba(54,41,32,.52);color:rgba(244,234,216,.86);border-color:rgba(185,155,115,.4);border-bottom-width:1.5px;box-shadow:none;font-size:13px;padding:3px 8px}' +
@@ -2636,10 +2637,20 @@
               markers.forEach(function (mk) { mk.render(t); });
               panorama.render(t);
               var sv = siteViewAt(story, t, curZoom);
+              var mw = mapEl.clientWidth || 0;
+              var mh = mapEl.clientHeight || 0;
               labels.forEach(function (l) {
                 var v = sv[l.id];
+                var vis = v.visible;
+                if (vis && mw > 0 && mh > 0 && l.marker && typeof map.project === 'function') {
+                  var pt = map.project(l.marker.getLngLat());
+                  // 靠画框边缘（会裁掉半个牌子或地球曲面扭曲压边）的非激活标签自动隐藏，绝不留半截残牌
+                  var padX = v.state === 'active' ? 6 : 24;
+                  var padY = v.state === 'active' ? 6 : 18;
+                  if (pt.x < padX || pt.x > mw - padX || pt.y < padY || pt.y > mh - padY) vis = false;
+                }
                 l.el.setAttribute('data-state', v.state);
-                l.el.style.visibility = v.visible ? 'visible' : 'hidden';
+                l.el.style.visibility = vis ? 'visible' : 'hidden';
                 if (l.textEl.textContent !== v.name) l.textEl.textContent = v.name;
               });
               var panoItem = panorama.activeAt(t);
