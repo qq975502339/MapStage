@@ -328,9 +328,9 @@ const fogBanks = Array.from({ length: 5 }, (_, i) => {
 
 H.onStep((time) => {
   const u = THREE.MathUtils.clamp(time / 7.9, 0, 1);
-  // 首帧起即高速向前铺轨并紧接着蒸汽机车全程持续飞驰过桥，零静止等待！
-  railway.layTrack(0.36 + 0.64 * smooth(0.0, 0.34, u));
-  railway.pose(0.14 + 0.74 * smooth(0.04, 0.96, u), time * 1.35);
+  // 紧扣旁白「1891年第一根枕木落下，贴南边一路向东推进」：枕木与钢轨从近端逐根向前铺展，1891蒸汽工程列车紧随新轨稳步推进！
+  railway.layTrack(0.08 + 0.92 * smooth(0.0, 0.72, u));
+  railway.pose(0.05 + 0.85 * smooth(0.06, 0.96, u), time * 1.45);
   for (const puff of chimneySmoke) {
     const i = chimneySmoke.indexOf(puff);
     const f = (time * 0.30 + i / chimneySmoke.length) % 1;

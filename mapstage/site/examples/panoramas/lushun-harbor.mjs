@@ -506,22 +506,25 @@ H.onStep((time) => {
   // 1. 沿港蒸汽军列持续行进
   quayTrain.pose(0.10 + 0.78 * u, time * 1.4);
 
-  // 2. 铁甲舰在开放航道劈波斩浪航行 + 随浪俯仰横摇 + V形尾流脉动
+  // 2. 铁甲舰在开放航道交战：前段高速突袭 → 中段接连中弹起火 → 末段「太平洋舰队全军覆没」中弹俄舰明显倾斜下沉！
   ships.forEach((sh, i) => {
-    const travel = u * sh.speed;
+    const hitU = sh.hitAt != null ? Math.min(1, sh.hitAt / DUR) : 2.0;
+    // 中弹后逐渐失速，末段下沉倾斜
+    const effU = sh.hitAt != null && u > hitU ? hitU + (u - hitU) * 0.25 : u;
+    const travel = effU * sh.speed;
     const nx = sh.x + Math.sin(sh.yaw) * travel;
     const nz = sh.z + Math.cos(sh.yaw) * travel;
-    sh.boat.position.set(nx, Math.sin(time * 2.8 + i * 1.3) * 0.10, nz);
-    sh.boat.rotation.z = Math.sin(time * 2.3 + i) * 0.04;
-    sh.boat.rotation.x = Math.cos(time * 2.0 + i * 0.8) * 0.02;
+    const sink = sh.hitAt != null ? smooth(hitU + 0.08, 0.96, u) : 0;
+    sh.boat.position.set(nx, Math.sin(time * 2.8 + i * 1.3) * 0.10 - sink * 0.82, nz);
+    sh.boat.rotation.z = Math.sin(time * 2.3 + i) * 0.04 + sink * (i % 2 === 0 ? 0.34 : -0.32);
+    sh.boat.rotation.x = Math.cos(time * 2.0 + i * 0.8) * 0.02 + sink * 0.14;
     sh.wakeBars.forEach(({ bar, i: wi }) => {
-      bar.scale.z = 0.85 + 0.24 * Math.sin(time * 5.0 - wi * 1.1 + i);
+      bar.scale.z = (1 - sink * 0.75) * (0.85 + 0.24 * Math.sin(time * 5.0 - wi * 1.1 + i));
     });
     if (sh.hitAt != null && time >= sh.hitAt) {
       const f = Math.min(1, (time - sh.hitAt) / 0.35);
-      sh.fireMat.opacity = f * (0.62 + 0.22 * Math.sin(time * 14 + i));
-      sh.fireCore.scale.set(0.75, 0.72 + 0.28 * Math.sin(time * 16 + i), 0.75);
-      sh.boat.rotation.z += 0.07 * f;
+      sh.fireMat.opacity = f * (0.72 + 0.24 * Math.sin(time * 14 + i));
+      sh.fireCore.scale.set(0.85 + sink * 0.35, 0.85 + 0.35 * Math.sin(time * 16 + i) + sink * 0.45, 0.85 + sink * 0.35);
     } else {
       sh.fireMat.opacity = 0;
     }
@@ -582,11 +585,14 @@ H.onStep((time) => {
     });
   }
 
-  // 5. 探照灯轻柔扫射 + 要塞旗帜飘扬
+  // 5. 探照灯扫射 + 要塞旗帜在「旅顺陷落」(u >= 0.62) 时降旗
   beamA.pivot.rotation.y = beamA.baseYaw + Math.sin(time * 1.45) * 0.52;
   beamB.pivot.rotation.y = beamB.baseYaw + Math.cos(time * 1.25 + 0.6) * 0.45;
-  fortA.flag.rotation.y = Math.sin(time * 3.4) * 0.28;
-  fortB.flag.rotation.y = Math.sin(time * 3.1 + 1.1) * 0.26;
+  const fall = smooth(0.62, 0.84, u);
+  fortA.flag.rotation.y = Math.sin(time * 3.4) * 0.28 * (1 - fall * 0.7);
+  fortA.flag.position.y = 2.75 - fall * 1.35;
+  fortB.flag.rotation.y = Math.sin(time * 3.1 + 1.1) * 0.26 * (1 - fall * 0.7);
+  fortB.flag.position.y = 2.75 - fall * 1.15;
 });
 
 // ── 无卡顿英雄机位：一进场顺势压低到 pitch 30° / dist 56 贴港环绕，全程不刹停！────
