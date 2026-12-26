@@ -613,12 +613,14 @@
       var vis = true;
       if (eraShownSet[s.id] && !curShow[s.id]) vis = false;
       if (curHide[s.id]) vis = false;
-      if (vis && zoom != null) {
+      var state = st[s.id] || 'normal';
+      var bypassZoom = !!(story && story.spotlightActive && state === 'active');
+      if (vis && zoom != null && !bypassZoom) {
         if (s.minZoom != null && zoom < s.minZoom) vis = false;
         if (s.maxZoom != null && zoom > s.maxZoom) vis = false;
       }
       var name = (era && era.renames && era.renames[s.id] != null) ? String(era.renames[s.id]) : s.name;
-      out[s.id] = { visible: vis, name: name, state: st[s.id] || 'normal' };
+      out[s.id] = { visible: vis, name: name, state: state };
     });
     return out;
   }

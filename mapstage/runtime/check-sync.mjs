@@ -71,8 +71,8 @@ for (const cap of (pk.captions || [])) {
     if (!names.some(n => txt.includes(n))) continue;
     const pt = MS.projectGround(site.lngLat, cam, W, H);
     const inView = pt && pt.x >= 16 && pt.x <= W - 16 && pt.y >= 36 && pt.y <= H - 24;
-    const zoomOk = site.minZoom == null || cam.zoom >= site.minZoom - 0.02;
     const isActive = !beats.length || act.includes(site.id);
+    const zoomOk = (st.spotlightActive && isActive) || site.minZoom == null || cam.zoom >= site.minZoom - 0.02;
     if (!inView || !zoomOk || !isActive) {
       issues.push({
         t: `${cap.t0.toFixed(1)}-${cap.t1.toFixed(1)}s`,
