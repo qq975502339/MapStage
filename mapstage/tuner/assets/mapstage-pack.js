@@ -226,12 +226,12 @@
   }
 
   // 计算 t 时刻主持人口播框的确定性目标矩形（px），供 0.4s 平滑变形 morph 与单测复用。
-  // 分屏地图区占比（0.35–0.75）：9:16 竖屏默认 0.50（上 50% 略横宽地图 1080×960 + 下 50% 大气主持人）；3:4 兼容 0.64。
+  // 分屏地图区占比（0.35–0.75）：9:16 竖屏默认 0.62（上 62% 地图 + 下 38% 紧凑主持人区）；3:4 兼容 0.64。
   function splitRatioOf(pack, w, h) {
     if (pack && isNum(pack.splitRatio) && pack.splitRatio >= 0.35 && pack.splitRatio <= 0.75) {
       return pack.splitRatio;
     }
-    if (isNum(w) && isNum(h) && w > 0 && (h / w) >= 1.55) return 0.50;
+    if (isNum(w) && isNum(h) && w > 0 && (h / w) >= 1.55) return 0.62;
     return 0.64;
   }
 
