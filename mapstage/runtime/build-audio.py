@@ -192,8 +192,8 @@ def format_srt_time(sec):
 
 async def synth_edge_tts(text, out_mp3, voice, rate):
     import edge_tts
-    comm = edge_tts.Communicate(text, voice=voice, rate=rate)
-    await comm.save(str(out_mp3))
+    comm = edge_tts.Communicate(text, voice=voice, rate=rate, connect_timeout=8, receive_timeout=15)
+    await asyncio.wait_for(comm.save(str(out_mp3)), timeout=18.0)
 
 
 def synth_windows_sapi(text, out_wav):
@@ -672,7 +672,7 @@ def main():
         cache_dir = Path(args.cache_dir).resolve() if args.cache_dir else None
         if cache_dir:
             cache_dir.mkdir(parents=True, exist_ok=True)
-        n_workers = max(1, int(args.workers)) if provider == "doubao" else 1
+        n_workers = max(1, int(args.workers))
         print(f"[tts] provider={provider} | voice={real_voice} | captions={len(captions)} | rate={args.rate} | workers={n_workers} | auto_align={args.auto_align}", flush=True)
 
         def synth_one(idx, cap):
@@ -705,6 +705,7 @@ def main():
                     last_exc = exc
                     if provider == "doubao" and "45000030" in str(exc):
                         break
+                    import time as _t; _t.sleep(0.5 * (_attempt + 1))
             if not tts_ok:
                 if provider == "doubao" and not args.fallback_edge:
                     raise RuntimeError(f"豆包语音合成失败（第 {idx + 1} 句）：{last_exc}")
