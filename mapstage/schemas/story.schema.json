@@ -48,6 +48,10 @@
     "cards": { "type": "array", "items": { "$ref": "#/$defs/card" } },
     "safeArea": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 4, "maxItems": 4 },
     "eraBadge": { "type": "boolean" },
+    "spotlightActive": {
+      "type": "boolean",
+      "description": "设为 true 时，当前被 beats.active 点亮的地点即使低于 minZoom 也强制显示（配合 9:16 缩远全景取景，平时隐藏次要地名不挤屏、讲到哪儿亮哪儿）。"
+    },
     "limits": {
       "type": "object",
       "properties": {
