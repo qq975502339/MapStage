@@ -608,13 +608,28 @@
       (era.showSites || []).forEach(function (id) { curShow[id] = true; });
       (era.hideSites || []).forEach(function (id) { curHide[id] = true; });
     }
+    var curBeat = null;
+    if (story && story.narrationOnlySites) {
+      var sortedBeats = (story.beats || []).slice().sort(function (a, b) { return a.t - b.t; });
+      for (var bi = 0; bi < sortedBeats.length; bi++) {
+        if (sortedBeats[bi].t <= t) curBeat = sortedBeats[bi];
+        else break;
+      }
+    }
+    var curContext = {};
+    if (curBeat && Array.isArray(curBeat.context)) {
+      curBeat.context.forEach(function (id) { curContext[id] = true; });
+    }
     var out = {};
     ((story && story.sites) || []).forEach(function (s) {
       var vis = true;
       if (eraShownSet[s.id] && !curShow[s.id]) vis = false;
       if (curHide[s.id]) vis = false;
       var state = st[s.id] || 'normal';
-      var bypassZoom = !!(story && story.spotlightActive && state === 'active');
+      if (story && story.narrationOnlySites) {
+        if (state !== 'active' && !curContext[s.id]) vis = false;
+      }
+      var bypassZoom = !!(story && (story.spotlightActive || story.narrationOnlySites) && (state === 'active' || curContext[s.id]));
       if (vis && zoom != null && !bypassZoom) {
         if (s.minZoom != null && zoom < s.minZoom) vis = false;
         if (s.maxZoom != null && zoom > s.maxZoom) vis = false;

@@ -72,7 +72,7 @@ for (const cap of (pk.captions || [])) {
     const pt = MS.projectGround(site.lngLat, cam, W, H);
     const inView = pt && pt.x >= 16 && pt.x <= W - 16 && pt.y >= 36 && pt.y <= H - 24;
     const isActive = !beats.length || act.includes(site.id);
-    const zoomOk = (st.spotlightActive && isActive) || site.minZoom == null || cam.zoom >= site.minZoom - 0.02;
+    const zoomOk = ((st.spotlightActive || st.narrationOnlySites) && isActive) || site.minZoom == null || cam.zoom >= site.minZoom - 0.02;
     if (!inView || !zoomOk || !isActive) {
       issues.push({
         t: `${cap.t0.toFixed(1)}-${cap.t1.toFixed(1)}s`,
@@ -89,12 +89,50 @@ for (const cap of (pk.captions || [])) {
   }
 }
 
-if (!issues.length) {
-  console.log('sync ok (0 caption-to-map mismatches)');
+// 反向核验：禁止 beats.active 亮出旁白在该节拍时间窗内压根没提到的地名（杜绝“地图冒出旁白没有的内容”）
+const extraIssues = [];
+const matcherById = Object.fromEntries(siteMatchers.map(m => [m.site.id, m]));
+for (let bi = 0; bi < beats.length; bi++) {
+  const b = beats[bi];
+  const t0 = b.t;
+  const t1 = bi + 1 < beats.length ? beats[bi + 1].t : (st.duration || pk.duration || t0 + 10);
+  const segText = (pk.captions || [])
+    .filter(c => c.t1 >= t0 - 0.6 && c.t0 <= t1 + 0.6)
+    .map(c => String(c.text || '').replace(/[*=~]/g, ''))
+    .join(' ');
+  for (const id of (b.active || [])) {
+    const m = matcherById[id];
+    if (!m) continue;
+    // 允许“乌拉尔”匹配“乌拉尔山脉”，“贝加尔”匹配“贝加尔湖”等核心词根
+    const roots = [...m.names];
+    for (const n of m.names) {
+      if (n.endsWith('山脉') && n.length >= 4) roots.push(n.slice(0, -2));
+      if (n.endsWith('湖') && n.length >= 3) roots.push(n.slice(0, -1));
+    }
+    if (!roots.some(n => segText.includes(n))) {
+      extraIssues.push({
+        t: `${t0.toFixed(1)}-${t1.toFixed(1)}s`,
+        site: `${id}(${m.site.name})`,
+        text: segText.slice(0, 72),
+      });
+    }
+  }
+}
+
+if (!issues.length && !extraIssues.length) {
+  console.log('sync ok (0 missing, 0 unmentioned active sites)');
   process.exit(0);
 }
-console.log(`发现 ${issues.length} 处旁白与地图对位偏差：`);
-for (const x of issues) {
-  console.log(`  - [${x.t}] 旁白提「${x.site}」("${x.text}") -> inView=${x.inView} pt=${JSON.stringify(x.pt)} zoom=${x.zoom}/min=${x.minZoom} active=${x.isActive} (当前高亮=${JSON.stringify(x.actualActive)})`);
+if (issues.length) {
+  console.log(`发现 ${issues.length} 处旁白提到但地图未对位：`);
+  for (const x of issues) {
+    console.log(`  - [${x.t}] 旁白提「${x.site}」("${x.text}") -> inView=${x.inView} pt=${JSON.stringify(x.pt)} zoom=${x.zoom}/min=${x.minZoom} active=${x.isActive} (当前高亮=${JSON.stringify(x.actualActive)})`);
+  }
+}
+if (extraIssues.length) {
+  console.log(`发现 ${extraIssues.length} 处地图点亮但旁白未提及的多余地名：`);
+  for (const x of extraIssues) {
+    console.log(`  - [${x.t}] 地图亮「${x.site}」，但同期旁白未提及 ("${x.text}...")`);
+  }
 }
 process.exit(1);

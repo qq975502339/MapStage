@@ -52,6 +52,10 @@
       "type": "boolean",
       "description": "设为 true 时，当前被 beats.active 点亮的地点即使低于 minZoom 也强制显示（配合 9:16 缩远全景取景，平时隐藏次要地名不挤屏、讲到哪儿亮哪儿）。"
     },
+    "narrationOnlySites": {
+      "type": "boolean",
+      "description": "设为 true 时，严格按旁白驱动地图地名显隐：仅显示当前 beats.active 点亮的主角地名与 beats.context 显式列出的参照锚点，绝不在地图上提前或推近景时冒出旁白未提及的城市。"
+    },
     "limits": {
       "type": "object",
       "properties": {
@@ -202,6 +206,7 @@
       "properties": {
         "t": { "type": "number", "minimum": 0 },
         "active": { "type": "array", "items": { "type": "string" } },
+        "context": { "type": "array", "items": { "type": "string" }, "description": "narrationOnlySites 模式下额外保留的 1–2 个暗色参照锚点" },
         "dim": { "type": "array", "items": { "type": "string" } }
       }
     },
