@@ -117,9 +117,9 @@ description: Use when the user requests MapStage or narrative map videos, previe
 
 ## 地图与素材规范
 
-**高精 SVG 图标、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
-- **通用内置库**：`mapstage-story.js` 内置 21 种 64×64 多层手绘风地图图标（`train/ship/tank/plane/cannon/factory/town/tunnel/bridge/fort/mine/wheat/tree/cavalry/camp/shield/flag/lock/star/server/pin` + 多层爆炸云 `spark`）；`mapstage-pack.js` 内置 10 种 110×122 角色原型（`official/emperor/general/noble/scholar/worker/farmer/merchant/knight/narrator`）以及 18 种信息/数据版式卡（`treaty` / `bar-chart` / `fact+sparkline` / `versus` / `chain` / `verdict` / `newspile` / `share` / `rank` / `line+bands` / `ask` / `voices` / `graph` / `wall` / `tree` / `compare` / `quote` / `note`）+ 1 种 `media[kind="doc"]` 报头荧光笔聚光档案卡（共 19 套版式能力）。
-- **按主题定制专属 SVG（免改引擎源码）**：遇到特定题材独有的器物、建筑、载具或历史人物（如漕船、运河闸口、火箭、光伏风电、油井、特定朝代服饰将领），**按同一套粗墨线手绘风规范（`#181410` 2~2.6px 轮廓 + 多层配色阴影）直接为该视频定制专属 SVG**：地图图标放 `story.icons`（或标点 `markers[].svg` / `markers[].src`），角色立绘放 `pack.avatars`（或气泡 `bubbles[].svg` / `bubbles[].src`）。
+**精绘透明 PNG 地图图标库、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
+- **通用内置精绘图标库**：`mapstage/tuner/assets/icons/` 内置 12 枚统一「明亮赛璐珞 + 纯白模切立牌边」384px 透明 PNG 精绘地图图标（`train/ship/factory/town/bridge/tunnel/cannon/fort/cavalry/tank/plane/wheat`，`mapstage-story.js` 默认自动加载，彻底告别扁平简笔画），其余 9 种轻量图标（`pin/flag/lock/star/shield/server/camp/mine/tree` + 多层爆炸云 `spark`）走 64×64 矢量库；`mapstage-pack.js` 内置 10 种 110×122 角色原型（`official/emperor/general/noble/scholar/worker/farmer/merchant/knight/narrator`）以及 18 种信息/数据版式卡（`treaty` / `bar-chart` / `fact+sparkline` / `versus` / `chain` / `verdict` / `newspile` / `share` / `rank` / `line+bands` / `ask` / `voices` / `graph` / `wall` / `tree` / `compare` / `quote` / `note`）+ 1 种 `media[kind="doc"]` 报头荧光笔聚光档案卡（共 19 套版式能力）。
+- **按主题定制专属精绘 PNG（免改引擎源码）**：遇到特定题材独有的器物、建筑、载具或历史人物（如漕船、运河闸口、火箭、光伏风电、油井、特定朝代服饰将领），按同一套**明亮高饱和赛璐珞插画 + 纯白模切立牌边透明 PNG**规范生成并放进 `story.icons`（或 `markers[].src`），角色立绘放 `pack.avatars`（或 `bubbles[].src`）。
 
 **地形与瓦片**（见 [look.md](references/look.md)）
 - raster-dem 源必须 `encoding: "terrarium"`（默认 Mapterhorn，备选 AWS Terrarium）。MapLibre ≥ 5 山影与地形共用一个 source id；`terrain.dualSource: true` 恢复两源。
@@ -152,6 +152,10 @@ description: Use when the user requests MapStage or narrative map videos, previe
 - **竖屏可见窗与布景密度**：按 `target` / 俯角 / `dist` / `fov` 反算地面可见范围（竖屏推近通常约 40–45 宽 × 80–100 深世界单位）；大半布景撒在窗外会让画面中段发空、镜头边缘挤满半截道具。主体与中景先落进窗内，远景再往窗边扩，写完截图确认。
 - **3D 底纸印刷的岸线与路线**：手写岸线折线必须单调不自交（自交多边形会填出假半岛、假水汊和回声线）；不要把 2D 的整条长路线/铁路原样印进 3D 底纸（会变成贯穿画面的细杂线），只印主体附近一小段。
 - **俯视看顶面、暖光吃冷色**：俯视机位下载具与建筑的第一眼颜色由屋顶、甲板、上层建筑等朝上的面决定，改观感要先改这些面；强暖色主光会把蓝灰等冷色材质整体染成暖棕，需降低主光饱和度、提高冷色补光与冷 tint 才能保住冷暖对比。
+- **明亮高对比地图审美 + 1080×1440 全高清原生渲染 + 3–5 秒演进节拍（对标 wallstreet-explainer）**：
+  - **明亮通透色板**：纸艺 2D 默认采用晴空明蓝水域（`#49a6d4`）、清透暖白陆地（`#fbf7ed`）、鲜红纯白铁路（`#ff2e24`）与鲜亮珊瑚/阳光金国家填充，禁止发灰发闷的暗褐底色或「浅米黄牌压在浅米黄底图上」；主角/首都地名用鲜亮朱红金边大牌（`16px`），常规城市用深墨褐高对比牌，非主角自动退暗让路；国名/区域大字用无模糊实心白描边（`-webkit-text-stroke` + `paint-order: stroke fill`），严禁加模糊黑影导致发虚；路线宽度放大 1.45× 并配纯白描边与投影。
+  - **全高清原生光栅化**：`render-video.py` 默认开启 `--dpr 1.5`（将 `720×960` 视口经 CDP `clip.scale` 原生光栅化为 **`1080×1440` 全高清** + JPEG 96 品质），彻底消除 720p 下小号宋体字与地图图标发糊的问题。
+  - **高密度内容演进节拍（拒绝死停与廉价晃动）**：参考 `wallstreet-explainer` 的节奏铁律，每 **3–5 秒** 必须卡着口播关键词发生一次有意义的画面状态推进（点亮主角城市并压暗其余、推进一段新路线、登场精绘 PNG 图标、拍出对比/数据/档案卡、或切入实拍/3D），严禁连续 10–30 秒无任何地图事件变化；元素落定后干净停稳，绝不靠无意义的抖动或装饰粒子凑动感；交付前跑 `node mapstage/runtime/check-rhythm.mjs <pack.json> --story <story.json>` 核查连续静态死屏（>5.5s 告警）。
 - **全景渲染顺序**：单场 `node --check` → 竖屏截图（初/中/晚）→ `node verify.mjs` → 故事页截图查叠化与回 2D → 多场并排接触表 → 由 agent 完成抽帧自检后自动渲染完整预览，审片通过后才渲染高清终版。`render-video.py` 默认开启 `--hw auto`（自动启用本机 D3D11/GPU WebGL + NVENC/QSV/AMF 硬编 + 解除 VSync 限帧）与 `--shards 0`（≥30 秒自动 4 路、≥90 秒自动 6 路多进程分段并行渲染 + `ffmpeg -c:v copy` 无损拼接），长片提速 3.5–4.5 倍且帧数精确零误差。
 - **全景镜头校验**：截取交接前的 2D、叠化、全景首帧、运镜中段和退回 2D 五帧。比较地点、路线方向与纸色。全景首帧和回跳的首帧都应是完整立起的布景。检查纸件接地、火车过弯和镜头边缘。逐帧录制时使用全景本地时间，地图推镜瓦片仍由 `render-video.py` 按 0.45 秒间隔预热。
 - **配音与数字人实测沉淀**：豆包语音走官方 Seed-TTS 3.0 端点 `POST https://voice.cn-beijing.volces.com/api/v3/text-to-speech/{voice_id}/streaming`（`X-Api-Key`、`model_id: "doubao-seed-tts-3.0"`、不传 `language_code`）；**严禁对不同句子做差异化 `atempo` 倍速压缩**（会导致相邻句一会快一会慢像开倍速），一律使用 `build-audio.py --auto-align --write-pack ... --write-story ... --cache-dir ... --workers 4` 以纯 `1.00x` 原生语音起止点分段线性反向驱动 `pack + story` 全部时间轴（支持 `--no-bgm --no-sfx` 纯干音输出）；Vidu S3 非实时数字人放 `pack.pip.src`；密钥一律放 gitignored `.env.local`。

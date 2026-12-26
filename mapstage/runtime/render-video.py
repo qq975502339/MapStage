@@ -124,6 +124,7 @@ def main():
     ap.add_argument("--out", required=True, help="输出 MP4 路径")
     ap.add_argument("--width", type=int, default=720)
     ap.add_argument("--height", type=int, default=960)
+    ap.add_argument("--dpr", type=float, default=1.5, help="视口超采样倍率（1.5 将 720x960 以 1080x1440 全高清原生光栅化，文字图标极锐利）")
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--pip", choices=["0", "1"], default=None)
@@ -280,6 +281,7 @@ def main():
                                 "--out", str(part_mp4),
                                 "--width", str(args.width),
                                 "--height", str(args.height),
+                                "--dpr", str(args.dpr),
                                 "--fps", str(args.fps),
                                 "--crf", str(args.crf),
                                 "--hw", args.hw,
@@ -383,7 +385,7 @@ def main():
                 headless=True,
                 args=chrome_args,
             )
-            ctx = browser.new_context(viewport={"width": args.width, "height": args.height}, device_scale_factor=1)
+            ctx = browser.new_context(viewport={"width": args.width, "height": args.height}, device_scale_factor=args.dpr)
             page = ctx.new_page()
             errs = []
             page.on("pageerror", lambda e: errs.append(str(e)))
@@ -518,7 +520,10 @@ def main():
                 fn = "__mapstageSeek" if (not use_fast or i == 0 or i == total_frames - 1 or near_cut or (i % max(1, args.fps * 10) == 0)) else seek_fn
                 page.evaluate(f"async () => {{ await window.{fn}({t:.4f}); }}")
                 if use_fast:
-                    res_s = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 93})
+                    shot_params = {"format": "jpeg", "quality": 96}
+                    if args.dpr and abs(args.dpr - 1.0) > 1e-3:
+                        shot_params["clip"] = {"x": 0, "y": 0, "width": args.width, "height": args.height, "scale": float(args.dpr)}
+                    res_s = cdp.send("Page.captureScreenshot", shot_params)
                     frame_bytes = base64.b64decode(res_s["data"])
                 else:
                     frame_bytes = page.screenshot(type="png")
