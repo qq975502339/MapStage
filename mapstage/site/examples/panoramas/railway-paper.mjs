@@ -269,6 +269,11 @@ export function startBuiltPanorama(H, duration, sheet, project) {
   const setView = bindMapCamera(H, project, project.scale, duration);
   H.start();
   const timeline = window.__papercraft;
+  // When pack.html switches split <-> full, the iframe's resize event fires after seek() and
+  // renderer.setSize() clears the WebGL canvas; immediately re-render the current paused frame.
+  window.addEventListener('resize', () => {
+    if (timeline && typeof timeline.step === 'function') timeline.step(0, 1);
+  });
   const api = {
     paperStock: () => H.paper.sheet.toDataURL('image/webp', 0.85),
     groundPrint: () => groundPrint(H, sheet, project),
