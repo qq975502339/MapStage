@@ -119,8 +119,38 @@ for (let bi = 0; bi < beats.length; bi++) {
   }
 }
 
-if (!issues.length && !extraIssues.length) {
-  console.log('sync ok (0 missing, 0 unmentioned active sites)');
+// 反向核验 2：禁止无文字的孤立红圈脉冲（kind="pulse" 且无 text）悬空出现在未显示地名的空白处
+const pulseIssues = [];
+for (const m of (st.markers || [])) {
+  if (m.kind !== 'pulse' || m.text || !Array.isArray(m.lngLat)) continue;
+  const tMid = (Number(m.t0) + Number(m.t1)) * 0.5;
+  if (isCoveredByFull(tMid)) continue;
+  const act = activeAt(tMid);
+  // 找该节拍的 context 锚点
+  let ctx = [];
+  for (const b of beats) {
+    if (b.t <= tMid + 0.05) ctx = b.context || [];
+    else break;
+  }
+  const visibleIds = new Set([...act, ...ctx]);
+  const nearVisible = sites.some(s => {
+    if (!Array.isArray(s.lngLat)) return false;
+    if (st.narrationOnlySites && !visibleIds.has(s.id)) return false;
+    const dlng = s.lngLat[0] - m.lngLat[0];
+    const dlat = s.lngLat[1] - m.lngLat[1];
+    return (dlng * dlng + dlat * dlat) <= 4.0;
+  });
+  if (!nearVisible) {
+    pulseIssues.push({
+      t: `${Number(m.t0).toFixed(1)}-${Number(m.t1).toFixed(1)}s`,
+      id: m.id,
+      lngLat: m.lngLat,
+    });
+  }
+}
+
+if (!issues.length && !extraIssues.length && !pulseIssues.length) {
+  console.log('sync ok (0 missing, 0 unmentioned active sites, 0 orphan pulses)');
   process.exit(0);
 }
 if (issues.length) {
@@ -133,6 +163,12 @@ if (extraIssues.length) {
   console.log(`发现 ${extraIssues.length} 处地图点亮但旁白未提及的多余地名：`);
   for (const x of extraIssues) {
     console.log(`  - [${x.t}] 地图亮「${x.site}」，但同期旁白未提及 ("${x.text}...")`);
+  }
+}
+if (pulseIssues.length) {
+  console.log(`发现 ${pulseIssues.length} 处无文字孤立红圈（未挂靠任何当前可见地名）：`);
+  for (const x of pulseIssues) {
+    console.log(`  - [${x.t}] marker(${x.id}) @ ${JSON.stringify(x.lngLat)}`);
   }
 }
 process.exit(1);
