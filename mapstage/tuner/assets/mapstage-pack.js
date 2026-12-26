@@ -1205,9 +1205,9 @@
     'box-shadow:0 calc(var(--mp-u)*10) calc(var(--mp-u)*26) rgba(0,0,0,.48),inset 0 calc(var(--mp-u)*1) 0 rgba(255,244,214,.14)}' +
     '.mp-ov[data-slot=tl]{left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*168);width:calc(var(--mp-u)*420)}' +
     '.mp-ov[data-slot=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*168);width:calc(var(--mp-u)*420)}' +
-    '.mp-ov[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*158 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*430)}' +
-    '.mp-ov[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*158 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*430)}' +
-    '.mp-ov[data-slot=bottom]{left:50%;bottom:calc(var(--mp-u)*158 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*780)}' +
+    '.mp-ov[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*215 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*430)}' +
+    '.mp-ov[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*215 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*430)}' +
+    '.mp-ov[data-slot=bottom]{left:50%;bottom:calc(var(--mp-u)*215 + var(--mp-safe-b,0px));width:calc(var(--mp-u)*780)}' +
     '.mp-ov[data-slot=center]{left:50%;top:44%;width:calc(var(--mp-u)*660)}' +
     '.mp-ov[data-kind=bar-chart][data-slot=bl],.mp-ov[data-kind=bar-chart][data-slot=tl]{width:calc(var(--mp-u)*470)}' +
     '.mp-ov[data-kind=treaty][data-slot=bl],.mp-ov[data-kind=treaty][data-slot=tl]{width:calc(var(--mp-u)*475)}' +
@@ -1474,8 +1474,8 @@
     // 通用趣味人物小气泡贴纸 bubbles[]（适配任意历史/地理/现代主题，零外图纯矢量）
     '.mp-bub{position:absolute;display:none;z-index:6;align-items:flex-end;gap:calc(var(--mp-u)*8);pointer-events:none}' +
     '.mp-bub[data-side=right]{flex-direction:row-reverse}' +
-    '.mp-bub[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*152 + var(--mp-safe-b,0px))}' +
-    '.mp-bub[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*152 + var(--mp-safe-b,0px))}' +
+    '.mp-bub[data-slot=br]{right:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*210 + var(--mp-safe-b,0px))}' +
+    '.mp-bub[data-slot=bl]{left:calc(var(--mp-u)*22);bottom:calc(var(--mp-u)*210 + var(--mp-safe-b,0px))}' +
     '.mp-bub[data-slot=mr]{right:calc(var(--mp-u)*22);top:46%}' +
     '.mp-bub[data-slot=ml]{left:calc(var(--mp-u)*22);top:46%}' +
     '.mp-bub[data-slot=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*170)}' +

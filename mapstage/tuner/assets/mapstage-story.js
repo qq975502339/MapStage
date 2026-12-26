@@ -1753,7 +1753,19 @@
         }
         if (marker && st.label) {
           labelEl.textContent = st.label;
-          labelEl.style.color = st.labelColor || '#fff8ec';
+          var col = st.labelColor || '#2e1f14';
+          labelEl.style.color = col;
+          // 按文字明度自动配反色描边，彻底杜绝浅色/白色字配白色描边糊成一团
+          var hex = String(col).trim().replace(/^#/, '');
+          var isLight = false;
+          if (/^[0-9a-f]{3}$/i.test(hex)) {
+            hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+          }
+          if (/^[0-9a-f]{6}$/i.test(hex)) {
+            var r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+            isLight = (0.299 * r + 0.587 * g + 0.114 * b) > 160;
+          }
+          labelEl.style.webkitTextStroke = isLight ? '4px rgba(24,17,13,0.94)' : '3.5px #f7efde';
           labelEl.style.fontSize = (st.labelSize || 18) + 'px';
           if (st.labelLngLat) marker.setLngLat(st.labelLngLat);
           else if (defaultPos) marker.setLngLat(defaultPos);
