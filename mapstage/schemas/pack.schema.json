@@ -25,6 +25,12 @@
       }
     },
     "splitZoomDelta": { "type": "number", "minimum": -2, "maximum": 2 },
+    "splitRatio": {
+      "type": "number",
+      "minimum": 0.35,
+      "maximum": 0.75,
+      "description": "split 模式下地图区高度占比（9:16 竖屏默认 0.50 即上 50% 地图 + 下 50% 主持人；3:4 默认 0.64）。"
+    },
     "topic": { "type": "string" },
     "hideCardsInPanorama": { "type": "boolean" },
     "avoidLabelOverlap": { "type": "boolean" },

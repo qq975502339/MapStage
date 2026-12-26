@@ -3,7 +3,7 @@
 //   1. 落在当前机位画面安全区内（排除已被 3D 全景或全屏实拍覆盖的时段）；
 //   2. 满足 site.minZoom（不会因缩放级别太小被隐藏）；
 //   3. 已被 beats.active 点亮（避免旁白讲圣彼得堡时画面只亮莫斯科）。
-// 用法：node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--width 720] [--height 819]
+// 用法：node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--width 720] [--height 640]
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -12,16 +12,16 @@ const require = createRequire(import.meta.url);
 const MS = require('../tuner/assets/mapstage-story.js');
 
 const args = process.argv.slice(2);
-let packFile = '', storyFile = '', W = 720, H = 819;
+let packFile = '', storyFile = '', W = 720, H = 640;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--story') storyFile = args[++i] || '';
   else if (a === '--width') W = Number(args[++i]) || 720;
-  else if (a === '--height') H = Number(args[++i]) || 819;
+  else if (a === '--height') H = Number(args[++i]) || 640;
   else if (!packFile && !a.startsWith('--')) packFile = a;
 }
 if (!packFile || !storyFile) {
-  console.error('用法: node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--width 720] [--height 819]');
+  console.error('用法: node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--width 720] [--height 640]');
   process.exit(2);
 }
 

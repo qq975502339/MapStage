@@ -226,6 +226,15 @@
   }
 
   // 计算 t 时刻主持人口播框的确定性目标矩形（px），供 0.4s 平滑变形 morph 与单测复用。
+  // 分屏地图区占比（0.35–0.75）：9:16 竖屏默认 0.50（上 50% 略横宽地图 1080×960 + 下 50% 大气主持人）；3:4 兼容 0.64。
+  function splitRatioOf(pack, w, h) {
+    if (pack && isNum(pack.splitRatio) && pack.splitRatio >= 0.35 && pack.splitRatio <= 0.75) {
+      return pack.splitRatio;
+    }
+    if (isNum(w) && isNum(h) && w > 0 && (h / w) >= 1.55) return 0.50;
+    return 0.64;
+  }
+
   function presenterSpecAt(pack, t, cfg) {
     if (!pack || t < 0) return null;
     cfg = cfg || {};
@@ -280,13 +289,14 @@
       var wleft = side === 'left' ? Math.round(unit * 22) : Math.round(w - unit * 22 - ww);
       return { mode: 'window', side: side, left: wleft, top: wtop, width: ww, height: wh, radius: Math.round(unit * 14), autoPip: false, shot: shot };
     }
-    var tzTop = h * 0.64;
+    var sr = splitRatioOf(pack, w, h);
+    var tzTop = h * sr;
     var tzBot = h - safePx;
-    var innerTop = tzTop + unit * 34;
-    var innerBot = tzBot - unit * 48;
+    var innerTop = tzTop + unit * 42;
+    var innerBot = tzBot - unit * 52;
     var innerH = Math.max(80, innerBot - innerTop);
-    var sh2 = Math.round(innerH * 0.86);
-    var sw2 = Math.round(sh2 * (3 / 3.4));
+    var sh2 = Math.round(innerH * 0.88);
+    var sw2 = Math.min(Math.round(w * 0.84), Math.round(sh2 * (3 / 3.4)));
     var sleft = Math.round((w - sw2) / 2);
     var stop = Math.round(innerTop + (innerH - sh2) / 2);
     return { mode: 'split', left: sleft, top: stop, width: sw2, height: sh2, radius: Math.round(unit * 14), autoPip: false, shot: shot };
@@ -1167,7 +1177,7 @@
     '.mp-split .mp-cap-scrim{display:none}' +
     '.mp-cap-wrap{position:absolute;left:50%;bottom:calc(var(--mp-u)*72 + var(--mp-safe-b,0px));transform:translateX(-50%);' +
     'width:94%;text-align:center;display:none;z-index:10}' +
-    '.mp-split .mp-cap-wrap{bottom:auto;top:64%;transform:translate(-50%,-50%)}' +
+    '.mp-split .mp-cap-wrap{bottom:auto;top:var(--mp-split-top,64%);transform:translate(-50%,-50%)}' +
     '.mp-cap-box{display:inline-block;max-width:100%;text-wrap:balance;padding:calc(var(--mp-u)*2) calc(var(--mp-u)*8)}' +
     '.mp-cap-seg{font-weight:900;font-size:calc(var(--mp-u)*39);line-height:1.28;letter-spacing:.02em;color:#ffffff;' +
     '-webkit-text-stroke:calc(var(--mp-u)*5) rgba(18,14,10,.95);paint-order:stroke fill;' +
@@ -1201,9 +1211,9 @@
     '.mp-ov[data-slot=center]{left:50%;top:44%;width:calc(var(--mp-u)*660)}' +
     '.mp-ov[data-kind=bar-chart][data-slot=bl],.mp-ov[data-kind=bar-chart][data-slot=tl]{width:calc(var(--mp-u)*470)}' +
     '.mp-ov[data-kind=treaty][data-slot=bl],.mp-ov[data-kind=treaty][data-slot=tl]{width:calc(var(--mp-u)*475)}' +
-    // split 模式下，地图底部在 36% 处，bl/br/bottom 自动锚到地图底边上方，center 锚在地图中央 34%
-    '.mp-split .mp-ov[data-slot=bl],.mp-split .mp-ov[data-slot=br],.mp-split .mp-ov[data-slot=bottom]{bottom:calc(36% + var(--mp-u)*52)}' +
-    '.mp-split .mp-ov[data-slot=center]{top:34%}' +
+    // split 模式下，地图底边在 --mp-split-bot 处（9:16 默认 50%，3:4 默认 36%），bl/br/bottom 自动锚到地图底边上方
+    '.mp-split .mp-ov[data-slot=bl],.mp-split .mp-ov[data-slot=br],.mp-split .mp-ov[data-slot=bottom]{bottom:calc(var(--mp-split-bot,36%) + var(--mp-u)*42)}' +
+    '.mp-split .mp-ov[data-slot=center]{top:var(--mp-split-mid,34%)}' +
     '.mp-ov-kicker{display:inline-block;padding:calc(var(--mp-u)*2) calc(var(--mp-u)*10);border-radius:calc(var(--mp-u)*4);' +
     'background:linear-gradient(90deg,#b8251e,#d63a2f);color:#fff8ec;font-weight:800;font-size:calc(var(--mp-u)*19);letter-spacing:.06em;margin-bottom:calc(var(--mp-u)*6);' +
     'box-shadow:0 calc(var(--mp-u)*2) calc(var(--mp-u)*6) rgba(184,37,30,.35)}' +
@@ -1395,7 +1405,7 @@
     '.mp-ov[data-kind=tree][data-slot=tl],.mp-ov[data-kind=tree][data-slot=bl]{width:calc(var(--mp-u)*540)}' +
     '.mp-tree-svg{display:block;width:100%;height:auto;overflow:visible}' +
     // 分屏口播底区（layout === 'split'，顶部柔光过渡到深炭演播室背景，不留生硬横线）
-    '.mp-talk-zone{position:absolute;left:0;right:0;top:64%;bottom:var(--mp-safe-b,0px);z-index:2;' +
+    '.mp-talk-zone{position:absolute;left:0;right:0;top:var(--mp-split-top,64%);bottom:var(--mp-safe-b,0px);z-index:2;' +
     'background:radial-gradient(ellipse at 50% 42%,#342c26 0%,#1f1a16 68%,#15120f 100%);' +
     'box-shadow:0 calc(var(--mp-u)*-18) calc(var(--mp-u)*32) rgba(21,18,15,.85);' +
     'display:flex;align-items:center;justify-content:center;' +
@@ -1451,8 +1461,8 @@
     '.mp-media[data-has-mast="1"] .mp-media-label{top:auto;left:0;bottom:0}' +
     '.mp-media[data-layout=full] .mp-media-label{left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*78);bottom:auto;border-radius:calc(var(--mp-u)*5)}' +
     '.mp-media[data-layout=full] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-u)*48 + var(--mp-safe-b,0px));border-radius:calc(var(--mp-u)*4)}' +
-    '.mp-split .mp-media[data-layout=full],.mp-split .mp-media[data-layout=backdrop]{bottom:36%}' +
-    '.mp-split .mp-media[data-layout=frame]{top:32%;height:40%}' +
+    '.mp-split .mp-media[data-layout=full],.mp-split .mp-media[data-layout=backdrop]{bottom:var(--mp-split-bot,36%)}' +
+    '.mp-split .mp-media[data-layout=frame]{top:var(--mp-split-mid,32%);height:calc(var(--mp-split-top,64%) * 0.64)}' +
     // 数字人展示形态：单一持久化宿主节点（split/pip/window/morph 仅切换类名与几何，永不重挂载 <video>），统一由 presenterSpecAt 输出
     '.mp-presenter-split{position:absolute;box-sizing:border-box;z-index:8;background:#1b1612;overflow:hidden;display:none;' +
     'border:calc(var(--mp-u)*3) solid rgba(244,197,66,.78);border-radius:calc(var(--mp-u)*14);box-shadow:0 calc(var(--mp-u)*6) calc(var(--mp-u)*20) rgba(0,0,0,.45)}' +
@@ -1470,8 +1480,8 @@
     '.mp-bub[data-slot=ml]{left:calc(var(--mp-u)*22);top:46%}' +
     '.mp-bub[data-slot=tr]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*170)}' +
     '.mp-bub[data-slot=tl]{left:calc(var(--mp-u)*22);top:calc(var(--mp-u)*170)}' +
-    '.mp-split .mp-bub[data-slot=br],.mp-split .mp-bub[data-slot=bl]{bottom:calc(36% + var(--mp-u)*48)}' +
-    '.mp-split .mp-bub[data-slot=mr],.mp-split .mp-bub[data-slot=ml]{top:34%}' +
+    '.mp-split .mp-bub[data-slot=br],.mp-split .mp-bub[data-slot=bl]{bottom:calc(var(--mp-split-bot,36%) + var(--mp-u)*42)}' +
+    '.mp-split .mp-bub[data-slot=mr],.mp-split .mp-bub[data-slot=ml]{top:var(--mp-split-mid,34%)}' +
     '.mp-bub-av{position:relative;width:calc(var(--mp-u)*112);height:calc(var(--mp-u)*122);flex:none;' +
     'filter:drop-shadow(0 calc(var(--mp-u)*5) calc(var(--mp-u)*10) rgba(0,0,0,.42))}' +
     '.mp-bub-av img,.mp-bub-av svg{width:100%;height:100%;display:block;object-fit:contain}' +
@@ -1719,6 +1729,16 @@
     var rootEl = el('div', 'mp-layer' + (layout === 'split' ? ' mp-split' : ''));
     var w = container.clientWidth || 720;
     var h = container.clientHeight || 1280;
+    var sr = splitRatioOf(pack, w, h);
+    var srTop = (sr * 100).toFixed(2) + '%';
+    var srBot = ((1 - sr) * 100).toFixed(2) + '%';
+    var srMid = (sr * 52).toFixed(2) + '%';
+    container.style.setProperty('--mp-split-top', srTop);
+    container.style.setProperty('--mp-split-bot', srBot);
+    container.style.setProperty('--mp-split-mid', srMid);
+    rootEl.style.setProperty('--mp-split-top', srTop);
+    rootEl.style.setProperty('--mp-split-bot', srBot);
+    rootEl.style.setProperty('--mp-split-mid', srMid);
     var unit = h > w ? Math.min(w, h) / 1080 : w / 1920;
     container.style.setProperty('--mp-u', unit + 'px');
     rootEl.style.setProperty('--mp-u', unit + 'px');
@@ -3551,6 +3571,7 @@
     mediaFrameAt: mediaFrameAt,
     pipShotAt: pipShotAt,
     layoutAt: layoutAt,
+    splitRatioOf: splitRatioOf,
     mediaFullAt: mediaFullAt,
     presenterTimeAt: presenterTimeAt,
     presenterSpecAt: presenterSpecAt,

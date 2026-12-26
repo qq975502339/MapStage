@@ -13,7 +13,7 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #15120f; }
     #stage { position: fixed; inset: 0; }
     #map-box { position: absolute; left: 0; right: 0; top: 0; height: 100%; }
-    #stage[data-layout="split"] #map-box { height: 64%; }
+    #stage[data-layout="split"] #map-box { height: var(--mp-split-top, 64%); }
     #bg-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
     #err { position: fixed; left: 12px; bottom: 12px; right: 12px; z-index: 99; color: #f66; font: 13px/1.5 monospace; white-space: pre-wrap; }
   </style>
@@ -71,6 +71,10 @@
         return layout;
       }
       var initialLayout = packLayoutAt(0);
+      var splitRatio = (window.MapStagePack && typeof MapStagePack.splitRatioOf === 'function')
+        ? MapStagePack.splitRatioOf(pack, innerWidth, innerHeight)
+        : (innerWidth > 0 && innerHeight / innerWidth >= 1.55 ? 0.50 : 0.64);
+      stageEl.style.setProperty('--mp-split-top', (splitRatio * 100).toFixed(2) + '%');
       stageEl.setAttribute('data-layout', initialLayout);
 
       var stage = null;
