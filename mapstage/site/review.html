@@ -288,6 +288,9 @@
               <option value="1" selected>1.0x</option>
               <option value="1.25">1.25x</option>
               <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+              <option value="2.5">2.5x</option>
+              <option value="3">3.0x</option>
             </select>
             <span id="timecode" class="timecode">00:00.0 / 00:00.0</span>
           </div>
@@ -1190,15 +1193,16 @@
     var q = new URLSearchParams(location.search);
     var data = await (await fetch('/api/projects')).json();
     state.projects = data.projects || [];
-    var qStory = q.get('story'), qPack = q.get('pack');
+    var qStory = q.get('story'), qPack = q.get('pack'), qVideo = q.get('video');
     if (qStory && qPack) {
       var customId = q.get('id') || 'live-custom';
       state.projects.unshift({
         id: customId,
-        title: q.get('title') || '实时演示（免渲染直看）',
+        title: q.get('title') || (qVideo ? '成片审片' : '实时演示（免渲染直看）'),
         story: qStory,
         pack: qPack,
-        video: null,
+        video: qVideo || null,
+        videoUpdated: qVideo ? Date.now() : 0,
         duration: null,
       });
     }
@@ -1220,6 +1224,16 @@
     if (state.projects[idx]) {
       sel.value = String(idx);
       await loadProject(state.projects[idx]);
+      var qRate = Number(q.get('rate'));
+      if (qRate && isFinite(qRate) && qRate >= 0.5 && qRate <= 3) {
+        $('rateSel').value = String(qRate);
+        vid.playbackRate = qRate;
+      }
+      var qTime = Number(q.get('t'));
+      if (isFinite(qTime) && qTime > 0) {
+        state.t = qTime;
+        seekTo(qTime);
+      }
     }
   })().catch(function (err) {
     toast('启动失败: ' + (err && err.message || err));
