@@ -308,19 +308,19 @@
     return base;
   }
 
-  // 智能动态主持人形态规划（画面平稳无大幅变化 → 底部 split；画面出现大幅变化 → 右上角圆窗 pip circle）：
-  // 自动识别全屏/框体实拍与档案、3D 全景（含俯冲拉远）、底部/居中重型信息卡（wall 如冬季硬冻/夏季泥汤、versus、graph、tree、line、chain、newspile、voices、bar-chart、rank、share、treaty、verdict）
-  // 以及大幅推拉镜头/长路线推进，合并邻近短空档并吸附完整字幕句界，杜绝频繁闪跳与句中切窗。
-  var MAJOR_OVERLAY_KINDS = {
-    wall: 1, versus: 1, graph: 1, tree: 1, line: 1, chain: 1, newspile: 1,
-    voices: 1, 'bar-chart': 1, rank: 1, share: 1, treaty: 1, verdict: 1,
+  // 智能动态主持人形态规划（按画面实际内容自适应，不写死全片比例！不同视频自然产出不同占比）：
+  // - 常规平稳地图、路线绘制、轻微推拉镜头、角落小卡（bl/br/tl/tr）与轻问句 → 稳放底部 split（绝不因小缩放/小卡乱跳）
+  // - 仅真正占据大面积/全画幅的视觉重头戏（全屏实拍/历史照、3D 全景、满幅大信息墙/大折线/大树图如 wall/line/tree/newspile/hero）→ 收为右上角圆窗 circle
+  // - 默认 minCalmSec=15s：只有连续平稳 ≥15 秒才落回底部，短空档自动并入同一圆窗段，杜绝乒乓球式频繁跳动；所有切点自动吸附完整字幕句界。
+  var FULL_STAGE_OVERLAY_KINDS = {
+    wall: 1, line: 1, tree: 1, newspile: 1,
   };
   function planPresenterShots(pack, story, opts) {
     if (!pack || !isNum(pack.duration) || pack.duration <= 0) return [];
     opts = opts || {};
     var dur = pack.duration;
-    var minCalmSec = isNum(opts.minCalmSec) ? opts.minCalmSec : 4.5;
-    var minBurstSec = isNum(opts.minBurstSec) ? opts.minBurstSec : 3.2;
+    var minCalmSec = isNum(opts.minCalmSec) ? opts.minCalmSec : 15.0;
+    var minBurstSec = isNum(opts.minBurstSec) ? opts.minBurstSec : 5.0;
     var circlePos = opts.circlePos || 'tr';
     var circleWidth = isNum(opts.circleWidthPct) ? opts.circleWidthPct : 0.22;
     var rawBusy = [];
@@ -332,12 +332,12 @@
     }
     (pack.media || []).forEach(function (m) {
       if (!m || !isNum(m.t0) || !isNum(m.t1)) return;
-      if (m.layout === 'full' || m.layout === 'frame' || m.kind === 'doc') pushBusy(m.t0, m.t1, true);
+      if (m.layout === 'full') pushBusy(m.t0, m.t1, true);
     });
     (pack.overlays || []).forEach(function (ov) {
       if (!ov || !isNum(ov.t0) || !isNum(ov.t1)) return;
-      if (MAJOR_OVERLAY_KINDS[ov.kind] || ov.hero || ov.slot === 'bottom' || ov.slot === 'center') {
-        pushBusy(ov.t0, ov.t1, ov.kind === 'wall' || ov.kind === 'graph' || ov.kind === 'line' || ov.kind === 'versus' || ov.kind === 'tree' || !!ov.hero);
+      if (FULL_STAGE_OVERLAY_KINDS[ov.kind] || ov.hero) {
+        pushBusy(ov.t0, ov.t1, true);
       }
     });
     if (story && typeof story === 'object') {
@@ -345,22 +345,10 @@
         if (!pn || !isNum(pn.t0) || !isNum(pn.t1)) return;
         pushBusy(pn.t0 - 1.8, pn.t1 + 1.4, true);
       });
-      var stShots = Array.isArray(story.shots) ? story.shots : [];
-      for (var si = 1; si < stShots.length; si++) {
-        var prev = stShots[si - 1], cur = stShots[si];
-        if (!prev || !cur || !isNum(cur.t)) continue;
-        var dz = Math.abs((cur.zoom || 0) - (prev.zoom || 0));
-        var dp = Math.abs((cur.pitch || 0) - (prev.pitch || 0));
-        var db = Math.abs((cur.bearing || 0) - (prev.bearing || 0));
-        if (dz >= 1.4 || dp >= 12 || db >= 20) {
-          var mv = isNum(cur.move) ? cur.move : 1.5;
-          pushBusy(cur.t - mv, cur.t + 0.6, false);
-        }
-      }
     }
     if (!rawBusy.length) return [{ t0: 0, t1: Number(dur.toFixed(2)), mode: 'split' }];
 
-    // 合并重叠与间距 < minCalmSec 的繁忙区间，避免频繁圆窗↔底部分屏来回跳变
+    // 合并重叠与间距 < minCalmSec（默认 15s）的繁忙区间，保证每个底部/圆窗段都是从容大段落
     rawBusy.sort(function (a, b) { return a[0] - b[0]; });
     var merged = [];
     rawBusy.forEach(function (sp) {
@@ -371,7 +359,6 @@
         merged[merged.length - 1][2] = merged[merged.length - 1][2] || sp[2];
       }
     });
-    // 过滤极短非硬触发闪烁（< minBurstSec）
     merged = merged.filter(function (sp) { return sp[2] || (sp[1] - sp[0]) >= minBurstSec; });
 
     // 将切换点吸附到最近的完整字幕句界（避免句中切换形态）
@@ -395,25 +382,25 @@
       var a = snapCut(sp[0], true);
       var b = snapCut(sp[1], false);
       if (b <= a + 0.2) return;
-      if (!snappedBusy.length || a > snappedBusy[snappedBusy.length - 1][1] + 3.0) {
+      if (!snappedBusy.length || a > snappedBusy[snappedBusy.length - 1][1] + minCalmSec) {
         snappedBusy.push([a, b]);
       } else if (b > snappedBusy[snappedBusy.length - 1][1]) {
         snappedBusy[snappedBusy.length - 1][1] = b;
       }
     });
 
-    // 拼装覆盖 [0, dur] 的连续 split / circle shots[]，并保证首尾与中间无 <3s 碎片
+    // 拼装覆盖 [0, dur] 的连续 split / circle shots[]，并吸收首尾过短残段
     var out = [];
     var curT = 0;
     snappedBusy.forEach(function (sp) {
       if (sp[0] > curT + 0.05) {
-        if (sp[0] - curT < 3.0) {
+        if (sp[0] - curT < minCalmSec) {
           if (out.length && out[out.length - 1].mode === 'pip') {
             out[out.length - 1].t1 = Number(sp[1].toFixed(2));
             curT = sp[1];
             return;
           }
-          if (!out.length) {
+          if (!out.length && sp[0] < 6.0) {
             out.push({ t0: 0, t1: Number(sp[1].toFixed(2)), mode: 'pip', position: circlePos, shape: 'circle', widthPct: circleWidth });
             curT = sp[1];
             return;
@@ -425,10 +412,9 @@
       curT = sp[1];
     });
     if (curT < dur - 0.05) {
-      if (dur - curT < 3.0 && out.length) out[out.length - 1].t1 = Number(dur.toFixed(2));
+      if (dur - curT < 8.0 && out.length) out[out.length - 1].t1 = Number(dur.toFixed(2));
       else out.push({ t0: Number(curT.toFixed(2)), t1: Number(dur.toFixed(2)), mode: 'split' });
     }
-    // 合并相邻同形态段
     var clean = [];
     out.forEach(function (sh) {
       if (clean.length && clean[clean.length - 1].mode === sh.mode) clean[clean.length - 1].t1 = sh.t1;
