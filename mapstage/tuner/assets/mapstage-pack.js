@@ -1718,7 +1718,7 @@
     var layout = baseLayoutOf(pack, opts.layout);
     var rootEl = el('div', 'mp-layer' + (layout === 'split' ? ' mp-split' : ''));
     var w = container.clientWidth || 720;
-    var h = container.clientHeight || 960;
+    var h = container.clientHeight || 1280;
     var unit = h > w ? Math.min(w, h) / 1080 : w / 1920;
     container.style.setProperty('--mp-u', unit + 'px');
     rootEl.style.setProperty('--mp-u', unit + 'px');

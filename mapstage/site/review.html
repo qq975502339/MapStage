@@ -92,7 +92,7 @@
     }
     .stage-hint b { color: var(--gold); }
     .stage-wrap {
-      position: relative; flex: 1; min-height: 0; aspect-ratio: 3 / 4; max-height: calc(100vh - 215px);
+      position: relative; flex: 1; min-height: 0; aspect-ratio: 9 / 16; max-height: calc(100vh - 215px);
       background: #171310; border: 1.5px solid var(--border-strong); border-radius: 10px;
       overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,0.65); user-select: none;
     }
@@ -1084,6 +1084,9 @@
 
   vid.addEventListener('loadedmetadata', function () {
     if (state.mode !== 'video') return;
+    if (vid.videoWidth && vid.videoHeight) {
+      $('stageWrap').style.aspectRatio = vid.videoWidth + ' / ' + vid.videoHeight;
+    }
     if (vid.duration && isFinite(vid.duration)) state.duration = vid.duration;
     if (state.t > 0) seekTo(state.t);
     updateTimeUi();

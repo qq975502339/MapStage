@@ -9,7 +9,7 @@ MapStage + MapStagePack 确定性视频导出器（Python Playwright + FFmpeg）
      python mapstage/runtime/render-video.py --story examples/story-ningxia-history.json --pack examples/pack-ningxia-history.json --out out/ningxia-final.mp4
 
 可选参数：
-  --width 720 --height 960 --fps 24 --crf 18
+  --width 720 --height 1280 --fps 24 --crf 18
   --pip 0|1              是否显示口播画中画槽位
   --audio bgm.mp3        使用完整时间轴音轨（随片段裁切，尾部不足补静音）
   --contact sheet.jpg    同时输出 8 帧关键节点拼图便于目检
@@ -100,7 +100,7 @@ def stitch_contact(ffmpeg, frame_paths, times, out_jpg):
     for idx, t in enumerate(times):
         lbl = f"t={t:.1f}s".replace(":", r"\:")
         filters.append(
-            f"[{idx}:v]scale=360:480,"
+            f"[{idx}:v]scale=360:-2,"
             f"drawbox=x=0:y=0:w=108:h=26:color=black@0.65:t=fill,"
             f"drawtext={font_opt}text='{lbl}':x=10:y=6:fontsize=16:fontcolor=white[v{idx}]"
         )
@@ -123,8 +123,8 @@ def main():
     ap.add_argument("--pack", default="", help="可选 pack.json 相对站点根路径，如 examples/pack-ningxia-history.json")
     ap.add_argument("--out", required=True, help="输出 MP4 路径")
     ap.add_argument("--width", type=int, default=720)
-    ap.add_argument("--height", type=int, default=960)
-    ap.add_argument("--dpr", type=float, default=1.5, help="视口超采样倍率（1.5 将 720x960 以 1080x1440 全高清原生光栅化，文字图标极锐利）")
+    ap.add_argument("--height", type=int, default=1280)
+    ap.add_argument("--dpr", type=float, default=1.5, help="视口超采样倍率（1.5 将 720x1280 以 1080x1920 全高清原生光栅化，文字图标极锐利）")
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--crf", type=int, default=18)
     ap.add_argument("--pip", choices=["0", "1"], default=None)
