@@ -127,7 +127,7 @@
         frame.title = clip.id;
         frame.tabIndex = -1;
         frame.setAttribute('aria-hidden', 'true');
-        var source = { frame: frame, api: null, lastView: null };
+        var source = { frame: frame, api: null, lastView: null, clips: [] };
         source.ready = new Promise(function (resolve, reject) {
           var timer = setTimeout(function () {
             root.removeEventListener('message', announced);
@@ -151,7 +151,9 @@
         container.appendChild(frame);
         sources.set(url.href, source);
       }
-      return { clip: clip, source: sources.get(url.href) };
+      var srcObj = sources.get(url.href);
+      srcObj.clips.push(clip);
+      return { clip: clip, source: srcObj };
     });
     function activeAt(t) {
       return timeline.find(function (item) { return t >= item.clip.t0 && t < item.clip.t1; });
@@ -166,6 +168,20 @@
       var fade = fadeOf(clip);
       return fade ? smoothstep(Math.min(t - clip.t0, clip.t1 - t) / fade) : 1;
     }
+    function printAlphaFor(source, t) {
+      var best = 0;
+      var pad = 2.0;
+      var edge = 0.8;
+      for (var i = 0; i < source.clips.length; i++) {
+        var c = source.clips[i];
+        var a0 = c.t0 - pad;
+        var a1 = c.t1 + pad;
+        if (t <= a0 || t >= a1) continue;
+        var v = smoothstep(Math.min(t - a0, a1 - t) / edge);
+        if (v > best) best = v;
+      }
+      return best;
+    }
     return {
       ready: Promise.all(Array.from(sources.values(), function (source) { return source.ready; })),
       activeAt: activeAt,
@@ -177,7 +193,12 @@
       groundPrints: function () {
         return Array.from(sources.values()).filter(function (source) {
           return source.api && typeof source.api.groundPrint === 'function';
-        }).map(function (source) { return source.api.groundPrint(); });
+        }).map(function (source) {
+          var p = source.api.groundPrint();
+          p.source = source;
+          p.alphaAt = function (t) { return printAlphaFor(source, t); };
+          return p;
+        });
       },
       render: function (t) {
         var item = activeAt(t);
@@ -2602,6 +2623,7 @@
             var lastMapChanged = true;
             var lastCamChanged = true;
             var lastCamKey = '';
+            var paperPrints = [];
             // 全景叠化期间把 2D 路线、标记、标签按 1 - alpha 淡出，避免和 3D 纸景双影。
             var routeOverlay = map.getStyle().layers.reduce(function (list, layer) {
               if (layer.id.indexOf('ms-r-') !== 0) return list;
@@ -2662,6 +2684,18 @@
               var curZoom = cam ? cam.zoom : map.getZoom();
               // 纸艺底图本身是干净卡纸，只留一点纤维纹理，避免古卷做旧感。
               if (paper) mapEl.style.setProperty('--ms-paper-stock-op', String(0.08 * (1 - smoothstep((curZoom - 7) / 2))));
+              // 仅在各自 3D 场次进出窗口（±2s）内按近景缩放淡入 3D 地面印图，防止在非 3D 镜头漏贴方块
+              if (paperPrints.length) {
+                var zOp = smoothstep((curZoom - 7) / 2);
+                for (var pi = 0; pi < paperPrints.length; pi++) {
+                  var pp = paperPrints[pi];
+                  var op = Number((zOp * pp.alphaAt(t)).toFixed(4));
+                  if (op !== pp.lastOp) {
+                    pp.lastOp = op;
+                    if (map.getLayer(pp.id)) map.setPaintProperty(pp.id, 'raster-opacity', op);
+                  }
+                }
+              }
               var regChanged = false;
               regions.forEach(function (reg) { if (reg.render(t)) regChanged = true; });
               if (tenDash) setTenDashVisible(map, inFull(story, t));
@@ -2907,8 +2941,8 @@
                   var id = 'ms-paper-print-' + index;
                   map.addSource(id, { type: 'image', url: print.url, coordinates: print.coordinates });
                   map.addLayer({ id: id, source: id, type: 'raster', minzoom: 7,
-                    paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 7, 0, 9, 1],
-                      'raster-fade-duration': 0 } }, firstRoute && firstRoute.id);
+                    paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } }, firstRoute && firstRoute.id);
+                  paperPrints.push({ id: id, alphaAt: print.alphaAt, lastOp: 0 });
                 });
               }
               render(0);
