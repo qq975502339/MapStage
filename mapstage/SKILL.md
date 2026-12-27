@@ -114,7 +114,7 @@ description: Use when the user requests MapStage or narrative map videos, previe
 
 **全景制作实操要点（通用，与主题无关）**
 - **焦点决定景深与雾。** 每帧用 `setFocus` 把焦点设在主体上，别停在默认原点或远景；景深按视图深度比值算（`focusBand` / `ramp` / `nearGain` / `farGain` / `maxBlur`），近景 `nearGain` 保持 1.0–1.1，过高会让前景道具糊成块；雾 `haze` 以**焦点世界坐标**为原点、按地面距离衰减，不是相机距离，`hazeStart` / `hazeEnd` / `hazeAmount` 按主体到背景的纵深调，雾量过大会整体发白发平。
-- **机位先反算再调（严禁高空拉远露大白板）。** 竖屏 `dist` 由目标可见宽度反推，别直接套 16:9 的 `view.dist`；仅当 3D 底纸与 2D `groundPrint` 严格同尺叠化时才用 `matchDistance` 且必须将 `dist` 夹在布景覆盖半径内（常规微缩立牌 3D 全程保持 `dist ≈ 30–46`、俯角 `24°–36°` 的饱满中近景，**严禁在开场/收尾把镜头拉到高空俯拍导致画面退化成一片大白板中间几粒小点**）；同时 `story.panoramas[].fade` 保持 `0.45–0.60s`（硬上限 `0.70s`），起止点完整包住对应旁白句。
+- **机位先反算再调（严禁高空拉远露大白板）。** 竖屏 `dist` 由目标可见宽度反推，别直接套 16:9 的 `view.dist`；仅当 3D 底纸与 2D `groundPrint` 严格同尺叠化时才用 `matchDistance` 且必须将 `dist` 夹在布景覆盖半径内；常规微缩立牌 3D 调用 `startBuiltPanorama(H, DUR, ground, project, { bindCamera: false })` 关闭 `bindMapCamera` 强拉，全程保持 `dist ≈ 30–46`、俯角 `24°–36°` 的饱满中近景（**严禁开场/收尾飞到高空或远裁切面外露大白板**）；同时 `story.panoramas[].fade` 保持 `0.45–0.60s`（硬上限 `0.70s`），起止点完整包住对应旁白句。
 - **朝向与位移按相机方位取。** 纸件默认 `yaw` 面向相机；相机在 +z 或 −z 侧不同，固定朝向的纸件（山脊、补丁、岸线）与 `yaw` 要按相机方位加 π 或重算，否则出现斜刺或背面；前景道具沿深度方向移动时符号按相机所在侧取，别推出画外。
 - **摆位用几何自检。** 水面/陆地/轨道/岸线/街巷用多边形内外与点到折线距离判定（如 `inBay`、`shoreDist`、`railDist`、`pathDistance`）加主体退让区，别凭目测坐标；写完后用 node 抽样验证关键点位（船在水里、房在岸上、道具不压轨）。
 - **打印成本与共享。** 树、山脊、石头等重复件用 `H.printed` 印一次、`popup` / `stack` 多处复用（每种变体 3 个左右，用缩放与 `yaw` 打散）；远景与会被虚化的件降 `res`（`stack` 用 0.56–0.7）或 `effects: 0`；build 超过十几秒先看 `__papercraft.printStats()` 找最慢的印刷。

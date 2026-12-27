@@ -256,7 +256,7 @@ function groundPrint(H, sheet, project) {
   };
 }
 
-export function startBuiltPanorama(H, duration, sheet, project) {
+export function startBuiltPanorama(H, duration, sheet, project, opts = {}) {
   function standEverything() {
     for (const hinge of H.hinges) {
       hinge.swayAmp = 0;
@@ -266,7 +266,7 @@ export function startBuiltPanorama(H, duration, sheet, project) {
   }
   standEverything();
   H.onRestart(standEverything);
-  const setView = bindMapCamera(H, project, project.scale, duration);
+  const setView = opts.bindCamera === false ? () => {} : bindMapCamera(H, project, project.scale, duration);
   H.start();
   const timeline = window.__papercraft;
   // When pack.html switches split <-> full, the iframe's resize event fires after seek() and
