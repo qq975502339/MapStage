@@ -29,7 +29,7 @@
   };
 
   var LAYOUTS = ['full', 'split'];
-  var GENRES = ['history', 'current'];
+  var GENRES = ['history', 'current', 'modern', 'ancient'];
   var CALLOUT_STYLES = ['headline', 'pill', 'stamp', 'timeline'];
   var OVERLAY_KINDS = ['note', 'bar-chart', 'compare', 'fact', 'quote', 'treaty', 'versus', 'chain', 'verdict', 'newspile', 'share', 'rank', 'line', 'ask', 'voices', 'graph', 'wall', 'tree'];
   var OVERLAY_SLOTS = ['tl', 'bl', 'tr', 'br', 'bottom', 'center'];
@@ -590,11 +590,10 @@
       }), 1e-6);
       var covered = mergedMedia.reduce(function (acc, s) { return acc + (s[1] - s[0]); }, 0);
       var ratio = covered / dur;
-      var limit = pack.genre === 'current' ? 0.5 : 0.35;
+      var limit = pack.genre === 'ancient' ? 0.35 : (pack.genre === 'modern' ? 0.60 : (pack.genre === 'current' ? 0.60 : 0.55));
       if (ratio > limit + 1e-6) {
         issues.push('实拍素材占全片 ' + Math.round(ratio * 100) + '%，超过' +
-          (pack.genre === 'current' ? '时事类' : '历史/地理类') + '建议上限 ' + Math.round(limit * 100) + '%' +
-          (pack.genre === 'current' ? '' : '（时事类可设 genre: "current" 放宽到 50%）'));
+          (pack.genre === 'ancient' ? '古代史' : '近现代/解读类') + '建议上限 ' + Math.round(limit * 100) + '%');
       }
     }
 
@@ -617,7 +616,7 @@
       if (dur > 0) {
         var exactAway = mergeIntervals(awaySpans, 1e-6).reduce(function (acc, sp) { return acc + (sp[1] - sp[0]); }, 0);
         var mapShare = Math.max(0, 1 - exactAway / dur);
-        var minMapShare = pack.genre === 'current' ? 0.50 : 0.65;
+        var minMapShare = pack.genre === 'modern' ? 0.45 : (pack.genre === 'current' ? 0.50 : 0.65);
         if (mapShare < minMapShare - 1e-6) {
           issues.push('地图主舞台总占比仅 ' + (mapShare * 100).toFixed(1) + '%（全屏素材与全景合计占 ' + ((exactAway / dur) * 100).toFixed(1) + '%），低于建议下限 ' + Math.round(minMapShare * 100) + '%，请压缩非地图画面时长');
         }
@@ -810,9 +809,20 @@
       if (media.length < 2) {
         errs.push('长片缺少档案/历史资料件：media 仅 ' + media.length + ' 条（硬下限 2 条）');
       }
-      var realMediaCount = media.filter(function (m) { return m.kind === 'clip' || m.kind === 'photo'; }).length;
-      if (realMediaCount < 3) {
-        errs.push('长片实拍素材/历史照片不足：clip/photo 仅 ' + realMediaCount + ' 条（硬下限 3 条，不能只靠文字档案 doc 充数）');
+      var realMedia = media.filter(function (m) { return m.kind === 'clip' || m.kind === 'photo'; });
+      var isAncient = pack.genre === 'ancient';
+      var minRealCount = isAncient ? 3 : Math.max(8, Math.round(mins * 2.0));
+      var minRealRatio = isAncient ? 0.15 : 0.40;
+      if (realMedia.length < minRealCount) {
+        errs.push('长片实拍素材/历史照片不足：clip/photo 仅 ' + realMedia.length + ' 条（' + (isAncient ? '古代史' : '近现代对标 wallstreet-explainer') + '硬下限 ' + minRealCount + ' 条，自排文字档案 doc 不计入）');
+      }
+      var mergedReal = mergeIntervals(realMedia.map(function (m) {
+        return [Math.max(0, m.t0), Math.min(dur, m.t1)];
+      }), 1e-6);
+      var realSec = mergedReal.reduce(function (acc, s) { return acc + (s[1] - s[0]); }, 0);
+      var realRatio = dur > 0 ? (realSec / dur) : 0;
+      if (realRatio < minRealRatio - 1e-6) {
+        errs.push('长片真素材占比不足：clip/photo 合计 ' + realSec.toFixed(1) + 's（占全片 ' + (realRatio * 100).toFixed(1) + '%），低于硬下限 ' + Math.round(minRealRatio * 100) + '%（近现代目标 45%–55%，自排 doc 不计入）');
       }
       if (pack.layout === 'split' && pack.pip && pack.pip.enabled) {
         if (pack.pip.morph === false) {
@@ -873,7 +883,7 @@
     if (pack.version !== 1) errs.push('pack.version 必须是 1');
     if (!isNum(pack.duration) || pack.duration <= 0) errs.push('pack.duration 必须是正数（秒）');
     if (pack.layout && LAYOUTS.indexOf(pack.layout) < 0) errs.push('pack.layout 只能是 full / split');
-    if (pack.genre != null && GENRES.indexOf(pack.genre) < 0) errs.push('pack.genre 只能是 history / current');
+    if (pack.genre != null && GENRES.indexOf(pack.genre) < 0) errs.push('pack.genre 只能是 history / current / modern / ancient');
     var dur = pack.duration;
 
     if (pack.banner != null) {

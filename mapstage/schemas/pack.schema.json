@@ -13,8 +13,8 @@
     "layout": { "type": "string", "enum": ["full", "split"] },
     "genre": {
       "type": "string",
-      "enum": ["history", "current"],
-      "description": "题材类型，用于节奏检查的实拍占比上限：history 默认 35%，current 放宽到 50%。不写按 history。"
+      "enum": ["history", "current", "modern", "ancient"],
+      "description": "题材档位，用于真实实拍占比门禁：modern/history/current 默认对标 wallstreet-explainer（真素材 clip/photo 占比硬下限 ≥40%、目标 45%–55%、上限 60%）；ancient（1900年前古代史）下限 ≥15%、上限 35%。"
     },
     "safeArea": {
       "type": "object",

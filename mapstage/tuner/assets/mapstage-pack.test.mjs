@@ -203,7 +203,7 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
 
   // 节奏告警：素材过短/偏长/占比超限/同素材紧挨/30 秒切换过多
   const longMedia = {
-    version: 1, id: 'long-media', duration: 20,
+    version: 1, id: 'long-media', duration: 20, genre: 'ancient',
     media: [
       { id: 'short', kind: 'photo', src: 'a.jpg', t0: 0, t1: 1, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
       { id: 'long', kind: 'clip', src: 'b', t0: 2, t1: 11, layout: 'frame', frames: 270, label: '资料画面', credit: 'c', license: 'l' },
@@ -212,7 +212,7 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   const longIssues = Pack.rhythmIssues(longMedia);
   assert.ok(longIssues.some(m => m.includes('过短')));
   assert.ok(longIssues.some(m => m.includes('过长')));
-  assert.ok(longIssues.some(m => m.includes('超过历史/地理类建议上限')));
+  assert.ok(longIssues.some(m => m.includes('超过古代史建议上限')));
 
   const adjacentSame = {
     version: 1, id: 'adjacent', duration: 30,
@@ -871,6 +871,7 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(gateErrs.some(e => e.includes('routes')), '必须拦住长片路线不足');
   assert.ok(gateErrs.some(e => e.includes('media')), '必须拦住长片缺档案/历史资料件');
   assert.ok(gateErrs.some(e => e.includes('clip/photo')), '必须拦住长片缺实拍素材/历史照片');
+  assert.ok(gateErrs.some(e => e.includes('真素材占比不足')), '必须拦住近现代长片真素材低于 40%');
   assert.ok(gateErrs.some(e => e.includes('widthPct')), '必须拦住 pip 缺 widthPct');
   assert.ok(gateErrs.some(e => e.includes('裸图空档')), '必须拦住大段裸图空档');
 }
