@@ -832,6 +832,18 @@
       if (realMedia.length < minRealCount) {
         errs.push('长片实拍素材/历史照片不足：clip/photo 仅 ' + realMedia.length + ' 条（' + (isAncient ? '古代史' : '近现代对标 wallstreet-explainer') + '硬下限 ' + minRealCount + ' 条，自排文字档案 doc 不计入）');
       }
+      // 防碎片乱切门禁（对标 wallstreet-explainer presenter.md：一大段地图稳讲 + 一大段完整证据，主持人窗口只在段落门上动）
+      if (shots.length > 0) {
+        var maxMacroSegs = Math.ceil(dur / 20);
+        if (shots.length > maxMacroSegs) {
+          errs.push('主持人形态切换过于琐碎：全片 ' + shots.length + ' 段（硬上限 ' + maxMacroSegs + ' 段，请按大段落合并，禁止每隔几秒上下乱跳）');
+        }
+        shots.forEach(function (sh, si) {
+          if (sh.t1 - sh.t0 < 5.0 && si < shots.length - 1) {
+            errs.push('pip.shots[' + si + '] 仅停 ' + (sh.t1 - sh.t0).toFixed(1) + 's（长片每段形态硬下限 5.0s，避免窗口频繁晃动）');
+          }
+        });
+      }
       var mergedReal = mergeIntervals(realMedia.map(function (m) {
         return [Math.max(0, m.t0), Math.min(dur, m.t1)];
       }), 1e-6);
