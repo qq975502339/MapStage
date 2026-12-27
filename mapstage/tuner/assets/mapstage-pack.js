@@ -2787,9 +2787,9 @@
       var prefix = opts.baseUrl ? new URL(rawPrefix, opts.baseUrl).href : rawPrefix;
       // 相邻全屏素材（gap <= 0.15s）接缝处默认零闪动硬切，正间隙由 effectiveMediaSpan 延长前镜填平
       var effSpan = effectiveMediaSpan(allMedia, m);
-      var hardIn = m.transition === 'cut' || (m.layout === 'full' && allMedia.some(function (o) {
+      var hardIn = m.transition === 'cut' || (m.layout === 'full' && (m.t0 <= 0.05 || allMedia.some(function (o) {
         return o && o !== m && o.layout === 'full' && Math.abs(m.t0 - o.t1) <= 0.15 + 1e-6;
-      }));
+      })));
       var hardOut = m.transition === 'cut' || (m.layout === 'full' && allMedia.some(function (o) {
         return o && o !== m && o.layout === 'full' && Math.abs(o.t0 - m.t1) <= 0.15 + 1e-6;
       }));
