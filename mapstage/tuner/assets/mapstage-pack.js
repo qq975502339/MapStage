@@ -763,6 +763,22 @@
     var media = (Array.isArray(pack.media) ? pack.media : [])
       .filter(function (m) { return m && isNum(m.t0) && isNum(m.t1) && m.t1 > m.t0; });
 
+    // 实拍视频防尾帧静止门禁 + 全屏开场防首帧闪地图门禁
+    var sortedMedia = media.slice().sort(function (a, b) { return a.t0 - b.t0; });
+    if (sortedMedia.length && sortedMedia[0].layout === 'full' && sortedMedia[0].t0 > 0.02 && sortedMedia[0].t0 <= 0.6) {
+      errs.push('media[' + (sortedMedia[0].id || 0) + '] 全屏开场从 t0=' + sortedMedia[0].t0.toFixed(2) + 's 才开始，前 ' + sortedMedia[0].t0.toFixed(2) + 's 会闪现底图，请改为 t0=0');
+    }
+    media.forEach(function (m, mi) {
+      if (m.kind !== 'clip') return;
+      var fps = isNum(m.fps) && m.fps > 0 ? m.fps : 30;
+      var frames = isNum(m.frames) && m.frames > 0 ? m.frames : 0;
+      var clipDur = frames / fps;
+      var span = m.t1 - m.t0;
+      if (frames > 0 && span > clipDur + 0.15) {
+        errs.push('media[' + (m.id || mi) + '] 播放时长 ' + span.toFixed(2) + 's 超过实拍素材长度 ' + clipDur.toFixed(2) + 's（尾帧将静止 ' + (span - clipDur).toFixed(2) + 's，请缩短窗口或补切镜头）');
+      }
+    });
+
     if (Array.isArray(story.panoramas) && story.panoramas.length) {
       story.panoramas.forEach(function (p, pi) {
         if (!p || !isNum(p.t0) || !isNum(p.t1)) return;

@@ -874,6 +874,16 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(gateErrs.some(e => e.includes('真素材占比不足')), '必须拦住近现代长片真素材低于 40%');
   assert.ok(gateErrs.some(e => e.includes('widthPct')), '必须拦住 pip 缺 widthPct');
   assert.ok(gateErrs.some(e => e.includes('裸图空档')), '必须拦住大段裸图空档');
+
+  // 实拍尾帧静止门禁 + 全屏开场闪地图门禁
+  const freezeGateErrs = Pack.productionGates({
+    version: 1, id: 'freeze-test', duration: 20, layout: 'split',
+    media: [
+      { id: 'open-flash', kind: 'clip', src: 'c', frames: 90, fps: 30, t0: 0.25, t1: 4.5, layout: 'full', label: '资料', credit: 'c', license: 'l' },
+    ],
+  }, { duration: 20 });
+  assert.ok(freezeGateErrs.some(e => e.includes('闪现底图')), '必须拦住全屏开场 t0=0.25 闪底图');
+  assert.ok(freezeGateErrs.some(e => e.includes('尾帧将静止')), '必须拦住 clip 时长超帧数导致尾帧静止');
 }
 
 console.log('mapstage-pack.test ok');
