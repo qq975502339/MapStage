@@ -810,6 +810,10 @@
       if (media.length < 2) {
         errs.push('长片缺少档案/历史资料件：media 仅 ' + media.length + ' 条（硬下限 2 条）');
       }
+      var realMediaCount = media.filter(function (m) { return m.kind === 'clip' || m.kind === 'photo'; }).length;
+      if (realMediaCount < 3) {
+        errs.push('长片实拍素材/历史照片不足：clip/photo 仅 ' + realMediaCount + ' 条（硬下限 3 条，不能只靠文字档案 doc 充数）');
+      }
       if (pack.layout === 'split' && pack.pip && pack.pip.enabled) {
         if (pack.pip.morph === false) {
           errs.push('长片 split 模式须开启 pip.morph: true 以实现平滑切屏变形');

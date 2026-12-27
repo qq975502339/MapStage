@@ -870,6 +870,7 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(gateErrs.some(e => e.includes('markers')), '必须拦住长片 2D 精灵不足');
   assert.ok(gateErrs.some(e => e.includes('routes')), '必须拦住长片路线不足');
   assert.ok(gateErrs.some(e => e.includes('media')), '必须拦住长片缺档案/历史资料件');
+  assert.ok(gateErrs.some(e => e.includes('clip/photo')), '必须拦住长片缺实拍素材/历史照片');
   assert.ok(gateErrs.some(e => e.includes('widthPct')), '必须拦住 pip 缺 widthPct');
   assert.ok(gateErrs.some(e => e.includes('裸图空档')), '必须拦住大段裸图空档');
 }
