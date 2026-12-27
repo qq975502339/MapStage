@@ -274,9 +274,10 @@ export function startBuiltPanorama(H, duration, sheet, project, opts = {}) {
   window.addEventListener('resize', () => {
     if (timeline && typeof timeline.step === 'function') timeline.step(0, 1);
   });
+  const embedGround = opts.embedGround !== undefined ? opts.embedGround : opts.bindCamera !== false;
   const api = {
     paperStock: () => H.paper.sheet.toDataURL('image/webp', 0.85),
-    groundPrint: () => groundPrint(H, sheet, project),
+    ...(embedGround ? { groundPrint: () => groundPrint(H, sheet, project) } : {}),
     seek(seconds, view) {
       // A clip may be reused with a different duration. Drive actors and camera by the same clock.
       const ratio = view ? duration / view.duration : 1;
