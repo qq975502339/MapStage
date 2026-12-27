@@ -620,7 +620,8 @@
           "src": { "type": "string", "minLength": 1 },
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
-          "layout": { "type": "string", "enum": ["frame", "full", "backdrop", "pip"] },
+          "layout": { "type": "string", "enum": ["frame", "full", "backdrop", "pip", "inset", "dock"] },
+          "pos": { "type": "string", "enum": ["bl", "br", "tl", "tr"] },
           "transition": { "type": "string", "enum": ["fade", "cut"], "description": "入出转场方式：cut 为零闪动硬切；相邻全屏素材默认在接缝处硬切。" },
           "masthead": { "type": "string", "description": "档案/新闻报头条（doc/photo 可选，如 '1896 · 圣彼得堡公报'）。" },
           "imgSize": {
@@ -664,6 +665,13 @@
           "source": { "type": "string" },
           "license": { "type": "string", "minLength": 1 }
         }
+      }
+    },
+    "mediaPolicy": {
+      "type": "object",
+      "description": "全舞台零遮挡与稳态策略（可选）。",
+      "properties": {
+        "noFrameOverMap": { "type": "boolean" }
       }
     }
   }

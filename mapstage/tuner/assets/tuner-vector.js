@@ -234,6 +234,16 @@
       skinId: 'aged',
     },
     {
+      id: 'editorial', label: '手绘地图册', blurb: '奶油羊皮纸浮雕 + 浅海发光镶边',
+      stops: [
+        [-4500, '#2a5f82'], [-600, '#36749a'], [-80, '#4c94b8'], [-1, '#7fc8da'],
+        [0, '#ebd9b0'], [180, '#e5d0a1'], [550, '#dac08c'], [1100, '#cca970'],
+        [2000, '#ba9158'], [3200, '#a37a47'], [4600, '#c4b49a'], [6200, '#f4efe2'],
+      ],
+      hillshade: { exaggeration: 0.54, shadowColor: '#5c4226', highlightColor: '#fff9e6', accentColor: '#9b7b4e' },
+      skinId: 'aged',
+    },
+    {
       id: 'ink', label: '水墨', blurb: '灰阶分层 + 重山影',
       stops: [
         [-4000, '#6e7276'], [-100, '#a4a8a8'], [-1, '#c4c6c2'], [0, '#e6e2d8'],

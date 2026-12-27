@@ -70,7 +70,7 @@
       "type": "object",
       "description": "Look overrides. basemap = a Studio basemap style id (tuner-vector.js BASEMAP_STYLES, satellite excluded); it wins over preset.ui.basemapId.",
       "properties": {
-        "basemap": { "enum": ["satellite", "natural", "atlas", "paper", "ink", "qinglv", "nightlights", "dusk"] },
+        "basemap": { "enum": ["satellite", "natural", "atlas", "paper", "editorial", "ink", "qinglv", "nightlights", "dusk"] },
         "skin": { "type": "string" },
         "paperPalette": {
           "type": "object",
@@ -97,7 +97,7 @@
         "name": { "type": "string" },
         "lngLat": { "$ref": "#/$defs/lngLat" },
         "tier": { "enum": ["capital", "large", "medium", "small", "pass", "station", "ordos", "geo", "region"] },
-        "style": { "enum": ["ink", "pill"] },
+        "style": { "enum": ["ink", "pill", "clean", "clean-dark"] },
         "minZoom": { "type": "number" },
         "maxZoom": { "type": "number" },
         "approx": { "type": "boolean" },

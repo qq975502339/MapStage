@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "styleRef": "style-ref.jpg",
+  "naturalAngleDeg": -28,
+  "sprites": {
+    "compass_rose": {
+      "file": "compass_rose.png",
+      "w": 368,
+      "h": 412
+    },
+    "cross_red": {
+      "file": "cross_red.png",
+      "w": 329,
+      "h": 333
+    },
+    "excavator_1907": {
+      "file": "excavator_1907.png",
+      "w": 477,
+      "h": 381
+    },
+    "forest_pine_oak": {
+      "file": "forest_pine_oak.png",
+      "w": 475,
+      "h": 303
+    },
+    "hill_range_a": {
+      "file": "hill_range_a.png",
+      "w": 453,
+      "h": 247
+    },
+    "hill_range_b": {
+      "file": "hill_range_b.png",
+      "w": 465,
+      "h": 257
+    },
+    "hill_single": {
+      "file": "hill_single.png",
+      "w": 447,
+      "h": 180
+    },
+    "jungle_grove_a": {
+      "file": "jungle_grove_a.png",
+      "w": 475,
+      "h": 313
+    },
+    "jungle_grove_b": {
+      "file": "jungle_grove_b.png",
+      "w": 447,
+      "h": 256
+    },
+    "lock_double": {
+      "file": "lock_double.png",
+      "w": 462,
+      "h": 332
+    },
+    "lock_single": {
+      "file": "lock_single.png",
+      "w": 455,
+      "h": 316
+    },
+    "palm_bush_cluster": {
+      "file": "palm_bush_cluster.png",
+      "w": 442,
+      "h": 310
+    },
+    "palm_pair": {
+      "file": "palm_pair.png",
+      "w": 379,
+      "h": 331
+    },
+    "palm_single": {
+      "file": "palm_single.png",
+      "w": 315,
+      "h": 335
+    },
+    "port_harbor": {
+      "file": "port_harbor.png",
+      "w": 463,
+      "h": 323
+    },
+    "ship_container_blue": {
+      "file": "ship_container_blue.png",
+      "w": 448,
+      "h": 296
+    },
+    "ship_freighter": {
+      "file": "ship_freighter.png",
+      "w": 425,
+      "h": 278
+    },
+    "ship_steam_1914": {
+      "file": "ship_steam_1914.png",
+      "w": 447,
+      "h": 304
+    }
+  }
+}

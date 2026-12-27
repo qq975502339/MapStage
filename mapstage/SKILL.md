@@ -124,9 +124,14 @@ description: Use when the user requests MapStage or narrative map videos, previe
 
 ## 地图与素材规范
 
-**精绘透明 PNG 地图图标库、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
-- **通用内置精绘图标库**：`mapstage/tuner/assets/icons/` 内置 12 枚统一「明亮赛璐珞 + 纯白模切立牌边」384px 透明 PNG 精绘地图图标（`train/ship/factory/town/bridge/tunnel/cannon/fort/cavalry/tank/plane/wheat`，`mapstage-story.js` 默认自动加载，彻底告别扁平简笔画），其余 9 种轻量图标（`pin/flag/lock/star/shield/server/camp/mine/tree` + 多层爆炸云 `spark`）走 64×64 矢量库；`mapstage-pack.js` 内置 10 种 110×122 角色原型（`official/emperor/general/noble/scholar/worker/farmer/merchant/knight/narrator`）以及 18 种信息/数据版式卡（`treaty` / `bar-chart` / `fact+sparkline` / `versus` / `chain` / `verdict` / `newspile` / `share` / `rank` / `line+bands` / `ask` / `voices` / `graph` / `wall` / `tree` / `compare` / `quote` / `note`）+ 1 种 `media[kind="doc"]` 报头荧光笔聚光档案卡（共 19 套版式能力）。
-- **按主题定制专属精绘 PNG（免改引擎源码）**：遇到特定题材独有的器物、建筑、载具或历史人物（如漕船、运河闸口、火箭、光伏风电、油井、特定朝代服饰将领），按同一套**明亮高饱和赛璐珞插画 + 纯白模切立牌边透明 PNG**规范生成并放进 `story.icons`（或 `markers[].src`），角色立绘放 `pack.avatars`（或 `bubbles[].src`）。
+**精绘透明 PNG 地图图标库、2.5D 水彩手绘融合图集、角色气泡与图表**（见 `schemas/story.schema.json` · `schemas/pack.schema.json`）
+- **2.5D 水彩地图默认视觉与通用常驻图集（新片默认首选）**：新叙事地图片默认采用 `look.basemap: "editorial"`（暖羊皮纸 + 柔顺山影 `terrain: 0.9` + 四层浅海光晕 + `pitch: 24°–36°`），结合 **`biomes[]`** 地表贴层（绘制在 MapLibre 水系图层之下，自动被真实海岸线裁切、无贴纸感）、**`actors[]`**（`glide / race / queue / brake` 动态演戏 + 尾迹）、**`geoNotes[]`**（磨砂玻璃管实时液位计 / 海面大字引出线）、**`regions[].extrude`** 2.5D 台座拔起与 **`flows[]`** 资金/航流。
+  - 通用基础 2.5D 水彩库已常驻 `mapstage/tuner/assets/sprites-25d/`（`index.json` + 18 个透明 PNG：山脉、热带林、棕榈、针叶林、船闸、货轮、1914 蒸汽轮、罗盘、红叉、港口 + 统一样式锚点 `style-ref.jpg`），**所有新选题零成本（¥0）直接复用**。
+  - **按选题用 `doubao-seedream-5-5-261028` 增补专属物件**：遇到通用库没有的历史/地域特有物件（如丝路驼队、长城、战船、蒸汽机车、油田、城墙），调用 `python mapstage/runtime/sourcing/seedream_atlas.py --ref mapstage/tuner/assets/sprites-25d/style-ref.jpg` 一次生成 `3×3` 九宫格同色暖羊皮纸底图集并自动软边缘扣图（保留水彩脚影、彻底告别白边贴纸）。**两条硬红线由脚本自动拦截**：① 单张分辨率严格 **`≤ 2,610,000` 像素（261 万像素，默认 `1536×1536 = 2,359,296`）**；② **每条视频生图总预算严格 `≤ ¥1.00`**（记账在 `seedream_budget.json`，1–2 张九宫格仅 ¥0.18–¥0.36）；密钥放 gitignored `.env.local`（`ARK_API_KEY`），绝不入库。
+  - **语义贴合与画真硬规范（必须符合旁白语义、必须画得像）**：画出来或摆上地图的每一个物件必须严格匹配当前旁白语义、年代与地貌（讲 1914 蒸汽航运就用双烟囱蒸汽轮、讲沙漠戈壁不能摆热带棕榈、讲古代商队不能出现现代货轮）；生图后**必须先高分辨率目检整张九宫格原图**，确认造型准确、画得像、无畸变错年代后再切片入图，不合格就在 ¥1.00 预算内重写提示词重出。
+  - **移动物件朝向硬规范（一切会动的内容头部必须朝向移动方向，可适度倾斜）**：任何沿路径/坐标移动的物件（`actors[]` 与沿 `route` 移动的 `markers[]`：轮船、列车、马队、车队、机群、箭头等）一律按屏幕空间实际运动向量 `(dx, dy)` 驱动 `actorHeadingTransform` 对齐朝向——2.5D 立面/轴测物件（如水彩轮船/列车，默认 `naturalAngle: -28`）开 **`isoFlip: true`**，向左行进自动水平镜像并随航向适度倾斜（头部始终指向移动方向、船身/车身保持直立绝不倒扣）；纯俯视物件开 `isoFlip: false` 做 360° 精准对齐。
+  - **四档零遮挡排版红线（`mediaPolicy.noFrameOverMap: true`）**：严禁再用居中黑框 `layout: "frame"` 糊住地图路线和图标！① 纯地图段稳放上 62% 地图 + 下 38% 主持人；② 画面有明显空角且不压路线/标签时用 `layout: "inset"` 暖纸轻框，主持人稳留底窗；③ 实拍或重图表/条约卡会遮挡地图或需 16:9 大图展示时一律落入底部 38% 槽位（`layout: "dock"` / `slot: "dock"`），地图锁定 62%、主持人自动切右上金框圆窗、年号牌自动左移避让；④ 开场钩子与重磅高潮用 `layout: "full"` 全屏长镜头（≥5.5s）+ 右上圆窗。
+- **传统赛璐珞透明 PNG 图标库、角色气泡与图表**：`mapstage/tuner/assets/icons/` 另内置 12 枚 384px 赛璐珞透明 PNG 图标（`train/ship/factory/town/bridge/tunnel/cannon/fort/cavalry/tank/plane/wheat`）与 9 种矢量图标；`mapstage-pack.js` 内置 10 种角色原型与 19 套版式能力（18 种 `overlays` + `media[kind="doc"]` 档案荧光笔卡）。
 
 **地形与瓦片**（见 [look.md](references/look.md)）
 - raster-dem 源必须 `encoding: "terrarium"`（默认 Mapterhorn，备选 AWS Terrarium）。MapLibre ≥ 5 山影与地形共用一个 source id；`terrain.dualSource: true` 恢复两源。

@@ -411,6 +411,19 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   assert.deepEqual(schemaErrors(customIconStory), [], 'custom story.icons matches schema');
   assert.equal(M.validateStory(customIconStory).ok, true, 'custom story.icons passes validateStory');
 
+  // 移动物件朝向：一切会动的内容头部必须朝向屏幕移动方向，2.5D 物件镜像+适度倾斜且不倒扣
+  const hSE = M.actorHeadingTransform(10, 5, { isoFlip: true, naturalAngle: -28 });
+  assert.equal(hSE.flipX, false, 'SE motion faces right');
+  assert.ok(hSE.rotateDeg > 45 && hSE.rotateDeg < 60, 'SE motion tilts bow down-right along vector');
+  const hNW = M.actorHeadingTransform(-10, -5.8, { isoFlip: true, naturalAngle: -28 });
+  assert.equal(hNW.flipX, true, 'NW motion mirrors horizontally');
+  assert.ok(Math.abs(hNW.rotateDeg) < 6, 'NW motion aligns natural -28° bow with -30° mirrored vector');
+  const hSW = M.actorHeadingTransform(-8, 7, { isoFlip: true, naturalAngle: -28 });
+  assert.equal(hSW.flipX, true, 'SW motion mirrors horizontally');
+  assert.ok(hSW.rotateDeg > 55 && hSW.rotateDeg <= 68, 'SW motion tilts bow down-left without flipping upside-down');
+  const hTopDown = M.actorHeadingTransform(0, 10, { isoFlip: false });
+  assert.equal(Math.round(hTopDown.rotateDeg), 90, 'top-down south motion points +90°');
+
   // 全部 7 个对标竖屏示例 story.json（含完整 8 章节西伯利亚）全部通过 schema 与 validateStory
   for (const name of [
     'story-ningxia-history.json',

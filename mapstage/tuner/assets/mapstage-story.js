@@ -38,10 +38,10 @@
   var REGION_PATTERNS = ['hatch', 'frost', 'wetland', 'mud'];
   var SIDES = ['red', 'enemy', 'ally', 'neutral'];
   var TIERS = ['capital', 'large', 'medium', 'small', 'pass', 'station', 'ordos', 'geo', 'region'];
-  var SITE_STYLES = ['ink', 'pill'];
+  var SITE_STYLES = ['ink', 'pill', 'clean', 'clean-dark'];
   var CARD_KINDS = ['place', 'name', 'stamp', 'pair', 'table', 'photo', 'telegram', 'doc'];
   var MARKER_KINDS = ['dot-cloud', 'pulse', 'cross', 'sprite', 'spark', 'storm'];
-  var SPRITE_ICONS = ['pin', 'flag', 'lock', 'train', 'star', 'shield', 'server', 'camp', 'cavalry', 'factory', 'mine', 'tree', 'cannon', 'ship', 'wheat', 'tank', 'plane', 'town', 'tunnel', 'bridge', 'fort'];
+  var SPRITE_ICONS = ['pin', 'flag', 'lock', 'train', 'star', 'shield', 'server', 'camp', 'cavalry', 'factory', 'mine', 'tree', 'cannon', 'ship', 'wheat', 'tank', 'plane', 'town', 'tunnel', 'bridge', 'fort', 'ed-mountain', 'ed-palms', 'ed-jungle', 'ed-locks', 'ed-cross', 'ed-ship-blue', 'ed-ship-red', 'ed-freighter', 'ed-port', 'ed-bridge', 'ed-city', 'ed-compass', 'ed-gulls', 'ed-ship-aerial', 'ed-ship-blue-aerial', 'ed-ship-red-aerial'];
   var BRIGHT_PNG_ICONS = {
     train: 1, ship: 1, factory: 1, town: 1,
     bridge: 1, tunnel: 1, cannon: 1, fort: 1,
@@ -1079,6 +1079,62 @@
     '.ms-label[data-style=pill][data-state=active],.ms-label[data-style=pill][data-tier=capital][data-state=active]{background:linear-gradient(180deg,#f53d2f,#c91f16);color:#ffffff;border-color:#ffe885;font-size:16px;padding:5px 11px;box-shadow:0 0 0 2px rgba(255,232,133,.6),0 3px 8px rgba(24,14,10,.42)}' +
     '.ms-label[data-style=pill][data-state=dim],.ms-label[data-style=pill][data-tier=capital][data-state=dim]{background:rgba(46,37,30,.54);color:rgba(240,230,212,.86);border-color:rgba(190,165,126,.4);box-shadow:none;font-size:13px;padding:3px 8px}' +
     '.ms-label[data-style=pill][data-tier=capital][data-state=dim] i{width:6px;height:6px;background:rgba(218,195,155,.72)}' +
+    // 手绘地图册干净无框标注（如湖名/水域/地峡直接轻字排在图面，不贴厚黑红方牌）
+    '.ms-label[data-style=clean]{font:700 15.5px/1.15 "Noto Serif SC","Microsoft YaHei",sans-serif;color:#fffdf6;letter-spacing:.06em;' +
+    'text-shadow:0 1.5px 4px rgba(18,32,46,.82),0 0 2px rgba(18,32,46,.78);-webkit-text-stroke:0;background:transparent;border:0;padding:0;box-shadow:none}' +
+    '.ms-label[data-style=clean] i{display:none}' +
+    '.ms-label[data-style=clean][data-state=active]{color:#fff7d6;font-size:17px}' +
+    '.ms-label[data-style=clean][data-state=dim]{opacity:.68;font-size:13.5px}' +
+    '.ms-label[data-style=clean-dark]{font:700 15.5px/1.15 "Noto Serif SC","Microsoft YaHei",sans-serif;color:#3d2c1b;letter-spacing:.08em;' +
+    'text-shadow:0 0 4px rgba(247,239,222,.92),0 1px 2px rgba(247,239,222,.95);-webkit-text-stroke:0;background:transparent;border:0;padding:0;box-shadow:none}' +
+    '.ms-label[data-style=clean-dark] i{display:none}' +
+    '.ms-marker[data-blend=ground] svg,.ms-marker[data-blend=ground] img{filter:none!important}' +
+    // 大气景深层（淡金经纬网 + 视差云影 + 轻暗角 + 区域聚光灯）
+    '.ms-fx-graticule{position:absolute;inset:0;pointer-events:none;z-index:2;background-image:linear-gradient(to right,rgba(255,248,224,.10) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,248,224,.10) 1px,transparent 1px);background-size:128px 128px}' +
+    '.ms-fx-clouds{position:absolute;inset:-18%;pointer-events:none;z-index:3;' +
+    'background:radial-gradient(ellipse 36% 18% at 22% 26%,rgba(255,253,246,.30),rgba(255,253,246,0) 70%),' +
+    'radial-gradient(ellipse 42% 20% at 78% 72%,rgba(20,38,54,.15),rgba(20,38,54,0) 72%),' +
+    'radial-gradient(ellipse 28% 14% at 72% 20%,rgba(255,253,246,.22),rgba(255,253,246,0) 68%)}' +
+    '.ms-fx-vignette{position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse 84% 78% at 50% 48%,rgba(16,24,34,0) 58%,rgba(16,24,34,.28) 100%)}' +
+    '.ms-fx-paper-sheet{position:absolute;inset:0;pointer-events:none;z-index:2;mix-blend-mode:multiply;background-repeat:repeat;background-size:384px 384px;opacity:.22}' +
+    '.ms-fx-spotlight{position:absolute;inset:0;pointer-events:none;z-index:3;display:none}' +
+    // 动态演戏实体 actors[] 与轻药丸里程标
+    '.ms-actor{position:absolute;pointer-events:none;display:none;z-index:5;transform-origin:center center}' +
+    '.ms-actor-body{position:relative;display:flex;align-items:center;justify-content:center}' +
+    '.ms-actor-badge{position:absolute;left:50%;top:-26px;transform:translateX(-50%);white-space:nowrap;padding:3px 10px;border-radius:6px;' +
+    'font:800 13.5px/1.15 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#2b2116;background:rgba(250,243,226,.94);' +
+    'border:1.5px solid rgba(196,158,82,.85);box-shadow:0 3px 10px rgba(14,22,30,.32)}' +
+    '.ms-actor-badge[data-tone=red]{background:rgba(196,38,32,.92);color:#fff8ee;border-color:#ffd770}' +
+    '.ms-actor-badge[data-tone=cyan]{background:rgba(14,116,144,.92);color:#f0fbff;border-color:#7dd3fc}' +
+    // 坐标引出信息层 geoNotes[]（无黑盒透明大字 + 磨砂玻璃管实时水位计）
+    '.ms-geonotes-layer{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden}' +
+    '.ms-geonotes-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}' +
+    '.ms-gn-box{position:absolute;display:none;pointer-events:none}' +
+    '.ms-gn-stat{text-align:left;text-shadow:0 3px 14px rgba(12,26,40,.85),0 1px 3px rgba(10,20,30,.9)}' +
+    '.ms-gn-stat-kicker{font:700 15px/1.2 "Noto Sans SC","Microsoft YaHei",sans-serif;color:rgba(244,248,255,.92);letter-spacing:.06em;margin-bottom:2px}' +
+    '.ms-gn-stat-val{font:900 54px/1.02 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#ffe16b;letter-spacing:-.02em;white-space:nowrap}' +
+    '.ms-gn-stat-val[data-tone=red]{color:#ff7b72}.ms-gn-stat-val[data-tone=white]{color:#fffdf6}' +
+    '.ms-gn-stat-unit{font-size:28px;font-weight:800;margin-left:4px;color:#fff7dc}' +
+    '.ms-gn-stat-sub{font:800 20px/1.25 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#fffdf6;margin-top:6px;white-space:nowrap}' +
+    '.ms-gn-gauge{display:flex;flex-direction:column;align-items:flex-start;gap:8px}' +
+    '.ms-gn-gauge-head{text-shadow:0 2px 10px rgba(14,26,38,.92),0 1px 3px rgba(0,0,0,.9)}' +
+    '.ms-gn-gauge-kicker{font:900 23px/1.15 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#ffffff;letter-spacing:.04em}' +
+    '.ms-gn-gauge-num{font:900 28px/1.15 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#fff8dc;margin-top:2px}' +
+    '.ms-gn-gauge-row{display:flex;align-items:center;gap:12px}' +
+    '.ms-gn-tube{position:relative;width:36px;height:196px;border-radius:18px;' +
+    'background:linear-gradient(90deg,rgba(255,255,255,.34) 0%,rgba(230,242,250,.18) 45%,rgba(190,214,232,.28) 100%);' +
+    'border:2px solid rgba(255,255,255,.82);box-shadow:inset 2px 0 6px rgba(255,255,255,.58),0 8px 20px rgba(12,26,40,.42);overflow:hidden}' +
+    '.ms-gn-tube::after{content:"";position:absolute;left:5px;top:9px;bottom:9px;width:6px;border-radius:3px;background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.15));pointer-events:none;z-index:3}' +
+    '.ms-gn-fill{position:absolute;left:2px;right:2px;bottom:2px;border-radius:0 0 15px 15px;' +
+    'background:linear-gradient(180deg,#7dd3fc 0%,#2892c9 52%,#176294 100%);box-shadow:inset 0 2px 4px rgba(255,255,255,.55);z-index:1}' +
+    '.ms-gn-ticks{position:absolute;inset:12px 4px 12px auto;width:10px;z-index:2;pointer-events:none;' +
+    'background:repeating-linear-gradient(to bottom,rgba(255,255,255,.90) 0 1.8px,transparent 1.8px 12px)}' +
+    '.ms-gn-thresh{position:absolute;left:0;right:0;border-top:2.2px dashed #ef4444;z-index:4}' +
+    '.ms-gn-marks{position:relative;height:196px;width:74px;font:900 18px/1 "Noto Sans SC","Microsoft YaHei",sans-serif;text-shadow:0 2px 8px rgba(10,22,34,.96)}' +
+    '.ms-gn-mark-thresh{position:absolute;left:0;color:#ff8478;transform:translateY(-50%);white-space:nowrap}' +
+    '.ms-gn-mark-cur{position:absolute;left:0;color:#ffffff;transform:translateY(-50%);white-space:nowrap}' +
+    '.ms-gn-tag{padding:6px 12px;border-radius:8px;background:rgba(248,240,220,.93);color:#2b2116;border:1.5px solid rgba(196,158,82,.82);' +
+    'font:800 16px/1.25 "Noto Sans SC","Microsoft YaHei",sans-serif;box-shadow:0 6px 18px rgba(14,22,30,.28);white-space:nowrap}' +
     '.ms-label[data-state=active]{color:#9e1d16;font-size:1.15em}.ms-label[data-state=active] i{background:#c8251d;width:12px;height:12px}' +
     '.ms-label[data-state=dim]{color:rgba(105,88,70,.62)}.ms-label[data-state=dim] i{background:rgba(130,112,92,.6)}' +
     '.ms-label[data-approx] b::after{content:"（约）";font-weight:400;font-size:.8em}' +
@@ -1279,6 +1335,27 @@
         highlightColor: paper.cream, accentColor: paper.ridge,
       };
     }
+    if (id === 'editorial') {
+      out.editorial = true;
+      out.paint = Object.assign({}, findSkinIn(vectorPaint(), skinId).paint, out.paint, {
+        background: '#ebd9b0',
+        water: '#36759c',
+        waterOcean: '#326d92',
+        waterRiver: '#4997ba',
+        waterPond: '#4590b4',
+        waterway: '#4c98bc',
+        highway: '#f3e5c2',
+        major: '#f3e5c2',
+        minor: '#f5e9cb',
+        path: '#f5e9cb',
+      });
+      out.relief = true;
+      out.reliefOpacity = 0.88;
+      out.hillshade = {
+        exaggeration: 0.24, illuminationDirection: 315, shadowColor: '#8b6e44',
+        highlightColor: '#fff9e8', accentColor: '#c4ab80',
+      };
+    }
     // 暗底：按十段线底下实际的海面颜色判断（不看皮肤 id：夜景配别的皮肤，海面照样近黑）
     out.sea = seaColor(out);
     out.dark = contrastRatio(TEN_DASH_INK, out.sea) < TEN_DASH_MIN_CONTRAST;
@@ -1399,6 +1476,21 @@
           l.paint['fill-opacity'] = 1;
         }
       }
+      if (look.editorial) {
+        if (l.id === 'vl-water-ocean') { l.paint['fill-color'] = '#326d92'; l.paint['fill-opacity'] = 1; }
+        if (l.id === 'vl-water' || l.id === 'vl-water-pond' || l.id === 'vl-water-river') {
+          l.paint['fill-color'] = '#428bb0';
+          l.paint['fill-opacity'] = 1;
+        }
+        if (/^vl-waterway/.test(l.id)) {
+          if (l.paint && l.paint['line-color']) l.paint['line-color'] = '#72b0c8';
+          if (l.paint) l.paint['line-opacity'] = 0.45;
+        }
+        if (/^vl-road-|^vl-highway|^vl-major|^vl-minor/.test(l.id)) {
+          if (l.paint && l.paint['line-color']) l.paint['line-color'] = '#f5e8c8';
+          if (l.paint) l.paint['line-opacity'] = 0.48;
+        }
+      }
       if (l.id === 'vl-relief') {
         l.layout = l.layout || {};
         l.layout.visibility = look.relief ? 'visible' : 'none';
@@ -1429,6 +1521,34 @@
             id: 'ms-paper-shore-rim', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
             layout: { 'line-join': 'round' },
             paint: { 'line-color': look.paperPalette.cream, 'line-width': 3.2, 'line-opacity': 1 },
+          });
+      }
+    }
+    if (look.editorial) {
+      // 手绘地图册 4 层海岸浅水光晕 + 奶油切边 + 极细棕墨岸线（精准复刻清澈加通湖手绘岸线质感）
+      var edWaterIdx = style.layers.map(function (l) { return l.id; }).indexOf('vl-water-pond');
+      if (edWaterIdx < 0) edWaterIdx = style.layers.map(function (l) { return l.id; }).indexOf('vl-water-ocean');
+      if (edWaterIdx >= 0) {
+        style.layers.splice(edWaterIdx + 1, 0,
+          {
+            id: 'ms-ed-shore-outer', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': '#62b0c6', 'line-width': 16, 'line-opacity': 0.36, 'line-blur': 11 },
+          },
+          {
+            id: 'ms-ed-shore-inner', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': '#9dd7e3', 'line-width': 4.5, 'line-opacity': 0.44, 'line-blur': 2.6 },
+          },
+          {
+            id: 'ms-ed-shore-rim', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': '#f5ecd6', 'line-width': 1.1, 'line-opacity': 0.58 },
+          },
+          {
+            id: 'ms-ed-shore-ink', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
+            layout: { 'line-join': 'round' },
+            paint: { 'line-color': '#7d6442', 'line-width': 0.85, 'line-opacity': 0.48 },
           });
       }
     }
@@ -1524,7 +1644,19 @@
     }
     var ex = opts.terrain;
     if (ex === false) delete style.terrain;
-    else style.terrain = { source: 'terrain', exaggeration: ex || 1 };
+    else {
+      style.terrain = { source: 'terrain', exaggeration: ex || 1 };
+      if (look && look.editorial) {
+        style.sky = {
+          'sky-color': '#5d95b8',
+          'sky-horizon-blend': 0.45,
+          'horizon-color': '#eae0c8',
+          'horizon-fog-blend': 0.42,
+          'fog-color': '#e2d7be',
+          'fog-ground-blend': 0.14,
+        };
+      }
+    }
     style.glyphs = VP.GLYPHS_URL;
     return style;
   }
@@ -1685,6 +1817,7 @@
   function mountRegion(map, region, geojson, duration, beforeId, paper) {
     var sid = 'ms-reg-' + region.id;
     var fillId = sid + '-fill';
+    var extrudeId = sid + '-extrude';
     var patId = sid + '-pat';
     var lineId = sid + '-line';
     var lineShadowId = sid + '-line-shadow';
@@ -1698,6 +1831,19 @@
       paint: { 'fill-color': '#9e2a24', 'fill-opacity': 0.5 },
     }, beforeId);
     map.addLayer({
+      id: extrudeId,
+      type: 'fill-extrusion',
+      source: sid,
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-extrusion-color': '#ebd9b0',
+        'fill-extrusion-height': 0,
+        'fill-extrusion-base': 0,
+        'fill-extrusion-opacity': 0.88,
+        'fill-extrusion-vertical-gradient': true,
+      },
+    });
+    map.addLayer({
       id: patId,
       type: 'fill',
       source: sid,
@@ -1709,7 +1855,7 @@
       type: 'line',
       source: sid,
       layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
-      paint: { 'line-color': '#5c1410', 'line-width': 2, 'line-opacity': 0.9 },
+      paint: { 'line-color': '#5c1410', 'line-width': 2, 'line-opacity': 0.9, 'line-blur': 0 },
     }, beforeId);
     if (paper) {
       var regLay = { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' };
@@ -1749,6 +1895,7 @@
         lastKey = key;
         if (!st) {
           map.setLayoutProperty(fillId, 'visibility', 'none');
+          map.setLayoutProperty(extrudeId, 'visibility', 'none');
           map.setLayoutProperty(patId, 'visibility', 'none');
           map.setLayoutProperty(lineId, 'visibility', 'none');
           if (paper) {
@@ -1758,7 +1905,14 @@
           labelEl.style.visibility = 'hidden';
           return true;
         }
-        var hasFill = st.fill && st.fill !== 'transparent' && st.opacity !== 0;
+        var hasExtrude = isNum(st.extrude) && st.extrude > 0;
+        map.setLayoutProperty(extrudeId, 'visibility', hasExtrude ? 'visible' : 'none');
+        if (hasExtrude) {
+          map.setPaintProperty(extrudeId, 'fill-extrusion-color', st.extrudeColor || st.fill || '#e6cf9b');
+          map.setPaintProperty(extrudeId, 'fill-extrusion-height', st.extrude);
+          map.setPaintProperty(extrudeId, 'fill-extrusion-opacity', st.extrudeOpacity != null ? st.extrudeOpacity : 0.86);
+        }
+        var hasFill = !hasExtrude && st.fill && st.fill !== 'transparent' && st.opacity !== 0;
         map.setLayoutProperty(fillId, 'visibility', hasFill ? 'visible' : 'none');
         if (hasFill) {
           map.setPaintProperty(fillId, 'fill-color', st.fill);
@@ -1781,6 +1935,7 @@
           map.setPaintProperty(lineId, 'line-color', st.stroke);
           map.setPaintProperty(lineId, 'line-width', strokeW);
           map.setPaintProperty(lineId, 'line-opacity', st.strokeOpacity != null ? st.strokeOpacity : 0.92);
+          map.setPaintProperty(lineId, 'line-blur', isNum(st.strokeBlur) ? st.strokeBlur : 0);
           map.setPaintProperty(lineId, 'line-dasharray', Array.isArray(st.strokeDash) ? st.strokeDash : undefined);
           if (paper) {
             map.setPaintProperty(lineCasingId, 'line-width', strokeW + 2.3);
@@ -1837,6 +1992,9 @@
     }
     var showGhost = route.ghost != null ? route.ghost : (styleKind === 'march' ? rs.ghost : false);
     if (showGhost) L('-ghost', '-full', { 'line-color': color, 'line-width': width * 0.55, 'line-opacity': 0.30, 'line-dasharray': [1.2, 1.6] });
+    if (route.elevated) {
+      L('-elev-shadow', '-prog', { 'line-color': 'rgba(18,30,42,0.42)', 'line-width': width + 4.5, 'line-blur': 5.5, 'line-opacity': 0.62, 'line-translate': [5, 9] });
+    }
 
     if (styleKind === 'rail') {
       var railLay = { 'line-cap': 'butt', 'line-join': 'round', visibility: 'none' };
@@ -2150,6 +2308,153 @@
       '<line x1="32" y1="10" x2="32" y2="24" stroke="#181410" stroke-width="2.2"/>' +
       '<polygon points="32,10 46,14 32,18" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
       '<rect x="16" y="35" width="4" height="7" rx="1" fill="#2b2118"/><rect x="44" y="35" width="4" height="7" rx="1" fill="#2b2118"/>',
+    // ── 2.5D 立体沙盘·等轴站立微缩生态与建筑（无厚白边贴纸，带向阳/背阴立体面与柔和地面投影）──
+    'ed-mountain':
+      '<ellipse cx="34" cy="52" rx="28" ry="8" fill="rgba(48,38,24,0.22)"/>' +
+      '<ellipse cx="32" cy="50" rx="27" ry="7.5" fill="rgba(122,144,86,0.34)"/>' +
+      '<path d="M4 50 L18 22 L28 38 L42 12 L59 50 Z" fill="#6b8447"/>' +
+      '<path d="M4 50 L18 22 L23 50 Z" fill="#a4b878"/>' +
+      '<path d="M23 50 L18 22 L28 38 L31 50 Z" fill="#5b733b"/>' +
+      '<path d="M27 50 L42 12 L46 50 Z" fill="#92aa68"/>' +
+      '<path d="M42 12 L59 50 L46 50 Z" fill="#4f6632"/>' +
+      '<path d="M42 12 L36 25 L42 22 L47 26 Z" fill="#e5e0c4" opacity="0.72"/>' +
+      '<path d="M18 22 L13 31 L18 29 L22 32 Z" fill="#dde0be" opacity="0.62"/>' +
+      '<path d="M6 49 L18 23 L27 38 M28 37 L42 13 L57 49" fill="none" stroke="#3c5025" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>',
+    'ed-palms':
+      '<ellipse cx="34" cy="52" rx="24" ry="8" fill="rgba(44,36,22,0.24)"/>' +
+      '<ellipse cx="31" cy="49" rx="22" ry="9" fill="rgba(104,136,68,0.42)"/>' +
+      '<circle cx="19" cy="47" r="8" fill="#6e8f44"/><circle cx="43" cy="48" r="8.5" fill="#547530"/><circle cx="31" cy="46" r="9" fill="#62853a"/>' +
+      '<path d="M20 48 Q18 33 22 22" fill="none" stroke="#785634" stroke-width="3.2" stroke-linecap="round"/>' +
+      '<path d="M22 22 Q11 20 8 27 M22 22 Q13 14 18 10 M22 22 Q29 13 34 18 M22 22 Q32 21 33 28" fill="none" stroke="#466c28" stroke-width="2.8" stroke-linecap="round"/>' +
+      '<path d="M22 22 Q14 17 11 23 M22 22 Q27 15 31 20" fill="none" stroke="#7da34d" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<path d="M40 49 Q43 32 39 17" fill="none" stroke="#6b4b2b" stroke-width="3.4" stroke-linecap="round"/>' +
+      '<path d="M39 17 Q27 14 24 22 M39 17 Q31 7 37 5 M39 17 Q49 7 55 13 M39 17 Q52 17 53 25" fill="none" stroke="#3b6021" stroke-width="3" stroke-linecap="round"/>' +
+      '<path d="M39 17 Q32 10 28 16 M39 17 Q46 11 51 16" fill="none" stroke="#7ca24b" stroke-width="1.6" stroke-linecap="round"/>',
+    'ed-jungle':
+      '<ellipse cx="35" cy="50" rx="26" ry="9.5" fill="rgba(42,36,22,0.24)"/>' +
+      '<ellipse cx="32" cy="47" rx="25" ry="10.5" fill="rgba(96,130,62,0.44)"/>' +
+      '<circle cx="15" cy="41" r="10.5" fill="#668940"/><circle cx="13" cy="38" r="5" fill="#92b262" opacity="0.55"/>' +
+      '<circle cx="29" cy="34" r="12.5" fill="#577b34"/><circle cx="26" cy="30" r="6" fill="#89ab5a" opacity="0.55"/>' +
+      '<circle cx="45" cy="38" r="11.5" fill="#62853d"/><circle cx="42" cy="34" r="5.5" fill="#8fb060" opacity="0.52"/>' +
+      '<circle cx="38" cy="46" r="9.5" fill="#466828"/><circle cx="23" cy="46" r="9" fill="#4f722e"/>',
+    'ed-locks':
+      '<polygon points="6,36 32,20 58,34 32,50" fill="rgba(34,28,20,0.28)" transform="translate(2,4)"/>' +
+      '<polygon points="6,34 32,18 58,32 32,48" fill="#c9c2b2" stroke="#645b4c" stroke-width="1.4" stroke-linejoin="round"/>' +
+      '<polygon points="6,34 32,48 32,54 6,40" fill="#8e8676" stroke="#574f42" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<polygon points="58,32 32,48 32,54 58,38" fill="#736b5d" stroke="#574f42" stroke-width="1.2" stroke-linejoin="round"/>' +
+      '<polygon points="14,33 32,22 44,29 26,40" fill="#3a9ac4" stroke="#246888" stroke-width="1"/>' +
+      '<polygon points="29,41 47,30 52,33 34,44" fill="#54b2d8" stroke="#246888" stroke-width="1"/>' +
+      '<line x1="21" y1="29" x2="33" y2="36" stroke="#ffd870" stroke-width="2.4"/>' +
+      '<line x1="28" y1="25" x2="40" y2="32" stroke="#ffd870" stroke-width="2.4"/>' +
+      '<rect x="29" y="13" width="9" height="10" fill="#f2ead6" stroke="#5a4f40" stroke-width="1.1"/>' +
+      '<polygon points="28,13 33.5,9 39,13" fill="#b44234"/>',
+    'ed-port':
+      '<polygon points="6,46 32,32 58,44 32,56" fill="rgba(24,34,44,0.32)"/>' +
+      '<polygon points="6,42 32,29 58,41 32,53" fill="#cfc6b4" stroke="#6b604e" stroke-width="1.3"/>' +
+      '<polygon points="6,42 32,53 32,57 6,46" fill="#8c8372"/>' +
+      '<polygon points="58,41 32,53 32,57 58,45" fill="#71695b"/>' +
+      '<polygon points="14,38 22,34 29,37 21,41" fill="#d96b38" stroke="#5a2b16" stroke-width="0.9"/>' +
+      '<polygon points="22,34 29,37 29,42 22,39" fill="#a84920"/>' +
+      '<polygon points="24,42 33,38 40,41 31,45" fill="#2e7ea8" stroke="#184760" stroke-width="0.9"/>' +
+      '<polygon points="33,38 40,41 40,46 33,43" fill="#1e5a7c"/>' +
+      '<path d="M38 38 V15 H52 M42 36 V15 M38 22 L46 15 M38 15 L29 19" fill="none" stroke="#d9532f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<line x1="31" y1="19" x2="31" y2="31" stroke="#334155" stroke-width="1.2"/>',
+    'ed-bridge':
+      '<ellipse cx="32" cy="48" rx="26" ry="6" fill="rgba(16,42,60,0.28)"/>' +
+      '<path d="M6 39 Q32 33 58 39" fill="none" stroke="#475569" stroke-width="4.5" stroke-linecap="round"/>' +
+      '<path d="M12 38 Q32 10 52 38" fill="none" stroke="#94a3b8" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<path d="M12 38 Q32 10 52 38" fill="none" stroke="#e2e8f0" stroke-width="1.3" stroke-linecap="round"/>' +
+      '<path d="M18 37 V27 M25 36 V20 M32 35 V18 M39 36 V20 M46 37 V27" stroke="#64748b" stroke-width="1.4"/>' +
+      '<rect x="10" y="38" width="4" height="11" fill="#78716c"/><rect x="50" y="38" width="4" height="11" fill="#78716c"/>',
+    'ed-city':
+      '<ellipse cx="34" cy="52" rx="24" ry="8" fill="rgba(46,36,24,0.25)"/>' +
+      '<polygon points="10,44 21,38 30,43 19,49" fill="#c7543c"/><polygon points="10,44 19,49 19,55 10,50" fill="#efe3c8"/><polygon points="30,43 19,49 19,55 30,49" fill="#c8ba9c"/>' +
+      '<polygon points="24,34 36,27 46,33 34,40" fill="#b54430"/><polygon points="24,34 34,40 34,52 24,46" fill="#f7eed9"/><polygon points="46,33 34,40 34,52 46,45" fill="#cfc0a0"/>' +
+      '<polygon points="38,40 48,35 56,39 46,44" fill="#c7543c"/><polygon points="38,40 46,44 46,52 38,48" fill="#efe3c8"/><polygon points="56,39 46,44 46,52 56,47" fill="#c4b595"/>' +
+      '<rect x="31" y="16" width="6" height="14" fill="#f5ecd6" stroke="#6e5a42" stroke-width="1"/><polygon points="30,16 34,10 38,16" fill="#a83226"/>',
+    'ed-compass':
+      '<circle cx="32" cy="32" r="24" fill="none" stroke="rgba(255,244,214,0.45)" stroke-width="1.4"/>' +
+      '<circle cx="32" cy="32" r="19" fill="none" stroke="rgba(255,244,214,0.3)" stroke-width="1" stroke-dasharray="3 3"/>' +
+      '<polygon points="32,6 36,28 32,32 28,28" fill="rgba(255,216,112,0.85)"/>' +
+      '<polygon points="32,58 36,36 32,32 28,36" fill="rgba(255,248,228,0.55)"/>' +
+      '<polygon points="6,32 28,28 32,32 28,36" fill="rgba(255,248,228,0.55)"/>' +
+      '<polygon points="58,32 36,28 32,32 36,36" fill="rgba(255,248,228,0.55)"/>' +
+      '<circle cx="32" cy="32" r="3" fill="#ffd870"/>',
+    'ed-gulls':
+      '<path d="M12 24 Q17 18 22 23 Q27 18 32 24" fill="none" stroke="#fffdf6" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M34 34 Q38 29 42 33 Q46 29 50 34" fill="none" stroke="#fffdf6" stroke-width="1.9" stroke-linecap="round"/>' +
+      '<path d="M22 42 Q25 38 28 41 Q31 38 34 42" fill="none" stroke="#fffdf6" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/>',
+    'ed-cross':
+      '<path d="M16 16 L48 48 M48 16 L16 48" stroke="rgba(239,68,68,0.44)" stroke-width="14" stroke-linecap="round"/>' +
+      '<path d="M16 16 L48 48 M48 16 L16 48" stroke="#ef5350" stroke-width="8" stroke-linecap="round"/>' +
+      '<path d="M16 16 L48 48 M48 16 L16 48" stroke="#ffb4ae" stroke-width="2.4" stroke-linecap="round" opacity="0.82"/>',
+    'ed-ship-blue':
+      '<path d="M4 37 Q16 44 34 44 T60 36" fill="none" stroke="rgba(220,248,255,0.55)" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<ellipse cx="33" cy="42" rx="25" ry="7.5" fill="rgba(10,28,42,0.38)"/>' +
+      '<path d="M7 33 L15 41 H50 L58 31 L50 26 H15 Z" fill="#1b4973" stroke="#0d263d" stroke-width="1.4" stroke-linejoin="round"/>' +
+      '<path d="M11 37 H52 L50 41 H15 Z" fill="#b93a30"/>' +
+      '<rect x="18" y="21" width="9" height="10" rx="1" fill="#38bdf8" stroke="#0f2942" stroke-width="1"/>' +
+      '<rect x="28" y="20" width="9" height="11" rx="1" fill="#e86f3e" stroke="#0f2942" stroke-width="1"/>' +
+      '<rect x="38" y="21" width="9" height="10" rx="1" fill="#1da8c9" stroke="#0f2942" stroke-width="1"/>' +
+      '<rect x="21" y="16" width="8" height="5" rx="0.8" fill="#ffd447" stroke="#0f2942" stroke-width="0.8"/>' +
+      '<rect x="12" y="17" width="6" height="14" rx="1" fill="#fbf7eb" stroke="#0f2942" stroke-width="1"/>',
+    'ed-ship-red':
+      '<path d="M5 38 Q18 44 34 44 T59 36" fill="none" stroke="rgba(220,248,255,0.52)" stroke-width="2" stroke-linecap="round"/>' +
+      '<ellipse cx="33" cy="42" rx="24" ry="7.5" fill="rgba(10,28,42,0.38)"/>' +
+      '<path d="M8 33 L15 42 H50 L57 31 L49 27 H15 Z" fill="#2f3944" stroke="#161b20" stroke-width="1.4" stroke-linejoin="round"/>' +
+      '<path d="M12 38 H52 L50 42 H15 Z" fill="#be2d26"/>' +
+      '<rect x="18" y="23" width="25" height="9" rx="1.5" fill="#f7efdc" stroke="#2c241c" stroke-width="1.1"/>' +
+      '<rect x="23" y="14" width="6" height="10" fill="#cc352a" stroke="#181c22" stroke-width="1"/>' +
+      '<rect x="33" y="15" width="6" height="9" fill="#cc352a" stroke="#181c22" stroke-width="1"/>' +
+      '<circle cx="28" cy="9" r="3.8" fill="rgba(244,242,236,0.78)"/><circle cx="20" cy="7" r="3" fill="rgba(244,242,236,0.55)"/>',
+    'ed-freighter':
+      '<path d="M6 37 Q18 43 34 43 T58 36" fill="none" stroke="rgba(214,246,255,0.48)" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<ellipse cx="33" cy="41" rx="23" ry="7" fill="rgba(10,28,42,0.36)"/>' +
+      '<path d="M9 33 L16 40 H49 L56 32 L49 27 H16 Z" fill="#35495c" stroke="#15202b" stroke-width="1.3" stroke-linejoin="round"/>' +
+      '<path d="M13 37 H51 L49 40 H16 Z" fill="#a2382c"/>' +
+      '<rect x="20" y="22" width="7.5" height="9" rx="1" fill="#df7740" stroke="#17212b" stroke-width="0.9"/>' +
+      '<rect x="28.5" y="21" width="7.5" height="10" rx="1" fill="#3284ad" stroke="#17212b" stroke-width="0.9"/>' +
+      '<rect x="37" y="22" width="7.5" height="9" rx="1" fill="#cca246" stroke="#17212b" stroke-width="0.9"/>' +
+      '<rect x="13" y="19" width="6" height="12" rx="1" fill="#f7f2e4" stroke="#17212b" stroke-width="0.9"/>',
+    // ── 真正 45° 俯视航拍视角手绘水彩船模（无粗黑漫画描边，从上方看甲板与集装箱，自然融入海面）──
+    'ed-ship-aerial':
+      '<path d="M2 27 Q12 24 22 25 M2 37 Q12 40 22 39" fill="none" stroke="rgba(225,248,255,0.42)" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M12 25 L48 25 Q58 27 61 33 Q58 39 48 41 L12 41 Q8 33 12 25 Z" fill="rgba(10,30,46,0.34)" transform="translate(2,3.5)"/>' +
+      '<path d="M11 24 L47 24 Q57 26 60 32 Q57 38 47 40 L11 40 Q8 32 11 24 Z" fill="#3c4c5c"/>' +
+      '<path d="M13 25.5 L46 25.5 Q54 27 57 32 Q54 37 46 38.5 L13 38.5 Z" fill="#8b4238" opacity="0.88"/>' +
+      '<rect x="22" y="26.8" width="7.5" height="4.8" rx="0.8" fill="#c76e42"/>' +
+      '<rect x="22" y="32.4" width="7.5" height="4.8" rx="0.8" fill="#3c7d9c"/>' +
+      '<rect x="30.5" y="26.8" width="7.5" height="4.8" rx="0.8" fill="#c99f4a"/>' +
+      '<rect x="30.5" y="32.4" width="7.5" height="4.8" rx="0.8" fill="#b85442"/>' +
+      '<rect x="39" y="26.8" width="7.5" height="4.8" rx="0.8" fill="#4f8fa8"/>' +
+      '<rect x="39" y="32.4" width="7.5" height="4.8" rx="0.8" fill="#cf7f48"/>' +
+      '<rect x="13.5" y="26.4" width="6.5" height="11.2" rx="1.2" fill="#f3ede0"/>' +
+      '<rect x="15.2" y="28.4" width="3" height="7.2" rx="0.6" fill="#cfd6dc"/>' +
+      '<path d="M12 25 L46 25 Q55 27 58 32" fill="none" stroke="rgba(255,250,238,0.52)" stroke-width="1"/>',
+    'ed-ship-blue-aerial':
+      '<path d="M2 26 Q12 23 22 25 M2 38 Q12 41 22 39" fill="none" stroke="rgba(186,238,255,0.58)" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M11 24 L48 24 Q58 26 61 32 Q58 38 48 40 L11 40 Q8 32 11 24 Z" fill="rgba(8,28,44,0.36)" transform="translate(2,3.5)"/>' +
+      '<path d="M10 23.5 L48 23.5 Q57 26 60 32 Q57 38 48 40.5 L10 40.5 Q7 32 10 23.5 Z" fill="#1e4b72"/>' +
+      '<path d="M12 25.2 L47 25.2 Q55 27 57.5 32 Q55 37 47 38.8 L12 38.8 Z" fill="#2c6794"/>' +
+      '<rect x="21" y="26.5" width="8" height="5" rx="0.8" fill="#4cc3e8"/>' +
+      '<rect x="21" y="32.5" width="8" height="5" rx="0.8" fill="#e07a45"/>' +
+      '<rect x="30" y="26.5" width="8" height="5" rx="0.8" fill="#f0c85a"/>' +
+      '<rect x="30" y="32.5" width="8" height="5" rx="0.8" fill="#3299c2"/>' +
+      '<rect x="39" y="26.5" width="8" height="5" rx="0.8" fill="#3ab4d8"/>' +
+      '<rect x="39" y="32.5" width="8" height="5" rx="0.8" fill="#d9673c"/>' +
+      '<rect x="12.5" y="26" width="6.8" height="12" rx="1.2" fill="#f7f2e6"/>' +
+      '<rect x="14.2" y="28.2" width="3.2" height="7.6" rx="0.6" fill="#c7d3de"/>' +
+      '<path d="M11 24.5 L47 24.5 Q56 26.8 59 32" fill="none" stroke="rgba(225,248,255,0.62)" stroke-width="1.1"/>',
+    'ed-ship-red-aerial':
+      '<path d="M2 27 Q12 24 22 25.5 M2 37 Q12 40 22 38.5" fill="none" stroke="rgba(230,246,255,0.48)" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M12 25 L48 25 Q57 27 60 32 Q57 37 48 39 L12 39 Q9 32 12 25 Z" fill="rgba(10,26,40,0.36)" transform="translate(2,3.5)"/>' +
+      '<path d="M11 24.5 L47 24.5 Q56 26.5 59 32 Q56 37.5 47 39.5 L11 39.5 Q8 32 11 24.5 Z" fill="#323b44"/>' +
+      '<path d="M13 26.2 L46 26.2 Q54 27.8 56.5 32 Q54 36.2 46 37.8 L13 37.8 Z" fill="#c2a376"/>' +
+      '<rect x="17" y="27.2" width="27" height="9.6" rx="3" fill="#f5eee0"/>' +
+      '<circle cx="26" cy="32" r="3.4" fill="#c7392e"/><circle cx="26" cy="32" r="1.6" fill="#2c3036"/>' +
+      '<circle cx="35.5" cy="32" r="3.2" fill="#c7392e"/><circle cx="35.5" cy="32" r="1.5" fill="#2c3036"/>' +
+      '<circle cx="19" cy="29" r="4.5" fill="rgba(246,242,232,0.45)"/>' +
+      '<path d="M12 25.5 L46 25.5 Q54.5 27.5 57.5 32" fill="none" stroke="rgba(255,248,232,0.58)" stroke-width="1"/>',
   };
 
   function mountMarker(map, mk, routeMap, duration, overlayRoot, customIcons, storyBase) {
@@ -2224,14 +2529,17 @@
 
     var el = document.createElement('div');
     el.className = 'ms-marker';
+    if (mk.blend) el.setAttribute('data-blend', mk.blend);
     el.style.visibility = 'hidden';
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 64 64');
-    var spriteSz = mk.kind === 'sprite' ? Math.max(40, mk.size || 46) : size;
+    var spriteSz = mk.kind === 'sprite' ? Math.max(24, mk.size || 46) : size;
     svg.setAttribute('width', String(spriteSz));
     svg.setAttribute('height', String(spriteSz));
     svg.style.color = color;
-    svg.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.46))';
+    svg.style.filter = mk.blend === 'ground' ? 'none' : 'drop-shadow(0 2px 4px rgba(0,0,0,0.46))';
+    if (isNum(mk.rotate)) svg.style.transform = 'rotate(' + mk.rotate + 'deg)';
+    if (isNum(mk.opacity)) el.style.opacity = String(mk.opacity);
     el.appendChild(svg);
 
     var r1 = null, r2 = null, sparkBurst = null, sparkCore = null, sparkSmoke = null;
@@ -2286,13 +2594,14 @@
       if (imgSrc) {
         svg.remove();
         var im = document.createElement('img');
-        var imgSz = Math.max(76, mk.size || 88);
+        var imgSz = Math.max(24, mk.size || 68);
         im.src = builtinPng && imgSrc === builtinPng ? imgSrc : (storyBase ? new URL(imgSrc, storyBase).href : imgSrc);
-        im.width = imgSz;
-        im.height = imgSz;
+        im.style.width = imgSz + 'px';
+        im.style.height = 'auto';
         im.style.display = 'block';
         im.style.objectFit = 'contain';
-        im.style.filter = 'drop-shadow(0 3px 3px rgba(24,14,8,0.36))';
+        im.style.filter = mk.blend === 'ground' ? 'none' : 'drop-shadow(0 3px 3px rgba(24,14,8,0.36))';
+        if (isNum(mk.rotate)) im.style.transform = 'rotate(' + mk.rotate + 'deg)';
         el.appendChild(im);
       } else if (typeof customDef === 'string' && /^\s*<svg[\s>]/i.test(customDef)) {
         var holder = document.createElement('div');
@@ -2321,7 +2630,9 @@
     }
 
     var startPt = mk.lngLat || (mk.route && routeMap[mk.route] ? routeMap[mk.route].coords[0] : [0, 0]);
-    var marker = new root.maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(startPt).addTo(map);
+    var markerOpts = { element: el, anchor: mk.anchor || (mk.blend === 'ground' ? 'bottom' : 'center') };
+    if (mk.pitchAlignment) markerOpts.pitchAlignment = mk.pitchAlignment;
+    var marker = new root.maplibregl.Marker(markerOpts).setLngLat(startPt).addTo(map);
     var period = mk.period || 1.6;
     return {
       id: mk.id,
@@ -2352,9 +2663,1093 @@
           if (sparkSmoke) sparkSmoke.setAttribute('transform', 'translate(0 ' + dyS + ')');
         } else if (mk.kind === 'sprite' && mk.route && routeMap[mk.route]) {
           var p = clamp01((t - mk.t0) / Math.max(0.001, mk.t1 - mk.t0));
-          var s = sliceRoute(routeMap[mk.route].coords, p);
+          var rCoords = routeMap[mk.route].coords;
+          var s = sliceRoute(rCoords, p);
           marker.setLngLat(s.head);
+          if (mk.heading !== false && typeof map.project === 'function') {
+            var pA = map.project(sliceRoute(rCoords, Math.max(0, p - 0.015)).head);
+            var pB = map.project(sliceRoute(rCoords, Math.min(1, p + 0.015)).head);
+            var spriteVis = el.querySelector('img, svg');
+            if (spriteVis && (Math.hypot(pB.x - pA.x, pB.y - pA.y) > 0.01)) {
+              spriteVis.style.transform = actorHeadingTransform(pB.x - pA.x, pB.y - pA.y, {
+                isoFlip: mk.isoFlip !== false,
+                naturalAngle: isNum(mk.naturalAngle) ? mk.naturalAngle : 0,
+                rotateOffset: isNum(mk.rotateOffset) ? mk.rotateOffset : 0,
+              }).css;
+            }
+          }
         }
+      },
+    };
+  }
+
+  // ── 地图肌理内嵌水彩手绘生态层 biomes[]（画到离屏 Canvas 后直接贴进 MapLibre 地表，位于水体之下自动被真海岸线裁切，彻底告别贴纸感！）──
+  function mountBiomes(map, list, duration, beforeWater, loadedIconImgs) {
+    if (!Array.isArray(list) || !list.length || typeof document === 'undefined') return { render: function () {} };
+    var iconImgs = loadedIconImgs || {};
+    var mounts = [];
+    list.forEach(function (bm, bi) {
+      if (!bm || !Array.isArray(bm.bounds) || bm.bounds.length !== 4 || !Array.isArray(bm.items)) return;
+      var wLng = bm.bounds[0], sLat = bm.bounds[1], eLng = bm.bounds[2], nLat = bm.bounds[3];
+      var cw = bm.canvasSize || 1600;
+      var aspect = Math.max(0.4, Math.min(2.4, (mercY(sLat) - mercY(nLat)) / Math.max(1e-6, mercX(eLng) - mercX(wLng))));
+      var ch = Math.round(cw * aspect);
+      var canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      var mx0 = mercX(wLng), mx1 = mercX(eLng), my0 = mercY(nLat), my1 = mercY(sLat);
+      function toPx(lngLat) {
+        return [
+          ((mercX(lngLat[0]) - mx0) / (mx1 - mx0)) * cw,
+          ((mercY(lngLat[1]) - my0) / (my1 - my0)) * ch,
+        ];
+      }
+      function paintWash(x, y, rx, ry, col, op, rot) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (rot) ctx.rotate(rot);
+        ctx.scale(1, ry / Math.max(1, rx));
+        var g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+        g.addColorStop(0, col.replace('ALPHA', (op).toFixed(3)));
+        g.addColorStop(0.55, col.replace('ALPHA', (op * 0.62).toFixed(3)));
+        g.addColorStop(1, col.replace('ALPHA', '0'));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      function mkRand(s) {
+        return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+      }
+      function paintRidge(x, y, rad, seed) {
+        var r = mkRand(seed);
+        // 1. 底层柔和青绿山麓晕染（与羊皮纸自然交融）
+        paintWash(x, y + rad * 0.16, rad * 1.55, rad * 0.78, 'rgba(128,150,82,ALPHA)', 0.36, 0);
+        // 2. 多峰连绵柔和有机丘陵山脊（3-4 个圆润起伏山肩，绝不画尖金字塔！）
+        var humps = 3;
+        for (var hi = 0; hi < humps; hi++) {
+          var ox = x + (hi - 1) * rad * 0.56 + (r() - 0.5) * rad * 0.16;
+          var oy = y + (hi === 1 ? -rad * 0.08 : rad * 0.12) + (r() - 0.5) * rad * 0.08;
+          var hr = rad * (hi === 1 ? 0.74 : 0.54 + r() * 0.12);
+          var hh = hr * (0.46 + r() * 0.12);
+          var wL = hr * (1.05 + r() * 0.15);
+          var wR = hr * (1.12 + r() * 0.18);
+          var px = ox + (r() - 0.5) * hr * 0.14;
+          var py = oy - hh;
+          // 柔和圆润山顶曲线（向阳暖黄绿）
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(ox - wL, oy + hr * 0.28);
+          ctx.bezierCurveTo(ox - wL * 0.62, oy - hh * 0.25, px - hr * 0.28, py + hh * 0.06, px, py);
+          ctx.bezierCurveTo(px + hr * 0.26, py + hh * 0.08, ox + wR * 0.62, oy - hh * 0.22, ox + wR, oy + hr * 0.28);
+          ctx.quadraticCurveTo(ox, oy + hr * 0.42, ox - wL, oy + hr * 0.28);
+          ctx.closePath();
+          var gBase = ctx.createLinearGradient(ox - wL * 0.5, py, ox + wR * 0.5, oy + hr * 0.3);
+          gBase.addColorStop(0, 'rgba(168,186,112,0.82)');
+          gBase.addColorStop(0.48, 'rgba(122,148,76,0.78)');
+          gBase.addColorStop(0.82, 'rgba(84,114,56,0.68)');
+          gBase.addColorStop(1, 'rgba(116,142,78,0.02)');
+          ctx.fillStyle = gBase;
+          ctx.fill();
+          // 右背阴水彩叠色（柔和斜坡暗面）
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.bezierCurveTo(px + hr * 0.26, py + hh * 0.08, ox + wR * 0.62, oy - hh * 0.22, ox + wR, oy + hr * 0.28);
+          ctx.quadraticCurveTo(ox + hr * 0.28, oy + hr * 0.34, ox + hr * 0.05, oy + hr * 0.26);
+          ctx.bezierCurveTo(ox + hr * 0.12, oy - hh * 0.10, px + hr * 0.04, py + hh * 0.25, px, py);
+          ctx.closePath();
+          var gSh = ctx.createLinearGradient(px, py, ox + wR * 0.85, oy + hr * 0.28);
+          gSh.addColorStop(0, 'rgba(68,96,46,0.62)');
+          gSh.addColorStop(0.65, 'rgba(78,108,52,0.34)');
+          gSh.addColorStop(1, 'rgba(98,126,64,0)');
+          ctx.fillStyle = gSh;
+          ctx.fill();
+          // 细腻手绘山脊折线 + 柔和迎光高光笔触
+          ctx.beginPath();
+          ctx.moveTo(ox - wL * 0.72, oy + hr * 0.14);
+          ctx.quadraticCurveTo(ox - wL * 0.28, oy - hh * 0.45, px, py);
+          ctx.quadraticCurveTo(ox + wR * 0.34, oy - hh * 0.40, ox + wR * 0.76, oy + hr * 0.14);
+          ctx.strokeStyle = 'rgba(64,86,40,0.42)';
+          ctx.lineWidth = Math.max(1.4, hr * 0.028);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          // 脊线微折
+          ctx.beginPath();
+          ctx.moveTo(px, py + hh * 0.06);
+          ctx.quadraticCurveTo(px + hr * 0.08, oy - hh * 0.15, ox + hr * 0.06, oy + hr * 0.16);
+          ctx.strokeStyle = 'rgba(58,80,36,0.34)';
+          ctx.lineWidth = Math.max(1.2, hr * 0.024);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      function paintFoliage(x, y, rad, seed) {
+        var r = mkRand(seed);
+        // 底层苔绿水彩晕染
+        paintWash(x + rad * 0.08, y + rad * 0.12, rad * 1.45, rad * 1.0, 'rgba(116,144,70,ALPHA)', 0.34, 0);
+        // 细腻锯齿手绘灌木/树冠群（小簇错落 + 清晰叶冠暗边，彻底告别模糊空气刷绿球！）
+        var clumps = 12 + Math.floor(r() * 6);
+        var pts = [];
+        for (var i = 0; i < clumps; i++) {
+          var ang = (i / clumps) * Math.PI * 2 + (r() - 0.5) * 0.7;
+          var dist = rad * (0.12 + r() * 0.68);
+          pts.push({
+            px: x + Math.cos(ang) * dist,
+            py: y + Math.sin(ang) * dist * 0.76,
+            pr: rad * (0.16 + r() * 0.16),
+          });
+        }
+        pts.sort(function (a, b) { return a.py - b.py; });
+        pts.forEach(function (c) {
+          var px = c.px, py = c.py, pr = c.pr;
+          ctx.save();
+          // 柔和右下落影
+          ctx.fillStyle = 'rgba(52,70,30,0.22)';
+          ctx.beginPath();
+          ctx.ellipse(px + pr * 0.25, py + pr * 0.38, pr * 0.96, pr * 0.68, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // 手绘云朵状叶冠轮廓（4-5 个小花瓣叶簇）
+          ctx.beginPath();
+          var lobes = 5;
+          for (var li = 0; li < lobes; li++) {
+            var la = (li / lobes) * Math.PI * 2;
+            var lx = px + Math.cos(la) * pr * 0.42;
+            var ly = py + Math.sin(la) * pr * 0.34;
+            ctx.moveTo(lx + pr * 0.56, ly);
+            ctx.arc(lx, ly, pr * 0.56, 0, Math.PI * 2);
+          }
+          var g = ctx.createLinearGradient(px - pr * 0.6, py - pr * 0.7, px + pr * 0.6, py + pr * 0.7);
+          g.addColorStop(0, 'rgba(154,178,92,0.92)');
+          g.addColorStop(0.55, 'rgba(104,136,62,0.90)');
+          g.addColorStop(1, 'rgba(66,94,38,0.90)');
+          ctx.fillStyle = g;
+          ctx.fill();
+          // 底部半弧深绿叶影线条（精致插画感，零黑框）
+          ctx.beginPath();
+          ctx.arc(px, py + pr * 0.12, pr * 0.74, 0.25, Math.PI - 0.25);
+          ctx.strokeStyle = 'rgba(56,80,32,0.48)';
+          ctx.lineWidth = Math.max(1.2, pr * 0.11);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+      function paintPalm(x, y, rad, seed) {
+        var r = mkRand(seed);
+        paintWash(x + rad * 0.18, y + rad * 0.16, rad * 0.85, rad * 0.55, 'rgba(72,96,42,ALPHA)', 0.32, 0);
+        var tx = x + (r() - 0.5) * rad * 0.22;
+        var ty = y - rad * 0.78;
+        ctx.save();
+        // 纤细暖棕微弯树干 + 节纹
+        ctx.beginPath();
+        ctx.moveTo(x, y + rad * 0.08);
+        ctx.quadraticCurveTo(x + (tx - x) * 0.35 - rad * 0.1, y - rad * 0.36, tx, ty);
+        ctx.strokeStyle = 'rgba(122,90,54,0.90)';
+        ctx.lineWidth = Math.max(2.0, rad * 0.10);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        // 7 片修长拱形羽状水彩棕榈叶（主叶脉 + 柔羽叶瓣）
+        var fronds = 7;
+        for (var i = 0; i < fronds; i++) {
+          var a = (i / fronds) * Math.PI * 2 + r() * 0.32;
+          var len = rad * (0.56 + r() * 0.16);
+          var ex = tx + Math.cos(a) * len;
+          var ey = ty + Math.sin(a) * len * 0.80 + rad * 0.14;
+          var cx1 = tx + Math.cos(a - 0.22) * len * 0.58;
+          var cy1 = ty + Math.sin(a - 0.22) * len * 0.44 - rad * 0.12;
+          // 柔和叶片体
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.quadraticCurveTo(cx1, cy1, ex, ey);
+          ctx.quadraticCurveTo(tx + Math.cos(a + 0.18) * len * 0.48, ty + Math.sin(a + 0.18) * len * 0.42 + rad * 0.04, tx, ty);
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(74,110,42,0.88)' : 'rgba(108,144,60,0.86)';
+          ctx.fill();
+          // 细叶脊
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.quadraticCurveTo(cx1, cy1, ex, ey);
+          ctx.strokeStyle = 'rgba(54,84,30,0.65)';
+          ctx.lineWidth = Math.max(1.2, rad * 0.05);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      function paintLocksFlush(x, y, rad, rotDeg) {
+        // 顺运河方向嵌在水里的精致水彩船闸（与参考图完全同款：淡蓝灰闸墙 + 浅青水面 + 奶油闸门，无黑描边！）
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(((rotDeg || 0) * Math.PI) / 180);
+        var lw = rad * 1.9, lh = rad * 0.92;
+        ctx.fillStyle = 'rgba(38,54,66,0.24)';
+        ctx.fillRect(-lw * 0.5 + 3, -lh * 0.5 + 4, lw, lh);
+        ctx.fillStyle = '#aeb9bf';
+        ctx.fillRect(-lw * 0.5, -lh * 0.5, lw, lh);
+        ctx.fillStyle = '#6eb0cc';
+        ctx.fillRect(-lw * 0.44, -lh * 0.34, lw * 0.88, lh * 0.27);
+        ctx.fillRect(-lw * 0.44, lh * 0.07, lw * 0.88, lh * 0.27);
+        ctx.strokeStyle = 'rgba(246,240,224,0.92)';
+        ctx.lineWidth = Math.max(2, rad * 0.09);
+        [-0.22, 0.0, 0.22].forEach(function (f) {
+          ctx.beginPath();
+          ctx.moveTo(lw * f, -lh * 0.44);
+          ctx.lineTo(lw * f, lh * 0.44);
+          ctx.stroke();
+        });
+        ctx.strokeStyle = 'rgba(84,102,114,0.55)';
+        ctx.lineWidth = Math.max(1.2, rad * 0.05);
+        ctx.strokeRect(-lw * 0.5, -lh * 0.5, lw, lh);
+        ctx.restore();
+      }
+
+      function stampIconImg(img, x, y, drawW, opts) {
+        if (!img || !img.naturalWidth || !img.naturalHeight) return;
+        opts = opts || {};
+        var dw = drawW;
+        var dh = dw * (img.naturalHeight / img.naturalWidth);
+        var ay = isNum(opts.anchorY) ? opts.anchorY : (opts.flat ? 0.5 : 0.86);
+        ctx.save();
+        ctx.translate(x, y);
+        if (opts.rot) ctx.rotate((opts.rot * Math.PI) / 180);
+        if (opts.flipX) ctx.scale(-1, 1);
+        if (isNum(opts.alpha)) ctx.globalAlpha = opts.alpha;
+        ctx.drawImage(img, -dw * 0.5, -dh * ay, dw, dh);
+        ctx.restore();
+      }
+      var hasCustomSprites = bm.items.some(function (it) { return it && it.kind === 'sprite' && it.sprite && iconImgs[it.sprite]; });
+      var PP = root.MapStagePaperPieces || null;
+      if (PP || hasCustomSprites) {
+        // 官方 papercraft paperkit-2d.js 多层拼贴地景管线：
+        // 1. 底层柔和苔绿/山麓地面晕染（自然融入羊皮纸，绝不生硬）
+        // 2. 所有立面折纸物件按画布 y 从远到近（top -> bottom）深度排序，远山→中景树林→前景棕榈/灌木层叠遮挡 + 暖色轮廓投地影
+        // 3. 嵌水船闸（locks-flush）按运河角度平贴水路
+        var hillPalettes = [
+          { back: '#a4b572', mid: '#879f55', front: '#6d8840' },
+          { back: '#9eb16b', mid: '#809950', front: '#66823c' },
+          { back: '#a8b778', mid: '#8ca259', front: '#718c44' },
+        ];
+        var treePalettes = [
+          { leaf: '#6d8e46', accents: ['#a2bd62', '#4c6d2d'], berry: '#ecc862' },
+          { leaf: '#5c7e3c', accents: ['#92b056', '#405f26'], berry: '#e2a654' },
+          { leaf: '#77964d', accents: ['#adc66c', '#537332'], berry: '#f0d878' },
+          { leaf: '#628341', accents: ['#99b55c', '#45652a'], berry: '#e6b85c' },
+        ];
+        var bushPalettes = [
+          { leaf: '#63853f', inner: '#a5ba6a', flower: '#f4e6c2' },
+          { leaf: '#567836', inner: '#95ae5e', flower: '#f0dfae' },
+          { leaf: '#6e8f48', inner: '#b0c474', flower: '#f7eccb' },
+        ];
+        var standing = [];
+        var flatPieces = [];
+        bm.items.forEach(function (it, idx) {
+          var pt = toPx(it.lngLat);
+          var rPx = (it.r || 0.04) * cw;
+          var baseSeed = (bi + 1) * 1000 + idx * 37 + 11;
+          var r = mkRand(baseSeed);
+          if (it.kind === 'wash') {
+            paintWash(pt[0], pt[1], rPx, (it.ry || it.r || 0.04) * cw, it.color || 'rgba(118,148,74,ALPHA)', it.opacity != null ? it.opacity : 0.32, ((it.rot || 0) * Math.PI) / 180);
+          } else if (it.kind === 'sprite' && it.sprite && iconImgs[it.sprite]) {
+            var spImg = iconImgs[it.sprite];
+            if (it.wash !== false && !it.flat) {
+              paintWash(pt[0], pt[1] + rPx * 0.06, rPx * 1.15, rPx * 0.56, it.washColor || 'rgba(116,142,72,ALPHA)', isNum(it.washOpacity) ? it.washOpacity : 0.24, 0);
+            }
+            var drawEntry = {
+              y: pt[1],
+              draw: function () {
+                stampIconImg(spImg, pt[0], pt[1], rPx * 2.0, {
+                  rot: it.rot || 0,
+                  flipX: !!it.flipX,
+                  flat: !!it.flat,
+                  anchorY: it.anchorY,
+                  alpha: it.opacity,
+                });
+              },
+            };
+            if (it.flat) flatPieces.push(drawEntry);
+            else standing.push(drawEntry);
+          } else if (PP && (it.kind === 'ridge' || it.kind === 'hill')) {
+            // 严禁单三角：每座山脊由 3 层嵌套弯曲 shape.hill 纸帆前后错落堆叠 + 底层柔和草地晕染
+            paintWash(pt[0], pt[1] + rPx * 0.10, rPx * 1.65, rPx * 0.72, 'rgba(124,146,78,ALPHA)', 0.30, 0);
+            var hp = hillPalettes[idx % hillPalettes.length];
+            var wBack = rPx * 2.35;
+            var wMid = rPx * 1.95;
+            var wFront = rPx * 1.50;
+            standing.push({
+              y: pt[1] - rPx * 0.24,
+              draw: function () {
+                var c = PP.makeHillCard((baseSeed % 6) + 1, { tone: hp.back, w: 6.8, h: 2.65 });
+                PP.stampCard(ctx, c, pt[0] - rPx * 0.14, pt[1] - rPx * 0.24, wBack, { shadowAlpha: 0.24, lightDx: 0.32, shadowSquash: 0.30 });
+              },
+            });
+            standing.push({
+              y: pt[1] - rPx * 0.02,
+              draw: function () {
+                var c = PP.makeHillCard(((baseSeed + 2) % 6) + 7, { tone: hp.mid, w: 6.4, h: 2.45 });
+                PP.stampCard(ctx, c, pt[0] + rPx * 0.12, pt[1] - rPx * 0.02, wMid, { shadowAlpha: 0.32, lightDx: 0.34, shadowSquash: 0.32 });
+              },
+            });
+            standing.push({
+              y: pt[1] + rPx * 0.20,
+              draw: function () {
+                var c = PP.makeHillCard(((baseSeed + 4) % 6) + 13, { tone: hp.front, w: 5.8, h: 2.15 });
+                PP.stampCard(ctx, c, pt[0] - rPx * 0.06, pt[1] + rPx * 0.20, wFront, { shadowAlpha: 0.36, lightDx: 0.36, shadowSquash: 0.34 });
+              },
+            });
+          } else if (it.kind === 'tree') {
+            paintWash(pt[0], pt[1], rPx * 0.95, rPx * 0.52, 'rgba(104,132,64,ALPHA)', 0.24, 0);
+            var tp = treePalettes[idx % treePalettes.length];
+            var tSeed = (idx % 6) + 1;
+            standing.push({
+              y: pt[1],
+              draw: function () {
+                var c = PP.makeTreeCard(tSeed, tp);
+                PP.stampCard(ctx, c, pt[0], pt[1], rPx * 1.48, { shadowAlpha: 0.38, lightDx: 0.36, shadowSquash: 0.34 });
+              },
+            });
+          } else if (it.kind === 'palm') {
+            paintWash(pt[0], pt[1], rPx * 0.92, rPx * 0.48, 'rgba(98,128,58,ALPHA)', 0.26, 0);
+            var pSeed = (idx % 6) + 1;
+            var pLeaf = idx % 2 === 0 ? '#5d863a' : '#6a9342';
+            standing.push({
+              y: pt[1],
+              draw: function () {
+                var c = PP.makePalmCard(pSeed, { leaf: pLeaf });
+                PP.stampCard(ctx, c, pt[0], pt[1], rPx * 2.15, { shadowAlpha: 0.38, lightDx: 0.38, shadowSquash: 0.34 });
+              },
+            });
+          } else if (it.kind === 'bush') {
+            paintWash(pt[0], pt[1], rPx * 1.15, rPx * 0.58, 'rgba(110,138,68,ALPHA)', 0.24, 0);
+            var bp = bushPalettes[idx % bushPalettes.length];
+            var bSeed = (idx % 6) + 1;
+            standing.push({
+              y: pt[1],
+              draw: function () {
+                var c = PP.makeBushCard(bSeed, bp);
+                PP.stampCard(ctx, c, pt[0], pt[1], rPx * 1.72, { shadowAlpha: 0.34, lightDx: 0.32, shadowSquash: 0.30 });
+              },
+            });
+          } else if (it.kind === 'foliage') {
+            // 热带林丛微组：底层晕染 + 1 棵多层剪纸热带树 + 2 簇带花草灌木丘，深度错落排布（绝非绿色圆球！）
+            paintWash(pt[0], pt[1] + rPx * 0.08, rPx * 1.48, rPx * 0.88, 'rgba(112,140,68,ALPHA)', 0.30, 0);
+            var tp1 = treePalettes[idx % treePalettes.length];
+            var tp2 = treePalettes[(idx + 2) % treePalettes.length];
+            var bp1 = bushPalettes[idx % bushPalettes.length];
+            var bp2 = bushPalettes[(idx + 1) % bushPalettes.length];
+            var ox1 = (r() - 0.5) * rPx * 0.42, oy1 = -rPx * 0.22;
+            var ox2 = (r() > 0.5 ? 1 : -1) * rPx * 0.44, oy2 = rPx * 0.06;
+            var ox3 = -ox2 * 0.72, oy3 = rPx * 0.22;
+            standing.push({
+              y: pt[1] + oy1,
+              draw: function () {
+                var c = PP.makeTreeCard((idx % 6) + 1, tp1);
+                PP.stampCard(ctx, c, pt[0] + ox1, pt[1] + oy1, rPx * 1.05, { shadowAlpha: 0.36 });
+              },
+            });
+            standing.push({
+              y: pt[1] + oy2,
+              draw: function () {
+                var c = PP.makeTreeCard(((idx + 3) % 6) + 1, tp2);
+                PP.stampCard(ctx, c, pt[0] + ox2, pt[1] + oy2, rPx * 0.86, { shadowAlpha: 0.34 });
+              },
+            });
+            standing.push({
+              y: pt[1] + oy3 - rPx * 0.08,
+              draw: function () {
+                var c = PP.makeBushCard((idx % 6) + 1, bp1);
+                PP.stampCard(ctx, c, pt[0] + ox3, pt[1] + oy3 - rPx * 0.08, rPx * 1.12, { shadowAlpha: 0.32 });
+              },
+            });
+            standing.push({
+              y: pt[1] + oy3 + rPx * 0.14,
+              draw: function () {
+                var c = PP.makeBushCard(((idx + 2) % 6) + 1, bp2);
+                PP.stampCard(ctx, c, pt[0] + ox1 * 0.6 + rPx * 0.16, pt[1] + oy3 + rPx * 0.14, rPx * 0.98, { shadowAlpha: 0.32 });
+              },
+            });
+          } else if (it.kind === 'locks-flush') {
+            flatPieces.push({
+              draw: function () {
+                var c = PP.makeLocksCard(1);
+                PP.stampCard(ctx, c, pt[0], pt[1], rPx * 2.2, { flat: true, rot: it.rot || 0, shadowAlpha: 0.34 });
+              },
+            });
+          }
+        });
+        standing.sort(function (a, b) { return a.y - b.y; });
+        standing.forEach(function (s) { s.draw(); });
+        flatPieces.forEach(function (f) { f.draw(); });
+      } else {
+        // 无 paperkit-2d.js 时的降级手绘管线
+        var order = { wash: 0, ridge: 1, foliage: 2, palm: 3, 'locks-flush': 4 };
+        bm.items.slice().sort(function (a, b) { return (order[a.kind] || 0) - (order[b.kind] || 0); }).forEach(function (it, idx) {
+          var pt = toPx(it.lngLat);
+          var rPx = (it.r || 0.04) * cw;
+          if (it.kind === 'wash') paintWash(pt[0], pt[1], rPx, (it.ry || it.r || 0.04) * cw, it.color || 'rgba(118,148,74,ALPHA)', it.opacity != null ? it.opacity : 0.34, ((it.rot || 0) * Math.PI) / 180);
+          else if (it.kind === 'ridge') paintRidge(pt[0], pt[1], rPx, (bi + 1) * 1000 + idx * 17 + 3);
+          else if (it.kind === 'foliage') paintFoliage(pt[0], pt[1], rPx, (bi + 1) * 2000 + idx * 23 + 7);
+          else if (it.kind === 'palm') paintPalm(pt[0], pt[1], rPx, (bi + 1) * 3000 + idx * 31 + 11);
+          else if (it.kind === 'locks-flush') paintLocksFlush(pt[0], pt[1], rPx, it.rot || 0);
+        });
+      }
+
+      var sid = 'ms-biome-' + (bm.id || bi);
+      map.addSource(sid, {
+        type: 'image',
+        url: canvas.toDataURL('image/png'),
+        coordinates: [[wLng, nLat], [eLng, nLat], [eLng, sLat], [wLng, sLat]],
+      });
+      var beforeId = bm.aboveWater ? undefined : beforeWater;
+      map.addLayer({
+        id: sid,
+        type: 'raster',
+        source: sid,
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': bm.opacity != null ? bm.opacity : 0.94, 'raster-fade-duration': 0 },
+      }, beforeId);
+      mounts.push({ bm: bm, sid: sid, vis: false, baseOp: bm.opacity != null ? bm.opacity : 0.94 });
+    });
+    return {
+      render: function (t, fade) {
+        mounts.forEach(function (m) {
+          var bm = m.bm;
+          var on = fade > 0.05 && t >= bm.t0 && (t < bm.t1 || (t === duration && bm.t1 === duration));
+          if (on !== m.vis) {
+            m.vis = on;
+            if (map.getLayer(m.sid)) map.setLayoutProperty(m.sid, 'visibility', on ? 'visible' : 'none');
+          }
+          if (on && map.getLayer(m.sid)) {
+            map.setPaintProperty(m.sid, 'raster-opacity', Number((m.baseOp * fade).toFixed(3)));
+          }
+        });
+      },
+    };
+  }
+
+  // ── 2D 动态叙事通用子系统：fx / spotlights / actors / flows / territoryFx / geoNotes ──
+  function easeProgress(p, mode) {
+    p = clamp01(p);
+    if (mode === 'out' || mode === 'outCubic') return 1 - Math.pow(1 - p, 3);
+    if (mode === 'inOut') return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    return p;
+  }
+
+  function routePointAndBearing(coords, frac) {
+    var f = clamp01(frac);
+    var s = sliceRoute(coords, f);
+    var fNext = Math.min(1, f + 0.015);
+    var fPrev = Math.max(0, f - 0.015);
+    var a = sliceRoute(coords, fPrev).head;
+    var b = sliceRoute(coords, fNext).head;
+    return { lngLat: s.head, prev: a, next: b, bearing: bearingDeg(a, b), coords: s.coords };
+  }
+
+  /**
+   * 计算移动物件在屏幕空间中的朝向变换（纯函数）：
+   * - 一切会动的内容头部必须朝向屏幕上的实际移动方向 (dx, dy)；
+   * - isoFlip=true（2.5D 立面/轴测物件如轮船、列车、马队）：向左移动自动水平镜像，再按目标方向与自身默认头角
+   *   (naturalAngle，默认 -28° 右上轴测) 倾斜到移动方向，保持直立不倒扣；
+   * - isoFlip=false（纯俯视物件）：360° 精准对齐屏幕运动向量。
+   */
+  function actorHeadingTransform(dx, dy, opts) {
+    opts = opts || {};
+    var isoFlip = !!opts.isoFlip;
+    var natDeg = isNum(opts.naturalAngle) ? opts.naturalAngle : (isoFlip ? -28 : 0);
+    var rotOff = isNum(opts.rotateOffset) ? opts.rotateOffset : 0;
+    var sway = isNum(opts.sway) ? opts.sway : 0;
+    if (Math.hypot(dx, dy) < 1e-6) {
+      return { flipX: false, rotateDeg: sway, css: 'rotate(' + sway.toFixed(1) + 'deg)' };
+    }
+    if (isoFlip) {
+      var flipX = dx < -1e-4;
+      var targetDeg = (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI; // [-90, +90]
+      var minRot = isNum(opts.minRot) ? opts.minRot : -48;
+      var maxRot = isNum(opts.maxRot) ? opts.maxRot : 68;
+      var rawRot = targetDeg - natDeg + rotOff;
+      var clamped = Math.max(minRot, Math.min(maxRot, rawRot)) + sway;
+      return {
+        flipX: flipX,
+        rotateDeg: clamped,
+        css: 'scaleX(' + (flipX ? -1 : 1) + ') rotate(' + clamped.toFixed(1) + 'deg)',
+      };
+    }
+    var screenDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    var rot = screenDeg - natDeg + rotOff + sway;
+    return { flipX: false, rotateDeg: rot, css: 'rotate(' + rot.toFixed(1) + 'deg)' };
+  }
+
+  function makeActorVisual(icon, size, color, customIcons, storyBase) {
+    var sz = Math.max(24, size || 56);
+    var PP = root.MapStagePaperPieces || null;
+    if (PP && (icon === 'ed-ship-aerial' || icon === 'ed-ship-blue-aerial' || icon === 'ed-ship-red-aerial')) {
+      var variant = icon === 'ed-ship-blue-aerial' ? 'blue' : (icon === 'ed-ship-red-aerial' ? 'red' : 'cargo');
+      var card = PP.makeAerialShipCard(variant, 1);
+      var imShip = document.createElement('img');
+      imShip.src = card.canvas.toDataURL('image/png');
+      imShip.style.width = Math.round(sz * 1.15) + 'px';
+      imShip.style.height = 'auto';
+      imShip.style.display = 'block';
+      imShip.style.filter = 'drop-shadow(3px 6px 4px rgba(14,42,58,0.46))';
+      return imShip;
+    }
+    var customDef = (customIcons && icon && customIcons[icon]) || null;
+    if (SPRITE_SVG[icon]) {
+      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 64 64');
+      svg.setAttribute('width', String(sz));
+      svg.setAttribute('height', String(sz));
+      svg.style.display = 'block';
+      svg.style.color = color || '#1e4e79';
+      svg.innerHTML = SPRITE_SVG[icon];
+      return svg;
+    }
+    if (typeof customDef === 'string' && !/^\s*</.test(customDef)) {
+      var im = document.createElement('img');
+      im.src = storyBase ? new URL(customDef, storyBase).href : customDef;
+      im.style.width = sz + 'px';
+      im.style.height = 'auto';
+      im.style.display = 'block';
+      im.style.objectFit = 'contain';
+      im.style.filter = 'drop-shadow(3px 5px 4px rgba(10,32,48,0.52))';
+      return im;
+    }
+    var fb = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    fb.setAttribute('viewBox', '0 0 64 64');
+    fb.setAttribute('width', String(sz));
+    fb.setAttribute('height', String(sz));
+    fb.innerHTML = SPRITE_SVG['ed-freighter'];
+    return fb;
+  }
+
+  function mountFx(mapEl, fx, lookCfg) {
+    var nodes = [];
+    var PP = root.MapStagePaperPieces || null;
+    if (lookCfg && lookCfg.editorial && PP && typeof PP.getSheet === 'function') {
+      var sheetEl = document.createElement('div');
+      sheetEl.className = 'ms-fx-paper-sheet';
+      sheetEl.style.backgroundImage = 'url(' + PP.getSheet().toDataURL('image/png') + ')';
+      mapEl.appendChild(sheetEl);
+      nodes.push(sheetEl);
+    }
+    if (!fx || typeof fx !== 'object') {
+      return {
+        render: function (t, cam, fade) {
+          nodes.forEach(function (n) { n.style.visibility = fade < 0.05 ? 'hidden' : 'visible'; });
+        },
+      };
+    }
+    if (fx.graticule) {
+      var g = document.createElement('div');
+      g.className = 'ms-fx-graticule';
+      if (typeof fx.graticule === 'object' && isNum(fx.graticule.opacity)) g.style.opacity = String(fx.graticule.opacity);
+      mapEl.appendChild(g);
+      nodes.push(g);
+    }
+    var cloudEl = null;
+    if (fx.cloudShadows) {
+      cloudEl = document.createElement('div');
+      cloudEl.className = 'ms-fx-clouds';
+      var cop = typeof fx.cloudShadows === 'object' && isNum(fx.cloudShadows.opacity) ? fx.cloudShadows.opacity : 0.72;
+      cloudEl.style.opacity = String(cop);
+      mapEl.appendChild(cloudEl);
+      nodes.push(cloudEl);
+    }
+    if (fx.vignette) {
+      var v = document.createElement('div');
+      v.className = 'ms-fx-vignette';
+      var vop = typeof fx.vignette === 'object' && isNum(fx.vignette.opacity) ? fx.vignette.opacity : 0.7;
+      v.style.opacity = String(vop);
+      mapEl.appendChild(v);
+      nodes.push(v);
+    }
+    return {
+      render: function (t, cam, fade) {
+        if (cloudEl) {
+          var spd = (fx.cloudShadows && isNum(fx.cloudShadows.speed)) ? fx.cloudShadows.speed : 4;
+          var depth = (fx.cloudShadows && isNum(fx.cloudShadows.depth)) ? fx.cloudShadows.depth : 1.2;
+          var dx = ((t * spd) % 120) - 60 + (cam && cam.center ? ((cam.center[0] * depth) % 40) : 0);
+          var dy = (cam && cam.center ? ((cam.center[1] * depth) % 30) : 0);
+          cloudEl.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
+        }
+        nodes.forEach(function (n) { n.style.visibility = fade < 0.05 ? 'hidden' : 'visible'; });
+      },
+    };
+  }
+
+  function mountSpotlights(mapEl, list, map, duration) {
+    if (!Array.isArray(list) || !list.length) return { render: function () {} };
+    var el = document.createElement('div');
+    el.className = 'ms-fx-spotlight';
+    mapEl.appendChild(el);
+    return {
+      render: function (t, fade) {
+        if (fade < 0.05) { el.style.display = 'none'; return; }
+        var active = null;
+        for (var i = 0; i < list.length; i++) {
+          var sp = list[i];
+          if (sp && t >= sp.t0 && (t < sp.t1 || (t === duration && sp.t1 === duration))) { active = sp; break; }
+        }
+        if (!active) { el.style.display = 'none'; return; }
+        var aIn = smoothstep((t - active.t0) / 0.45);
+        var aOut = active.t1 < duration ? smoothstep((active.t1 - t) / 0.45) : 1;
+        var a = aIn * aOut * fade;
+        if (a <= 0.01) { el.style.display = 'none'; return; }
+        var cx = 50, cy = 50;
+        if (active.center && typeof map.project === 'function') {
+          var pt = map.project(active.center);
+          var w = mapEl.clientWidth || 1, h = mapEl.clientHeight || 1;
+          cx = (pt.x / w) * 100;
+          cy = (pt.y / h) * 100;
+        }
+        var rad = active.radiusPct || 38;
+        var dimOp = ((active.dim && isNum(active.dim.opacity)) ? active.dim.opacity : 0.34) * a;
+        var haloOp = ((active.halo && isNum(active.halo.opacity)) ? active.halo.opacity : 0.16) * a;
+        el.style.display = 'block';
+        el.style.background =
+          'radial-gradient(circle ' + rad + '% at ' + cx.toFixed(1) + '% ' + cy.toFixed(1) + '%,' +
+          'rgba(255,226,138,' + haloOp.toFixed(3) + ') 0%,' +
+          'rgba(18,32,48,0) 58%,' +
+          'rgba(14,24,36,' + dimOp.toFixed(3) + ') 100%)';
+      },
+    };
+  }
+
+  function mountActors(map, list, routeMap, duration, mapEl, customIcons, storyBase) {
+    if (!Array.isArray(list) || !list.length) return { render: function () {} };
+    var mounts = [];
+    list.forEach(function (a, ai) {
+      if (!a) return;
+      var coords = a.coords || (a.route && routeMap[a.route] ? routeMap[a.route].coords : null);
+      if (!coords || coords.length < 2) return;
+      var motion = a.motion || {};
+      var mode = motion.mode || 'glide';
+      var count = mode === 'queue' ? Math.max(1, motion.count || 6) : 1;
+      var units = [];
+      for (var ui = 0; ui < count; ui++) {
+        var wrap = document.createElement('div');
+        wrap.className = 'ms-actor';
+        var body = document.createElement('div');
+        body.className = 'ms-actor-body';
+        body.appendChild(makeActorVisual(a.icon || 'ed-freighter', a.size || 56, a.color, customIcons, storyBase));
+        wrap.appendChild(body);
+        var badgeEl = null;
+        if (ui === 0 && a.badge && a.badge.text) {
+          badgeEl = document.createElement('div');
+          badgeEl.className = 'ms-actor-badge';
+          if (a.badge.tone) badgeEl.setAttribute('data-tone', a.badge.tone);
+          badgeEl.textContent = a.badge.text;
+          wrap.appendChild(badgeEl);
+        }
+        mapEl.appendChild(wrap);
+        units.push({ wrap: wrap, body: body, badgeEl: badgeEl });
+      }
+      var wakeId = null;
+      if (a.wake && mode !== 'queue') {
+        wakeId = 'ms-actor-wake-' + (a.id || ai);
+        map.addSource(wakeId, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({
+          id: wakeId + '-glow', type: 'line', source: wakeId,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': a.wake.color || '#38bdf8',
+            'line-width': (a.wake.width || 5) * 2.2,
+            'line-blur': 6,
+            'line-opacity': 0.42,
+          },
+        });
+        map.addLayer({
+          id: wakeId, type: 'line', source: wakeId,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': a.wake.color || '#7dd3fc',
+            'line-width': a.wake.width || 4,
+            'line-opacity': 0.92,
+          },
+        });
+      }
+      mounts.push({ a: a, coords: coords, motion: motion, mode: mode, units: units, wakeId: wakeId });
+    });
+
+    function sliceSub(coords, f0, f1) {
+      var n = 20;
+      var pts = [];
+      for (var i = 0; i <= n; i++) {
+        var f = f0 + (f1 - f0) * (i / n);
+        pts.push(sliceRoute(coords, clamp01(f)).head);
+      }
+      return pts;
+    }
+
+    return {
+      render: function (t, fade) {
+        mounts.forEach(function (m) {
+          var a = m.a;
+          var on = fade > 0.05 && t >= a.t0 && (t < a.t1 || (t === duration && a.t1 === duration));
+          if (!on) {
+            m.units.forEach(function (u) { u.wrap.style.display = 'none'; });
+            if (m.wakeId && map.getSource(m.wakeId)) map.getSource(m.wakeId).setData({ type: 'FeatureCollection', features: [] });
+            return;
+          }
+          var s0 = isNum(m.motion.start) ? m.motion.start : a.t0;
+          var s1 = isNum(m.motion.end) ? m.motion.end : a.t1;
+          var baseDur = Math.max(0.01, s1 - s0);
+          var opIn = smoothstep((t - a.t0) / 0.25);
+          var opOut = a.t1 < duration ? smoothstep((a.t1 - t) / 0.25) : 1;
+          var alpha = opIn * opOut * fade;
+          if (m.mode === 'queue') {
+            var brakeAt = isNum(m.motion.brakeAt) ? m.motion.brakeAt : 0.94;
+            var gapFrac = isNum(m.motion.gapFrac) ? m.motion.gapFrac : 0.12;
+            var spawnGap = isNum(m.motion.spawnGap) ? m.motion.spawnGap : 0.45;
+            var travel = isNum(m.motion.travelSec) ? m.motion.travelSec : Math.min(3.0, baseDur * 0.65);
+            m.units.forEach(function (u, idx) {
+              var dt = t - (s0 + idx * spawnGap);
+              if (dt < 0) { u.wrap.style.display = 'none'; return; }
+              var target = Math.max(0.08, brakeAt - idx * gapFrac);
+              var p = easeProgress(dt / travel, 'outCubic');
+              var frac = target * p;
+              var rb = routePointAndBearing(m.coords, frac);
+              var pt = map.project(rb.lngLat);
+              var pPrev = map.project(rb.prev);
+              var pNext = map.project(rb.next);
+              var sway = Math.sin(t * 2.8 + idx * 1.3) * 2.2;
+              u.wrap.style.display = 'block';
+              u.wrap.style.opacity = alpha.toFixed(3);
+              u.wrap.style.left = pt.x.toFixed(1) + 'px';
+              u.wrap.style.top = pt.y.toFixed(1) + 'px';
+              u.wrap.style.transform = 'translate(-50%,-50%)';
+              if (a.heading === false && !a.isoFlip) {
+                u.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + sway).toFixed(1) + 'deg)';
+              } else {
+                u.body.style.transform = actorHeadingTransform(pNext.x - pPrev.x, pNext.y - pPrev.y, {
+                  isoFlip: !!a.isoFlip,
+                  naturalAngle: a.naturalAngle,
+                  rotateOffset: a.rotateOffset,
+                  sway: a.isoFlip ? sway * 0.45 : sway,
+                }).css;
+              }
+            });
+          } else {
+            var rawP = clamp01((t - s0) / baseDur);
+            var frac1 = easeProgress(rawP, m.motion.ease || (m.mode === 'brake' ? 'outCubic' : 'inOut'));
+            if (isNum(m.motion.toFrac)) frac1 = frac1 * m.motion.toFrac;
+            var rb1 = routePointAndBearing(m.coords, frac1);
+            var pt1 = map.project(rb1.lngLat);
+            var pPrev1 = map.project(rb1.prev);
+            var pNext1 = map.project(rb1.next);
+            var rock = isNum(a.rock) ? Math.sin(t * 4.2) * a.rock * 3 : 0;
+            var u0 = m.units[0];
+            u0.wrap.style.display = 'block';
+            u0.wrap.style.opacity = alpha.toFixed(3);
+            u0.wrap.style.left = pt1.x.toFixed(1) + 'px';
+            u0.wrap.style.top = pt1.y.toFixed(1) + 'px';
+            u0.wrap.style.transform = 'translate(-50%,-50%)';
+            if (a.heading === false && !a.isoFlip) {
+              u0.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + rock).toFixed(1) + 'deg)';
+            } else {
+              u0.body.style.transform = actorHeadingTransform(pNext1.x - pPrev1.x, pNext1.y - pPrev1.y, {
+                isoFlip: !!a.isoFlip,
+                naturalAngle: a.naturalAngle,
+                rotateOffset: a.rotateOffset,
+                sway: a.isoFlip ? rock * 0.45 : rock,
+              }).css;
+            }
+            if (u0.badgeEl && a.badge && isNum(a.badge.at)) {
+              u0.badgeEl.style.display = t >= a.badge.at ? 'block' : 'none';
+            }
+            if (m.wakeId && map.getSource(m.wakeId)) {
+              var lenPct = isNum(a.wake.lenPct) ? a.wake.lenPct : 0.22;
+              var f0 = Math.max(0, frac1 - lenPct);
+              if (frac1 > 0.005) {
+                map.getSource(m.wakeId).setData({
+                  type: 'Feature',
+                  geometry: { type: 'LineString', coordinates: sliceSub(m.coords, f0, frac1) },
+                });
+              }
+            }
+          }
+        });
+      },
+    };
+  }
+
+  function mountFlows(map, list, routeMap, duration) {
+    if (!Array.isArray(list) || !list.length) return { render: function () {} };
+    var mounts = [];
+    list.forEach(function (fl, idx) {
+      if (!fl) return;
+      var coords = fl.coords || (fl.route && routeMap[fl.route] ? routeMap[fl.route].coords : null);
+      if (!coords || coords.length < 2) return;
+      var sid = 'ms-flow-' + (fl.id || idx);
+      var lineId = sid + '-line';
+      map.addSource(lineId, { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } });
+      map.addLayer({
+        id: lineId + '-glow', type: 'line', source: lineId,
+        layout: { visibility: 'none', 'line-cap': 'round' },
+        paint: { 'line-color': fl.color || '#ffd447', 'line-width': 12, 'line-blur': 8, 'line-opacity': 0.34 },
+      });
+      map.addLayer({
+        id: lineId, type: 'line', source: lineId,
+        layout: { visibility: 'none', 'line-cap': 'round' },
+        paint: { 'line-color': '#fff6cc', 'line-width': 2.6, 'line-opacity': 0.72 },
+      });
+      map.addSource(sid, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: sid + '-halo', type: 'circle', source: sid,
+        layout: { visibility: 'none' },
+        paint: { 'circle-color': fl.color || '#ffd447', 'circle-radius': (fl.headSize || 6) * 2.1, 'circle-blur': 0.8, 'circle-opacity': 0.45 },
+      });
+      map.addLayer({
+        id: sid, type: 'circle', source: sid,
+        layout: { visibility: 'none' },
+        paint: { 'circle-color': '#fffbeb', 'circle-radius': fl.headSize || 5, 'circle-opacity': 0.96 },
+      });
+      mounts.push({ fl: fl, coords: coords, sid: sid, lineId: lineId, vis: false });
+    });
+    return {
+      render: function (t, fade) {
+        mounts.forEach(function (m) {
+          var fl = m.fl;
+          var on = fade > 0.05 && t >= fl.t0 && (t < fl.t1 || (t === duration && fl.t1 === duration));
+          if (on !== m.vis) {
+            m.vis = on;
+            var v = on ? 'visible' : 'none';
+            [m.lineId + '-glow', m.lineId, m.sid + '-halo', m.sid].forEach(function (id) {
+              if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+            });
+          }
+          if (!on) return;
+          var count = fl.count || 14;
+          var period = fl.period || 2.0;
+          var feats = [];
+          for (var i = 0; i < count; i++) {
+            var ph = (((t - fl.t0) / period) + (i / count)) % 1;
+            if (ph < 0) ph += 1;
+            var pt = sliceRoute(m.coords, ph).head;
+            feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pt } });
+          }
+          map.getSource(m.sid).setData({ type: 'FeatureCollection', features: feats });
+        });
+      },
+    };
+  }
+
+  function mountTerritoryFx(map, list, duration) {
+    if (!Array.isArray(list) || !list.length) return { render: function () {} };
+    var mounts = [];
+    list.forEach(function (fx, idx) {
+      if (!fx || !Array.isArray(fx.coords) || fx.coords.length < 2) return;
+      var sid = 'ms-tfx-' + (fx.id || idx);
+      map.addSource(sid, { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: fx.coords } } });
+      map.addLayer({
+        id: sid + '-glow', type: 'line', source: sid,
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': fx.pulseColor || '#ffd447', 'line-width': 13, 'line-blur': 7, 'line-opacity': 0.72 },
+      });
+      map.addLayer({
+        id: sid + '-core', type: 'line', source: sid,
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#fffbe6', 'line-width': 3.5, 'line-opacity': 0.98 },
+      });
+      mounts.push({ fx: fx, sid: sid, vis: false });
+    });
+    return {
+      render: function (t, fade) {
+        mounts.forEach(function (m) {
+          var fx = m.fx;
+          var on = fade > 0.05 && t >= fx.t0 && (t < fx.t1 || (t === duration && fx.t1 === duration));
+          if (on !== m.vis) {
+            m.vis = on;
+            var v = on ? 'visible' : 'none';
+            [m.sid + '-glow', m.sid + '-core'].forEach(function (id) {
+              if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
+            });
+          }
+          if (!on) return;
+          var pulse = 0.65 + 0.35 * Math.sin((t - fx.t0) * 6.0);
+          if (map.getLayer(m.sid + '-glow')) map.setPaintProperty(m.sid + '-glow', 'line-opacity', Number((0.72 * pulse * fade).toFixed(3)));
+        });
+      },
+    };
+  }
+
+  function interpKeyframes(kfs, t) {
+    if (!Array.isArray(kfs) || !kfs.length) return 1;
+    if (t <= kfs[0][0]) return kfs[0][1];
+    for (var i = 1; i < kfs.length; i++) {
+      if (t <= kfs[i][0]) {
+        var a = kfs[i - 1], b = kfs[i];
+        var p = smoothstep((t - a[0]) / Math.max(0.001, b[0] - a[0]));
+        return a[1] + (b[1] - a[1]) * p;
+      }
+    }
+    return kfs[kfs.length - 1][1];
+  }
+
+  function mountGeoNotes(mapEl, list, map, duration) {
+    if (!Array.isArray(list) || !list.length) return { render: function () {} };
+    var layer = document.createElement('div');
+    layer.className = 'ms-geonotes-layer';
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ms-geonotes-svg');
+    layer.appendChild(svg);
+    mapEl.appendChild(layer);
+
+    var mounts = list.map(function (gn) {
+      var box = document.createElement('div');
+      box.className = 'ms-gn-box';
+      var line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', 'rgba(255,253,246,0.92)');
+      line.setAttribute('stroke-width', '2');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-linejoin', 'round');
+      line.style.display = 'none';
+      var halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      halo.setAttribute('r', '11');
+      halo.setAttribute('fill', 'rgba(255,255,255,0.34)');
+      halo.style.display = 'none';
+      var dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('r', '5.2');
+      dot.setAttribute('fill', '#ffffff');
+      dot.style.display = 'none';
+      svg.appendChild(line);
+      svg.appendChild(halo);
+      svg.appendChild(dot);
+
+      var refs = {};
+      if (gn.type === 'gauge') {
+        box.classList.add('ms-gn-gauge');
+        var head = document.createElement('div');
+        head.className = 'ms-gn-gauge-head';
+        var kicker = document.createElement('div');
+        kicker.className = 'ms-gn-gauge-kicker';
+        kicker.textContent = gn.kicker || '';
+        var num = document.createElement('div');
+        num.className = 'ms-gn-gauge-num';
+        head.appendChild(kicker);
+        head.appendChild(num);
+        box.appendChild(head);
+
+        var row = document.createElement('div');
+        row.className = 'ms-gn-gauge-row';
+        var tube = document.createElement('div');
+        tube.className = 'ms-gn-tube';
+        var fill = document.createElement('div');
+        fill.className = 'ms-gn-fill';
+        var ticks = document.createElement('div');
+        ticks.className = 'ms-gn-ticks';
+        var thresh = document.createElement('div');
+        thresh.className = 'ms-gn-thresh';
+        tube.appendChild(fill);
+        tube.appendChild(ticks);
+        tube.appendChild(thresh);
+
+        var marks = document.createElement('div');
+        marks.className = 'ms-gn-marks';
+        var mThresh = document.createElement('div');
+        mThresh.className = 'ms-gn-mark-thresh';
+        var mCur = document.createElement('div');
+        mCur.className = 'ms-gn-mark-cur';
+        marks.appendChild(mThresh);
+        marks.appendChild(mCur);
+
+        row.appendChild(tube);
+        row.appendChild(marks);
+        box.appendChild(row);
+        refs = { num: num, fill: fill, thresh: thresh, mThresh: mThresh, mCur: mCur };
+      } else if (gn.type === 'tag') {
+        box.classList.add('ms-gn-tag');
+        box.textContent = gn.text || gn.value || '';
+      } else {
+        box.classList.add('ms-gn-stat');
+        if (gn.kicker) {
+          var sk = document.createElement('div');
+          sk.className = 'ms-gn-stat-kicker';
+          sk.textContent = gn.kicker;
+          box.appendChild(sk);
+        }
+        var sv = document.createElement('div');
+        sv.className = 'ms-gn-stat-val';
+        if (gn.tone) sv.setAttribute('data-tone', gn.tone);
+        sv.innerHTML = String(gn.value || '') + (gn.unit ? ('<span class="ms-gn-stat-unit">' + gn.unit + '</span>') : '');
+        box.appendChild(sv);
+        if (gn.sub) {
+          var ss = document.createElement('div');
+          ss.className = 'ms-gn-stat-sub';
+          ss.textContent = gn.sub;
+          box.appendChild(ss);
+        }
+      }
+      layer.appendChild(box);
+      return { gn: gn, box: box, line: line, halo: halo, dot: dot, refs: refs };
+    });
+
+    return {
+      render: function (t, fade) {
+        var w = mapEl.clientWidth || 1080;
+        var h = mapEl.clientHeight || 1190;
+        mounts.forEach(function (m) {
+          var gn = m.gn;
+          var on = fade > 0.05 && t >= gn.t0 && (t < gn.t1 || (t === duration && gn.t1 === duration));
+          if (!on) {
+            m.box.style.display = 'none';
+            m.line.style.display = 'none';
+            m.halo.style.display = 'none';
+            m.dot.style.display = 'none';
+            return;
+          }
+          var aIn = smoothstep((t - gn.t0) / 0.30);
+          var aOut = gn.t1 < duration ? smoothstep((gn.t1 - t) / 0.25) : 1;
+          var alpha = aIn * aOut * fade;
+          var pt = gn.anchor && typeof map.project === 'function' ? map.project(gn.anchor) : { x: w * 0.5, y: h * 0.5 };
+          var off = Array.isArray(gn.offset) ? gn.offset : [120, -90];
+          var bx = Math.max(24, Math.min(w - 220, pt.x + off[0]));
+          var by = Math.max(88, Math.min(h - 210, pt.y + off[1]));
+          m.box.style.display = gn.type === 'gauge' ? 'flex' : 'block';
+          m.box.style.opacity = alpha.toFixed(3);
+          m.box.style.left = bx.toFixed(1) + 'px';
+          m.box.style.top = by.toFixed(1) + 'px';
+
+          if (gn.leader !== false) {
+            var targetX = bx < pt.x ? bx + 170 : bx - 8;
+            var targetY = by + 18;
+            var midX = bx < pt.x ? (targetX + 26) : (targetX - 26);
+            m.line.setAttribute('points', pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ' ' + midX.toFixed(1) + ',' + targetY.toFixed(1) + ' ' + targetX.toFixed(1) + ',' + targetY.toFixed(1));
+            m.line.style.display = 'block';
+            m.line.style.opacity = alpha.toFixed(3);
+            var pr = 9.5 + 3 * Math.sin(t * 5);
+            m.halo.setAttribute('cx', pt.x.toFixed(1));
+            m.halo.setAttribute('cy', pt.y.toFixed(1));
+            m.halo.setAttribute('r', pr.toFixed(1));
+            m.halo.style.display = 'block';
+            m.halo.style.opacity = alpha.toFixed(3);
+            m.dot.setAttribute('cx', pt.x.toFixed(1));
+            m.dot.setAttribute('cy', pt.y.toFixed(1));
+            m.dot.style.display = 'block';
+            m.dot.style.opacity = alpha.toFixed(3);
+          }
+
+          if (gn.type === 'gauge') {
+            var pVal = interpKeyframes(gn.keyframes, t);
+            var fromV = isNum(gn.from) ? gn.from : 26.8;
+            var toV = isNum(gn.to) ? gn.to : 23.9;
+            var curV = fromV + (toV - fromV) * pVal;
+            var minV = isNum(gn.min) ? gn.min : Math.min(fromV, toV) - 3.2;
+            var maxV = isNum(gn.max) ? gn.max : Math.max(fromV, toV) + 1.8;
+            var unitStr = gn.unit || 'm';
+            var pct = clamp01((curV - minV) / Math.max(0.01, maxV - minV));
+            m.refs.num.textContent = curV.toFixed(1) + unitStr + (toV < fromV ? ' ↓' : '');
+            m.refs.fill.style.height = (pct * 100).toFixed(1) + '%';
+            m.refs.mCur.textContent = curV.toFixed(1) + unitStr;
+            m.refs.mCur.style.top = ((1 - pct) * 100).toFixed(1) + '%';
+            if (isNum(gn.threshold)) {
+              var tPct = clamp01((gn.threshold - minV) / Math.max(0.01, maxV - minV));
+              m.refs.thresh.style.top = ((1 - tPct) * 100).toFixed(1) + '%';
+              m.refs.mThresh.textContent = gn.threshold.toFixed(1) + unitStr;
+              m.refs.mThresh.style.top = ((1 - tPct) * 100).toFixed(1) + '%';
+            }
+          }
+        });
       },
     };
   }
@@ -2486,6 +3881,7 @@
       if (r && r.geojson && geoUrls.indexOf(r.geojson) < 0) geoUrls.push(r.geojson);
     });
     var fetchedGeo = {};
+    var loadedIconImgs = {};
     var nightCredit = '';
     return Promise.resolve().then(function () {
       var tasks = [];
@@ -2497,6 +3893,20 @@
           return res.json();
         }).then(function (json) { fetchedGeo[u] = json; }));
       });
+      var iconDefs = (opts.story && opts.story.icons && typeof opts.story.icons === 'object') ? opts.story.icons : null;
+      if (iconDefs && typeof root.Image === 'function') {
+        Object.keys(iconDefs).forEach(function (k) {
+          var v = iconDefs[k];
+          if (typeof v !== 'string' || /^\s*</.test(v)) return;
+          tasks.push(new Promise(function (resolve) {
+            var im = new root.Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = function () { loadedIconImgs[k] = im; resolve(); };
+            im.onerror = function () { resolve(); };
+            im.src = new URL(v, storyBase).href;
+          }));
+        });
+      }
       return Promise.all(tasks);
     }).then(function () {
       if (!needTV) return null;
@@ -2585,6 +3995,7 @@
             var shots = resolveShots(story, map, sitesById, routesById, size);
             var zoomDelta = isNum(opts.zoomDelta) ? opts.zoomDelta : 0;
             var beforeWater = regionBeforeId(map);
+            var biomeLayer = mountBiomes(map, story.biomes, story.duration, beforeWater, loadedIconImgs);
             var regions = (story.regions || []).map(function (reg) {
               return mountRegion(map, reg, resolveRegionGeoJSON(reg, fetchedGeo), story.duration, beforeWater, paper);
             });
@@ -2600,6 +4011,12 @@
             var routeMap = indexById(routes);
             var customIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
             var markers = (story.markers || []).map(function (mk) { return mountMarker(map, mk, routeMap, story.duration, mapEl, customIcons, opts.storyBase); });
+            var fxLayer = mountFx(mapEl, story.fx, lookCfg);
+            var spotlightLayer = mountSpotlights(mapEl, story.spotlights, map, story.duration);
+            var actorLayer = mountActors(map, story.actors, routeMap, story.duration, mapEl, customIcons, opts.storyBase);
+            var flowLayer = mountFlows(map, story.flows, routeMap, story.duration);
+            var territoryFxLayer = mountTerritoryFx(map, story.territoryFx, story.duration);
+            var geoNotesLayer = mountGeoNotes(mapEl, story.geoNotes, map, story.duration);
             var panorama = mountPanoramas(el, panoramas, opts.storyBase, map);
             var labels = sites.map(function (s) { return mountLabel(map, s); });
             var cards = (story.cards || []).map(function (c) { return mountCard(cardLayer, c); });
@@ -2722,8 +4139,16 @@
               });
               var panoItem = panorama.activeAt(t);
               var panoAlpha = panoItem ? panorama.alphaAt(t, panoItem) : 0;
+              var stageFade = 1 - smoothstep(Math.min(1, panoAlpha * 3));
               // 2D 路线/标记比底图更快退场：3D 叠到约 1/3 时 2D 叠加层已经没了，不会和纸景双影。
-              setOverlayFade(1 - smoothstep(Math.min(1, panoAlpha * 3)));
+              setOverlayFade(stageFade);
+              biomeLayer.render(t, stageFade);
+              fxLayer.render(t, cam, stageFade);
+              spotlightLayer.render(t, stageFade);
+              actorLayer.render(t, stageFade);
+              flowLayer.render(t, stageFade);
+              territoryFxLayer.render(t, stageFade);
+              geoNotesLayer.render(t, stageFade);
               if (eraEl) {
                 var era = eraAt(story, t);
                 if (era) { eraEl.textContent = era.label; eraEl.style.display = 'block'; }
@@ -2990,6 +4415,7 @@
     contrastRatio: contrastRatio,
     haversineKm: haversineKm,
     bearingDeg: bearingDeg,
+    actorHeadingTransform: actorHeadingTransform,
     sliceRoute: sliceRoute,
     arc: arc,
     bbox: bbox,

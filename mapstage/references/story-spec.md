@@ -237,3 +237,13 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 - 包装层默认避让可见卡片和标签，点位标签可左右翻转，区域和距离标签可移位。密集构图仍需抽帧检查，可设 `avoidLabelOverlap: false` 关闭自动调整。全景段默认淡出 overlays、bubbles，单项设 `keepInPanorama: true` 保留，全局设 `hideCardsInPanorama: false` 保留全部。
 - 分屏或悬浮口播窗未配置 pip.src 时只显示静态人物占位符和标签。提供 pip.src 后显示指定图片或视频，视频按口播时间同步，支持 Vidu 生成的本地 MP4。pip.enabled 为 false 或使用 ?pip=0 时隐藏槽位并保留原版式。完全取消口播区时用 full 版式、关闭 pip 并移除人物气泡。
 - 在每句开始、中点、结束检查动作是否发生、主体是否清晰、结尾地图是否呈现该动作的结果。请对最终配置执行抽帧验证，尤其注意调整版式后的机位。
+
+## 2.5D 水彩手绘融合与动态演戏扩展 {#editorial-25d}
+
+新叙事地图片默认采用 `look.basemap: "editorial"`（暖羊皮纸 + 柔顺山影 `terrain: 0.9` + 4 层浅海光晕 + `pitch: 24°–36°`），并在 `story.json` 中组合以下可选通用段（全部纯 `t` 函数、逐帧确定）：
+
+- **`story.icons` + `biomes[]`（地表内嵌水彩生态层）**：复用常驻通用库 `mapstage/tuner/assets/sprites-25d/*.png`（或由 `runtime/sourcing/seedream_atlas.py` 在 `≤ 261 万像素`、`≤ ¥1.00/片` 红线下按旁白语义增补的专属水彩图集）。`biomes[]` 在离屏 Canvas 上按画布 `y` 从远到近深度排序绘制，默认插入 MapLibre `vl-water` 之前（`aboveWater: true` 时铺在水面之上，用于嵌水船闸），自动被真实海岸线裁切并与羊皮纸共享纤维肌理，杜绝贴纸感。
+- **`actors[]`（按旁白演戏的动态实体）**：支持 `motion.mode: "glide" | "race" | "queue" | "brake"`、动态尾迹 `wake`、随行里程标 `badge`。**朝向硬规则**：一切会动的内容（含 `actors[]` 与沿 `route` 移动的 `markers[]`）在移动时头部必须朝向屏幕实际运动方向 `(dx, dy)`；2.5D 立面/轴测精灵设 `"isoFlip": true`（可选 `"naturalAngle": -28`），向左行进自动水平镜像并随移动方向适度倾斜（始终直立不倒扣）；纯俯视精灵设 `"isoFlip": false` 做 360° 对齐。
+- **`geoNotes[]`（长在地理坐标上的数据标注）**：支持 `type: "gauge"`（磨砂玻璃管实时水位/指标柱 + 安全红线 + 细白引出折线）、`type: "stat"`（海面无黑框大字统计）与 `type: "tag"`。
+- **`regions[].states[].extrude` / `flows[]` / `spotlights[]` / `territoryFx[]` / `fx`**：支持国家/区域 2.5D 台座拔起、沿路线流动的金色资金/物流粒子、区域聚光灯、裂变高亮线与经纬网/云影/暗角大气层。
+- **语义与真实感红线**：所有新增或摆上地图的水彩物件必须严格符合当前旁白语义、年代与地貌，并且画得像；生成九宫格原图须先高分辨率目检通过后再切片接入。
