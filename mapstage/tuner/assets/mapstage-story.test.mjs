@@ -424,6 +424,15 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   const hTopDown = M.actorHeadingTransform(0, 10, { isoFlip: false });
   assert.equal(Math.round(hTopDown.rotateDeg), 90, 'top-down south motion points +90°');
 
+  // biomes[] 与 actors[] 硬校验：拦截缺失 sprite / icon / route
+  const badBiome = clone(fxStory);
+  badBiome.biomes = [{ id: 'bm1', t0: 0, t1: 10, bounds: [100, 30, 110, 40], items: [{ kind: 'sprite', sprite: 'missing_hill', lngLat: [105, 35] }] }];
+  rejects(badBiome, /missing_hill/);
+  const badActor = clone(fxStory);
+  badActor.actors = [{ id: 'ac1', t0: 0, t1: 10, route: 'no_such_route', icon: 'missing_ship' }];
+  rejects(badActor, /no_such_route/);
+  rejects(badActor, /missing_ship/);
+
   // 全部 7 个对标竖屏示例 story.json（含完整 8 章节西伯利亚）全部通过 schema 与 validateStory
   for (const name of [
     'story-ningxia-history.json',

@@ -31,8 +31,12 @@
   <script src="studio/assets/map-fx.js"></script>
   <script src="studio/assets/mapstage-story.js"></script>
   <script src="studio/assets/mapstage-pack.js"></script>
+  <script type="module">
+    window.__paperPiecesReady = import('./studio/assets/mapstage-paper-pieces.mjs').catch(() => null);
+  </script>
   <script>
     (async function boot() {
+      if (window.__paperPiecesReady) await window.__paperPiecesReady;
       var q = new URLSearchParams(location.search);
       var stageEl = document.getElementById('stage');
       var mapBox = document.getElementById('map-box');

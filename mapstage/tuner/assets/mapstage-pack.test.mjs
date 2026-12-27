@@ -884,6 +884,16 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   }, { duration: 20 });
   assert.ok(freezeGateErrs.some(e => e.includes('闪现底图')), '必须拦住全屏开场 t0=0.25 闪底图');
   assert.ok(freezeGateErrs.some(e => e.includes('尾帧将静止')), '必须拦住 clip 时长超帧数导致尾帧静止');
+
+  // editorial 2.5D 地图硬门禁：自动禁止 layout="frame" 遮挡地图 & 拦截缺 biomes[] 的光秃裸图
+  const edGateErrs = Pack.productionGates({
+    version: 1, id: 'ed-gate-test', duration: 20, layout: 'split',
+    media: [
+      { id: 'bad-frame', kind: 'photo', src: 'a.jpg', t0: 2, t1: 8, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
+    ],
+  }, { duration: 20, look: { basemap: 'editorial' } });
+  assert.ok(edGateErrs.some(e => e.includes('layout="frame"')), 'editorial 必须默认拦截居中挡地图的 frame');
+  assert.ok(edGateErrs.some(e => e.includes('biomes[]')), 'editorial 必须拦截缺 biomes[] 的光秃裸图');
 }
 
 console.log('mapstage-pack.test ok');

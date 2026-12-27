@@ -847,6 +847,45 @@
       }
     });
 
+    // biomes[] 与 actors[] 强校验（防止拼错 sprite / icon / route 静默漏画）
+    var storyIcons = (story.icons && typeof story.icons === 'object') ? story.icons : null;
+    (story.biomes || []).forEach(function (bm, bi) {
+      var tag = 'biomes[' + ((bm && bm.id) || bi) + ']：';
+      if (!bm || typeof bm !== 'object') { errs.push(tag + '必须是对象'); return; }
+      if (!isNum(bm.t0) || !isNum(bm.t1) || bm.t0 < 0 || bm.t1 > dur || bm.t0 >= bm.t1) {
+        errs.push(tag + '时间窗必须满足 0 ≤ t0 < t1 ≤ duration');
+      }
+      if (!Array.isArray(bm.bounds) || bm.bounds.length !== 4 || !bm.bounds.every(isNum)) {
+        errs.push(tag + 'bounds 必须是 [wLng, sLat, eLng, nLat]');
+      }
+      if (!Array.isArray(bm.items) || !bm.items.length) {
+        errs.push(tag + 'items 不能为空');
+      } else {
+        bm.items.forEach(function (it, ii) {
+          if (!it || !isLngLat(it.lngLat)) errs.push(tag + 'items[' + ii + '] 缺有效 lngLat');
+          if (it && it.kind === 'sprite' && (!it.sprite || !(storyIcons && storyIcons[it.sprite]))) {
+            errs.push(tag + 'items[' + ii + '].sprite 引用了不存在的 story.icons（' + (it.sprite || '') + '）');
+          }
+        });
+      }
+    });
+
+    (story.actors || []).forEach(function (ac, ai) {
+      var tag = 'actors[' + ((ac && ac.id) || ai) + ']：';
+      if (!ac || typeof ac !== 'object') { errs.push(tag + '必须是对象'); return; }
+      if (!isNum(ac.t0) || !isNum(ac.t1) || ac.t0 < 0 || ac.t1 > dur || ac.t0 >= ac.t1) {
+        errs.push(tag + '时间窗必须满足 0 ≤ t0 < t1 ≤ duration');
+      }
+      if (ac.route) {
+        if (!routeIds[ac.route]) errs.push(tag + 'route 引用了不存在的路线 ' + ac.route);
+      } else if (!Array.isArray(ac.coords) || ac.coords.length < 2 || !ac.coords.every(isLngLat)) {
+        errs.push(tag + '必须提供有效 route 或 coords（至少 2 个坐标点）');
+      }
+      if (ac.icon && SPRITE_ICONS.indexOf(ac.icon) < 0 && !(storyIcons && storyIcons[ac.icon])) {
+        errs.push(tag + 'icon 不认识（' + ac.icon + '）');
+      }
+    });
+
     // hold 不越段：当角色上限为默认（primary=1 / reaction≤2 且未放宽 limits）时，后一段 draw 开始前前一段必须已收
     var lim = effectiveLimits(story);
     ['primary', 'reaction'].forEach(function (role) {
@@ -3382,6 +3421,8 @@
 
     return {
       render: function (t, fade) {
+        var mw = mapEl.clientWidth || 1080;
+        var scA = Math.max(0.45, Math.min(1.5, mw / 1080));
         mounts.forEach(function (m) {
           var a = m.a;
           var on = fade > 0.05 && t >= a.t0 && (t < a.t1 || (t === duration && a.t1 === duration));
@@ -3416,7 +3457,7 @@
               u.wrap.style.opacity = alpha.toFixed(3);
               u.wrap.style.left = pt.x.toFixed(1) + 'px';
               u.wrap.style.top = pt.y.toFixed(1) + 'px';
-              u.wrap.style.transform = 'translate(-50%,-50%)';
+              u.wrap.style.transform = 'translate(-50%,-50%) scale(' + scA.toFixed(4) + ')';
               if (a.heading === false && !a.isoFlip) {
                 u.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + sway).toFixed(1) + 'deg)';
               } else {
@@ -3442,7 +3483,7 @@
             u0.wrap.style.opacity = alpha.toFixed(3);
             u0.wrap.style.left = pt1.x.toFixed(1) + 'px';
             u0.wrap.style.top = pt1.y.toFixed(1) + 'px';
-            u0.wrap.style.transform = 'translate(-50%,-50%)';
+            u0.wrap.style.transform = 'translate(-50%,-50%) scale(' + scA.toFixed(4) + ')';
             if (a.heading === false && !a.isoFlip) {
               u0.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + rock).toFixed(1) + 'deg)';
             } else {
@@ -3453,8 +3494,15 @@
                 sway: a.isoFlip ? rock * 0.45 : rock,
               }).css;
             }
-            if (u0.badgeEl && a.badge && isNum(a.badge.at)) {
-              u0.badgeEl.style.display = t >= a.badge.at ? 'block' : 'none';
+            if (u0.badgeEl) {
+              var showB = !(a.badge && isNum(a.badge.at)) || t >= a.badge.at;
+              u0.badgeEl.style.display = showB ? 'block' : 'none';
+              if (showB) {
+                var padEdge = 68 * scA;
+                if (pt1.x > mw - padEdge) u0.badgeEl.style.transform = 'translateX(-88%)';
+                else if (pt1.x < padEdge) u0.badgeEl.style.transform = 'translateX(-12%)';
+                else u0.badgeEl.style.transform = 'translateX(-50%)';
+              }
             }
             if (m.wakeId && map.getSource(m.wakeId)) {
               var lenPct = isNum(a.wake.lenPct) ? a.wake.lenPct : 0.22;
@@ -3688,6 +3736,7 @@
       render: function (t, fade) {
         var w = mapEl.clientWidth || 1080;
         var h = mapEl.clientHeight || 1190;
+        var sc = Math.max(0.45, Math.min(1.5, w / 1080));
         mounts.forEach(function (m) {
           var gn = m.gn;
           var on = fade > 0.05 && t >= gn.t0 && (t < gn.t1 || (t === duration && gn.t1 === duration));
@@ -3703,21 +3752,24 @@
           var alpha = aIn * aOut * fade;
           var pt = gn.anchor && typeof map.project === 'function' ? map.project(gn.anchor) : { x: w * 0.5, y: h * 0.5 };
           var off = Array.isArray(gn.offset) ? gn.offset : [120, -90];
-          var bx = Math.max(24, Math.min(w - 220, pt.x + off[0]));
-          var by = Math.max(88, Math.min(h - 210, pt.y + off[1]));
+          var bx = Math.max(24 * sc, Math.min(w - 220 * sc, pt.x + off[0] * sc));
+          var by = Math.max(88 * sc, Math.min(h - 210 * sc, pt.y + off[1] * sc));
           m.box.style.display = gn.type === 'gauge' ? 'flex' : 'block';
           m.box.style.opacity = alpha.toFixed(3);
           m.box.style.left = bx.toFixed(1) + 'px';
           m.box.style.top = by.toFixed(1) + 'px';
+          m.box.style.transformOrigin = 'top left';
+          m.box.style.transform = 'scale(' + sc.toFixed(4) + ')';
 
           if (gn.leader !== false) {
-            var targetX = bx < pt.x ? bx + 170 : bx - 8;
-            var targetY = by + 18;
-            var midX = bx < pt.x ? (targetX + 26) : (targetX - 26);
+            var targetX = bx < pt.x ? bx + 170 * sc : bx - 8 * sc;
+            var targetY = by + 18 * sc;
+            var midX = bx < pt.x ? (targetX + 26 * sc) : (targetX - 26 * sc);
             m.line.setAttribute('points', pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ' ' + midX.toFixed(1) + ',' + targetY.toFixed(1) + ' ' + targetX.toFixed(1) + ',' + targetY.toFixed(1));
+            m.line.setAttribute('stroke-width', (2 * sc).toFixed(2));
             m.line.style.display = 'block';
             m.line.style.opacity = alpha.toFixed(3);
-            var pr = 9.5 + 3 * Math.sin(t * 5);
+            var pr = (9.5 + 3 * Math.sin(t * 5)) * sc;
             m.halo.setAttribute('cx', pt.x.toFixed(1));
             m.halo.setAttribute('cy', pt.y.toFixed(1));
             m.halo.setAttribute('r', pr.toFixed(1));
@@ -3725,6 +3777,7 @@
             m.halo.style.opacity = alpha.toFixed(3);
             m.dot.setAttribute('cx', pt.x.toFixed(1));
             m.dot.setAttribute('cy', pt.y.toFixed(1));
+            m.dot.setAttribute('r', (5.2 * sc).toFixed(2));
             m.dot.style.display = 'block';
             m.dot.style.opacity = alpha.toFixed(3);
           }

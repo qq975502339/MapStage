@@ -816,6 +816,20 @@
       });
     }
 
+    // 2.5D 手绘水彩地图（look.basemap === 'editorial'）硬门禁：默认强制零遮挡与地表生态非空（不靠 AI 自觉）
+    if (story.look && story.look.basemap === 'editorial') {
+      if (!(pack.mediaPolicy && pack.mediaPolicy.allowFrameOverMap)) {
+        media.forEach(function (m, mi) {
+          if ((m.layout || 'frame') === 'frame') {
+            errs.push('media[' + (m.id || mi) + ']：editorial 2.5D 地图禁止使用居中遮挡地图的 layout="frame"（请改用空白角 inset、底部 dock 或全屏 full）');
+          }
+        });
+      }
+      if (!Array.isArray(story.biomes) || !story.biomes.length) {
+        errs.push('editorial 2.5D 地图缺少 biomes[] 地表水彩生态层（请铺设 sprites-25d 山脉/植被/地貌，禁止光秃秃裸底图）');
+      }
+    }
+
     if (dur >= 180) {
       var mins = dur / 60;
       var minCalls = Math.round(mins * 2.5);
@@ -887,6 +901,8 @@
 
       var sPanos = Array.isArray(story.panoramas) ? story.panoramas : [];
       var sCards = Array.isArray(story.cards) ? story.cards : [];
+      var sActors = Array.isArray(story.actors) ? story.actors : [];
+      var sGeoNotes = Array.isArray(story.geoNotes) ? story.geoNotes : [];
       function hasContentAt(t) {
         if (sPanos.some(function (p) { return p && isNum(p.t0) && isNum(p.t1) && t >= p.t0 && t <= p.t1; })) return true;
         if (media.some(function (m) { return t >= m.t0 && t <= m.t1; })) return true;
@@ -894,6 +910,8 @@
         if (ovs.some(function (o) { return o && isNum(o.t0) && isNum(o.t1) && t >= o.t0 && t <= o.t1; })) return true;
         if (bubs.some(function (b) { return b && isNum(b.t0) && isNum(b.t1) && t >= b.t0 && t <= b.t1; })) return true;
         if (sMarkers.some(function (mk) { return mk && isNum(mk.t0) && isNum(mk.t1) && t >= mk.t0 && t <= mk.t1; })) return true;
+        if (sActors.some(function (ac) { return ac && isNum(ac.t0) && isNum(ac.t1) && t >= ac.t0 && t <= ac.t1; })) return true;
+        if (sGeoNotes.some(function (gn) { return gn && isNum(gn.t0) && isNum(gn.t1) && t >= gn.t0 && t <= gn.t1; })) return true;
         if (sCards.some(function (cd) { return cd && isNum(cd.t0) && isNum(cd.t1) && t >= cd.t0 && t <= cd.t1; })) return true;
         if (sRoutes.some(function (r) {
           return r && Array.isArray(r.draw) && isNum(r.draw[0]) && isNum(r.draw[1]) && t >= r.draw[0] && t <= r.draw[1];
@@ -1245,7 +1263,7 @@
         else seenMedia[m.id] = true;
         if (MEDIA_KINDS.indexOf(m.kind) < 0) errs.push(tag + '：kind 只能是 clip / photo / doc');
         if (typeof m.src !== 'string' || !m.src) errs.push(tag + '：缺 src');
-        if (MEDIA_LAYOUTS.indexOf(m.layout) < 0) errs.push(tag + '：layout 只能是 frame / full / backdrop / pip');
+        if (MEDIA_LAYOUTS.indexOf(m.layout) < 0) errs.push(tag + '：layout 只能是 frame / full / backdrop / pip / inset / dock');
         if (m.transition != null && MEDIA_TRANSITIONS.indexOf(m.transition) < 0) errs.push(tag + '：transition 只能是 fade / cut');
         if (!isNum(m.t0) || !isNum(m.t1) || m.t0 < 0 || m.t1 <= m.t0 || (isNum(dur) && m.t1 > dur)) {
           errs.push(tag + '：t0/t1 不合法');
@@ -1638,17 +1656,19 @@
     'background:rgba(36,28,20,.92);border-left:0;border:calc(var(--mp-u)*1.2) solid rgba(235,194,92,.65);border-radius:calc(var(--mp-u)*5);' +
     'padding:calc(var(--mp-u)*4) calc(var(--mp-u)*14);font-size:calc(var(--mp-u)*19);color:#ffe494;white-space:nowrap}' +
     '.mp-media[data-layout=inset] .mp-media-credit{display:none}' +
-    // 3档A：底部 38% 停靠实拍/档案 dock（原生 16:9 横屏不裁切 + 细金分隔线 + 底部平台安全留白，上 62% 地图 0 遮挡）
+    // 3档A：底部 38% 停靠实拍/档案 dock（满幅居中铺满整个底部槽位，彻底消除下方多余黑空边；上 62% 地图 0 遮挡）
     '.mp-media[data-layout=dock]{left:0;right:0;top:var(--mp-split-top,62%);bottom:0;z-index:5;' +
     'background:linear-gradient(180deg,#1a1612 0%,#120f0c 100%);' +
     'border-top:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);' +
-    'padding-bottom:calc(var(--mp-safe-b,0px) + var(--mp-u)*110);box-shadow:0 calc(var(--mp-u)*-8) calc(var(--mp-u)*24) rgba(0,0,0,.45)}' +
-    '.mp-media[data-layout=dock] .mp-media-label{left:calc(var(--mp-u)*20);top:calc(var(--mp-u)*16);border-radius:calc(var(--mp-u)*5);' +
+    'padding:0;box-shadow:0 calc(var(--mp-u)*-8) calc(var(--mp-u)*24) rgba(0,0,0,.45)}' +
+    '.mp-media[data-layout=dock] .mp-media-stage{width:100%;height:100%;display:flex;align-items:center;justify-content:center}' +
+    '.mp-media[data-layout=dock] .mp-media-label{left:calc(var(--mp-u)*20);top:calc(var(--mp-u)*22);border-radius:calc(var(--mp-u)*5);' +
     'background:rgba(24,18,13,.84);font-size:calc(var(--mp-u)*20);padding:calc(var(--mp-u)*5) calc(var(--mp-u)*14)}' +
-    // 3档B：底部 38% 重型版式组件 dock（宽敞暖纸大字卡片，彻底告别挤在地图上字看不清）
+    '.mp-media[data-layout=dock] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-u)*14);border-radius:calc(var(--mp-u)*4)}' +
+    // 3档B：底部 38% 重型版式组件 dock（在整个底部 38% 槽位内垂直水平双居中，消除底部大片留黑）
     '.mp-ov[data-slot=dock]{left:calc(var(--mp-u)*32)!important;right:calc(var(--mp-u)*32)!important;width:auto!important;' +
-    'top:calc(var(--mp-split-top,62%) + var(--mp-u)*64)!important;bottom:auto!important;' +
-    'transform:none!important;z-index:6;border-radius:calc(var(--mp-u)*16)!important;' +
+    'top:calc(var(--mp-split-top,62%) + (100% - var(--mp-split-top,62%)) * 0.5 + var(--mp-u)*8)!important;bottom:auto!important;' +
+    'transform:translateY(-50%)!important;z-index:6;border-radius:calc(var(--mp-u)*16)!important;' +
     'background:linear-gradient(180deg,#f7efdd 0%,#ece0c4 100%)!important;color:#241b12!important;' +
     'border:calc(var(--mp-u)*2.5) solid #d6a948!important;box-shadow:0 calc(var(--mp-u)*14) calc(var(--mp-u)*36) rgba(0,0,0,.48)!important;' +
     'padding:calc(var(--mp-u)*28) calc(var(--mp-u)*24)!important}' +
