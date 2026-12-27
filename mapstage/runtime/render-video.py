@@ -147,6 +147,7 @@ def main():
     ap.add_argument("--from", dest="t_from", type=float, default=0.0)
     ap.add_argument("--to", dest="t_to", type=float, default=None)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--skip-gates", action="store_true", help="跳过起渲前硬质量门禁（仅调试短片段用，正式成片严禁跳过）")
     # 内部子进程分片参数（由主进程 --shards 自动传入）
     ap.add_argument("--_shard-idx", dest="shard_idx", type=int, default=-1, help=argparse.SUPPRESS)
     ap.add_argument("--_frame-start", dest="frame_start", type=int, default=None, help=argparse.SUPPRESS)
@@ -215,6 +216,27 @@ def main():
         res_av = subprocess.run(cmd_av)
         if res_av.returncode != 0:
             raise RuntimeError("build-avatar.py Vidu S3 数字人生成失败")
+
+    # ── 起渲前硬质量门禁（不靠 AI 自觉：自动跑 check-rhythm 硬门禁 + check-sync 音画对位）──
+    is_child_pre = args.shard_idx >= 0 and args.frame_start is not None and args.frame_end is not None
+    if not is_child_pre and args.pack and not args.skip_gates:
+        def _resolve_local(rel):
+            for base in (REPO, REPO / "mapstage" / "site"):
+                cand = (base / rel.lstrip("/")).resolve()
+                if cand.exists():
+                    return cand
+            return None
+        story_fs = _resolve_local(args.story)
+        pack_fs = _resolve_local(args.pack)
+        if story_fs and pack_fs:
+            for label, cmd_g in [
+                ("check-rhythm(硬门禁)", ["node", str(REPO / "mapstage" / "runtime" / "check-rhythm.mjs"), str(pack_fs), "--story", str(story_fs), "--allow-warnings"]),
+                ("check-sync(音画地理对位)", ["node", str(REPO / "mapstage" / "runtime" / "check-sync.mjs"), str(pack_fs), "--story", str(story_fs)]),
+            ]:
+                r_g = subprocess.run(cmd_g, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if r_g.returncode != 0:
+                    raise RuntimeError(f"起渲硬门禁拦截 [{label}] 未通过，拒绝渲染！\n{r_g.stdout}\n{r_g.stderr}")
+            print("[gates] hard production gates + audio-visual sync OK", flush=True)
 
     base_url, server_proc = ensure_server(args.port)
     if args.pack:

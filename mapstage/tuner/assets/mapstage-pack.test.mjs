@@ -844,6 +844,34 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   const spPano = Pack.presenterSpecAt(splitInPano, 5, { width: 720, height: 1280, panoramaActive: true });
   assert.equal(spPano.mode, 'pip');
   assert.equal(spPano.shape, 'circle');
+
+  // 硬质量门禁：未知顶层字段（如误写 titles）与长片满配下限 / 3D fade / 裸图空档必须被硬拦截
+  const badKeyErrs = Pack.lintPack({ version: 1, id: 'bad-key', duration: 20, titles: [{ t0: 0, t1: 5, text: '误写' }] });
+  assert.ok(badKeyErrs.some(e => e.includes('"titles"')), 'lintPack 必须拦截未知顶层字段 titles');
+
+  const lazyLongPack = {
+    version: 1, id: 'lazy-long', duration: 360, layout: 'split',
+    captions: [{ t0: 100, t1: 112, text: '正在讲3D全景高潮。' }],
+    callouts: [],
+    overlays: [{ id: 'o1', kind: 'fact', t0: 5, t1: 12, stat: '1' }],
+    media: [],
+    pip: { enabled: true, morph: false, shots: [{ t0: 0, t1: 100, mode: 'split' }, { t0: 100, t1: 360, mode: 'pip', shape: 'circle' }] },
+  };
+  const lazyLongStory = {
+    duration: 360,
+    markers: [],
+    routes: [],
+    panoramas: [{ id: 'p1', src: 'p.html', t0: 100, t1: 108, fade: 1.1 }],
+  };
+  const gateErrs = Pack.productionGates(lazyLongPack, lazyLongStory);
+  assert.ok(gateErrs.some(e => e.includes('fade=1.10s')), '必须拦住过大的 3D fade');
+  assert.ok(gateErrs.some(e => e.includes('提前结束')), '必须拦住 3D 截断旁白');
+  assert.ok(gateErrs.some(e => e.includes('callouts')), '必须拦住长片大标题不足');
+  assert.ok(gateErrs.some(e => e.includes('markers')), '必须拦住长片 2D 精灵不足');
+  assert.ok(gateErrs.some(e => e.includes('routes')), '必须拦住长片路线不足');
+  assert.ok(gateErrs.some(e => e.includes('media')), '必须拦住长片缺档案/历史资料件');
+  assert.ok(gateErrs.some(e => e.includes('widthPct')), '必须拦住 pip 缺 widthPct');
+  assert.ok(gateErrs.some(e => e.includes('裸图空档')), '必须拦住大段裸图空档');
 }
 
 console.log('mapstage-pack.test ok');

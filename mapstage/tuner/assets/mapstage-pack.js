@@ -44,6 +44,11 @@
   var MEDIA_LAYOUTS = ['frame', 'full', 'backdrop', 'pip'];
   var MEDIA_FITS = ['cover', 'contain'];
   var MEDIA_TRANSITIONS = ['fade', 'cut'];
+  var PACK_TOP_KEYS = [
+    'version', 'id', 'duration', 'layout', 'genre', 'safeArea', 'splitZoomDelta', 'splitRatio',
+    'topic', 'hideCardsInPanorama', 'avoidLabelOverlap', 'hideStoryCards', 'banner', 'callouts',
+    'captions', 'chapters', 'overlays', 'avatars', 'bubbles', 'pip', 'media',
+  ];
 
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
   function easeOutCubic(x) { var c = clamp01(x); return 1 - Math.pow(1 - c, 3); }
@@ -746,9 +751,121 @@
     return issues;
   }
 
+  // 硬质量门禁（不靠 AI 自觉，直接拦截残次品：3D 退场/旁白对齐、≥180s 长片满配下限、裸图空档）
+  function productionGates(pack, story) {
+    var errs = [];
+    if (!pack || typeof pack !== 'object' || !story || typeof story !== 'object') return errs;
+    var dur = isNum(pack.duration) ? pack.duration : (isNum(story.duration) ? story.duration : 0);
+    var shots = pipShotsOf(pack);
+    var caps = Array.isArray(pack.captions) ? pack.captions : [];
+    var calls = Array.isArray(pack.callouts) ? pack.callouts : [];
+    var ovs = Array.isArray(pack.overlays) ? pack.overlays : [];
+    var bubs = Array.isArray(pack.bubbles) ? pack.bubbles : [];
+    var media = (Array.isArray(pack.media) ? pack.media : [])
+      .filter(function (m) { return m && isNum(m.t0) && isNum(m.t1) && m.t1 > m.t0; });
+
+    if (Array.isArray(story.panoramas) && story.panoramas.length) {
+      story.panoramas.forEach(function (p, pi) {
+        if (!p || !isNum(p.t0) || !isNum(p.t1)) return;
+        var pTag = 'panoramas[' + (p.id || pi) + ']';
+        var pFade = isNum(p.fade) ? p.fade : 0.55;
+        if (pFade > 0.7 + 1e-6) {
+          errs.push(pTag + ' 的 fade=' + pFade.toFixed(2) + 's 过大（硬上限 0.70s，避免 3D 提前淡出露空白底图）');
+        }
+        var cutCap = caps.find(function (c) {
+          return isNum(c.t0) && isNum(c.t1) && c.t0 >= p.t0 - 0.1 && c.t0 < p.t1 - 0.3 && c.t1 > p.t1 + 0.6;
+        });
+        if (cutCap) {
+          errs.push(pTag + ' 在 ' + p.t1.toFixed(1) + 's 提前结束，截断正在讲解 3D 的旁白（' + cutCap.t0.toFixed(1) + '–' + cutCap.t1.toFixed(1) + 's）');
+        }
+      });
+    }
+
+    if (dur >= 180) {
+      var mins = dur / 60;
+      var minCalls = Math.round(mins * 2.5);
+      var minMarkers = Math.round(mins * 7.5);
+      var minRoutes = Math.round(mins * 3.0);
+      var minOvs = Math.round(mins * 2.2);
+      var sMarkers = Array.isArray(story.markers) ? story.markers : [];
+      var sRoutes = Array.isArray(story.routes) ? story.routes : [];
+      if (calls.length < minCalls) {
+        errs.push('长片大标题/红章不足：callouts 仅 ' + calls.length + ' 条（' + mins.toFixed(1) + ' 分钟硬下限 ' + minCalls + ' 条，严禁错写成 titles）');
+      }
+      if (sMarkers.length < minMarkers) {
+        errs.push('长片 2D 演绎精灵不足：story.markers 仅 ' + sMarkers.length + ' 个（硬下限 ' + minMarkers + ' 个）');
+      }
+      if (sRoutes.length < minRoutes) {
+        errs.push('长片动态路线不足：story.routes 仅 ' + sRoutes.length + ' 条（硬下限 ' + minRoutes + ' 条）');
+      }
+      if (ovs.length < minOvs) {
+        errs.push('长片图文组件不足：overlays 仅 ' + ovs.length + ' 张（硬下限 ' + minOvs + ' 张）');
+      }
+      var ovKindSet = {};
+      ovs.forEach(function (o) { if (o && o.kind) ovKindSet[o.kind] = true; });
+      var ovKindCount = Object.keys(ovKindSet).length;
+      if (ovKindCount < 6) {
+        errs.push('长片图文组件种类单一：仅用了 ' + ovKindCount + ' 种 kind（硬下限 6 种，须覆盖 treaty/tree/voices/versus/newspile/share 等）');
+      }
+      if (media.length < 2) {
+        errs.push('长片缺少档案/历史资料件：media 仅 ' + media.length + ' 条（硬下限 2 条）');
+      }
+      if (pack.layout === 'split' && pack.pip && pack.pip.enabled) {
+        if (pack.pip.morph === false) {
+          errs.push('长片 split 模式须开启 pip.morph: true 以实现平滑切屏变形');
+        }
+        if (shots.length < 3) {
+          errs.push('长片主持人形态切换过少：pip.shots 仅 ' + shots.length + ' 段（硬下限 3 段）');
+        }
+        var noWidthPip = shots.find(function (s) { return s.mode === 'pip' && !isNum(s.widthPct); });
+        if (noWidthPip) {
+          errs.push('pip.shots 中存在 mode="pip" 未显式指定 widthPct（建议 0.22），易导致圆窗大小漂移');
+        }
+      }
+
+      var sPanos = Array.isArray(story.panoramas) ? story.panoramas : [];
+      var sCards = Array.isArray(story.cards) ? story.cards : [];
+      function hasContentAt(t) {
+        if (sPanos.some(function (p) { return p && isNum(p.t0) && isNum(p.t1) && t >= p.t0 && t <= p.t1; })) return true;
+        if (media.some(function (m) { return t >= m.t0 && t <= m.t1; })) return true;
+        if (calls.some(function (c) { return c && isNum(c.t0) && isNum(c.t1) && t >= c.t0 && t <= c.t1; })) return true;
+        if (ovs.some(function (o) { return o && isNum(o.t0) && isNum(o.t1) && t >= o.t0 && t <= o.t1; })) return true;
+        if (bubs.some(function (b) { return b && isNum(b.t0) && isNum(b.t1) && t >= b.t0 && t <= b.t1; })) return true;
+        if (sMarkers.some(function (mk) { return mk && isNum(mk.t0) && isNum(mk.t1) && t >= mk.t0 && t <= mk.t1; })) return true;
+        if (sCards.some(function (cd) { return cd && isNum(cd.t0) && isNum(cd.t1) && t >= cd.t0 && t <= cd.t1; })) return true;
+        if (sRoutes.some(function (r) {
+          return r && Array.isArray(r.draw) && isNum(r.draw[0]) && isNum(r.draw[1]) && t >= r.draw[0] && t <= r.draw[1];
+        })) return true;
+        return false;
+      }
+      var bareStart = null;
+      for (var bt = 0; bt <= dur + 1e-6; bt += 0.5) {
+        var curT = Math.min(dur, bt);
+        if (!hasContentAt(curT)) {
+          if (bareStart === null) bareStart = curT;
+        } else if (bareStart !== null) {
+          var bSpan = curT - bareStart;
+          if (bSpan > 6.5 + 1e-6) {
+            errs.push('裸图空档：' + bareStart.toFixed(1) + '–' + curT.toFixed(1) + 's 连续 ' + bSpan.toFixed(1) + ' 秒无大标题/图文卡/精灵演绎/路线绘制/档案/3D（空图风险）');
+          }
+          bareStart = null;
+        }
+      }
+      if (bareStart !== null && dur - bareStart > 6.5 + 1e-6) {
+        errs.push('裸图空档：' + bareStart.toFixed(1) + '–' + dur.toFixed(1) + 's 连续 ' + (dur - bareStart).toFixed(1) + ' 秒无大标题/图文卡/精灵演绎/路线绘制/档案/3D（空图风险）');
+      }
+    }
+    return errs;
+  }
+
   function lintPack(pack) {
     var errs = [];
     if (!pack || typeof pack !== 'object') return ['pack 必须是对象'];
+    Object.keys(pack).forEach(function (k) {
+      if (PACK_TOP_KEYS.indexOf(k) < 0) {
+        errs.push('pack 包含未定义的顶层字段 "' + k + '"（引擎会静默忽略；顶部大标题/胶囊/红章请写进 callouts[]）');
+      }
+    });
     if (pack.version !== 1) errs.push('pack.version 必须是 1');
     if (!isNum(pack.duration) || pack.duration <= 0) errs.push('pack.duration 必须是正数（秒）');
     if (pack.layout && LAYOUTS.indexOf(pack.layout) < 0) errs.push('pack.layout 只能是 full / split');
@@ -3579,6 +3696,7 @@
     pipShotsOf: pipShotsOf,
     pipRhythmIssues: pipRhythmIssues,
     rhythmIssues: rhythmIssues,
+    productionGates: productionGates,
     buildAvatarSvg: buildAvatarSvg,
     ACCENT_COLORS: ACCENT_COLORS,
     LAYOUTS: LAYOUTS,

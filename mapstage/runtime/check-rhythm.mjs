@@ -68,10 +68,13 @@ if (storyFile) {
   }
 }
 
-const errors = Pack.lintPack(pack);
+const errors = [
+  ...Pack.lintPack(pack),
+  ...(story && typeof Pack.productionGates === 'function' ? Pack.productionGates(pack, story) : []),
+];
 const warnings = Pack.rhythmIssues(pack, story);
 if (errors.length) {
-  console.log('错误（必须先修）：');
+  console.log('硬错误（必须先修，禁止起渲）：');
   errors.forEach(e => console.log('  - ' + e));
 }
 if (warnings.length) {
