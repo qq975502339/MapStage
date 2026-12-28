@@ -223,17 +223,40 @@
 
   // 当前时刻是否正有一条底部 38% 停靠（dock）实拍或重型版式组件在播；
   // 停靠时地图必须继续锁定在上 62%（保持 split 视口零跳动），主持人自动平滑升为右上圆窗！
-  function dockActiveAt(pack, t) {
+  function dockIntervalsOf(pack) {
     var dur = pack && isNum(pack.duration) ? pack.duration : Infinity;
+    var raw = [];
     var media = pack && Array.isArray(pack.media) ? pack.media : [];
     for (var i = 0; i < media.length; i++) {
       var m = media[i];
-      if (m && m.layout === 'dock' && isNum(m.t0) && isNum(m.t1) && inWindow(t, m.t0, m.t1, dur)) return m;
+      if (m && m.layout === 'dock' && isNum(m.t0) && isNum(m.t1) && m.t1 > m.t0) raw.push([m.t0, m.t1]);
     }
     var ovs = pack && Array.isArray(pack.overlays) ? pack.overlays : [];
     for (var j = 0; j < ovs.length; j++) {
       var ov = ovs[j];
-      if (ov && ov.slot === 'dock' && isNum(ov.t0) && isNum(ov.t1) && inWindow(t, ov.t0, ov.t1, dur)) return ov;
+      if (ov && ov.slot === 'dock' && isNum(ov.t0) && isNum(ov.t1) && ov.t1 > ov.t0) raw.push([ov.t0, ov.t1]);
+    }
+    if (!raw.length) return [];
+    raw.sort(function (a, b) { return a[0] - b[0]; });
+    // 桥接相邻 < 1.2s 的短缝（防止连续 dock 素材/卡片切换瞬间主持人闪回底部又弹回圆窗），片尾距结束 < 1.0s 顺延到底
+    var merged = [[raw[0][0], raw[0][1]]];
+    for (var k = 1; k < raw.length; k++) {
+      var last = merged[merged.length - 1];
+      if (raw[k][0] <= last[1] + 1.2) {
+        if (raw[k][1] > last[1]) last[1] = raw[k][1];
+      } else {
+        merged.push([raw[k][0], raw[k][1]]);
+      }
+    }
+    if (isFinite(dur) && merged[merged.length - 1][1] >= dur - 1.0) merged[merged.length - 1][1] = dur;
+    return merged;
+  }
+
+  function dockActiveAt(pack, t) {
+    var dur = pack && isNum(pack.duration) ? pack.duration : Infinity;
+    var ivs = dockIntervalsOf(pack);
+    for (var i = 0; i < ivs.length; i++) {
+      if (inWindow(t, ivs[i][0], ivs[i][1], dur)) return { t0: ivs[i][0], t1: ivs[i][1] };
     }
     return null;
   }
@@ -1662,9 +1685,9 @@
     'border-top:calc(var(--mp-u)*3) solid rgba(244,197,66,.88);' +
     'padding:0;box-shadow:0 calc(var(--mp-u)*-8) calc(var(--mp-u)*24) rgba(0,0,0,.45)}' +
     '.mp-media[data-layout=dock] .mp-media-stage{width:100%;height:100%;display:flex;align-items:center;justify-content:center}' +
-    '.mp-media[data-layout=dock] .mp-media-label{left:calc(var(--mp-u)*20);top:auto;bottom:calc(var(--mp-u)*56);border-radius:calc(var(--mp-u)*5);' +
-    'background:rgba(24,18,13,.84);font-size:calc(var(--mp-u)*20);padding:calc(var(--mp-u)*5) calc(var(--mp-u)*14)}' +
-    '.mp-media[data-layout=dock] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-u)*52);border-radius:calc(var(--mp-u)*4)}' +
+    '.mp-media[data-layout=dock] .mp-media-label{left:calc(var(--mp-u)*20);top:auto;bottom:calc(var(--mp-safe-b,0px) + var(--mp-u)*58);border-radius:calc(var(--mp-u)*5);' +
+    'background:rgba(24,18,13,.86);font-size:calc(var(--mp-u)*20);padding:calc(var(--mp-u)*5) calc(var(--mp-u)*14)}' +
+    '.mp-media[data-layout=dock] .mp-media-credit{right:calc(var(--mp-u)*16);bottom:calc(var(--mp-safe-b,0px) + var(--mp-u)*52);border-radius:calc(var(--mp-u)*4)}' +
     // 3档B：底部 38% 重型版式组件 dock（在整个底部 38% 槽位内垂直水平双居中，消除底部大片留黑）
     '.mp-ov[data-slot=dock]{left:calc(var(--mp-u)*32)!important;right:calc(var(--mp-u)*32)!important;width:auto!important;' +
     'top:calc(var(--mp-split-top,62%) + (100% - var(--mp-split-top,62%)) * 0.5 + var(--mp-u)*8)!important;bottom:auto!important;' +
@@ -1755,7 +1778,7 @@
     'font-size:calc(var(--mp-u)*22)!important;padding:calc(var(--mp-u)*6) calc(var(--mp-u)*16)!important;border-radius:calc(var(--mp-u)*6)!important}' +
     '.mp-root-active[data-pip-tr="1"] .ms-era-badge{right:auto!important;left:calc(var(--mp-u)*22)!important;top:calc(var(--mp-u)*82)!important;' +
     'background:rgba(28,22,16,.84)!important;font-size:calc(var(--mp-u)*20)!important;padding:calc(var(--mp-u)*4) calc(var(--mp-u)*14)!important}' +
-    '.mp-root-active[data-pip-tr="1"] .mp-call[data-style=headline]{top:calc(var(--mp-u)*272)!important}';
+    '.mp-root-active[data-pip-tr="1"] .mp-call[data-style=headline]{top:calc(var(--mp-u)*348)!important}';
 
   function ensureCss() {
     if (typeof document === 'undefined' || document.getElementById('ms-pack-css')) return;
@@ -3500,26 +3523,12 @@
         var dtIn = t - m.t0;
         var dtOut = mm.effSpan[1] - t;
         var useOut = !mm.hardOut && mm.effSpan[1] < pack.duration;
-        if (isFull && (!mm.hardIn || useOut)) {
-          // 电影级「实体画框推展铺满 → 缩回收拢」空间转场，告别半透明鬼影叠化
-          var opIn = mm.hardIn ? 1 : easeOutCubic(clamp01(dtIn / 0.14));
-          var opOut = useOut ? easeOutCubic(clamp01(dtOut / 0.14)) : 1;
-          var pIn = mm.hardIn ? 1 : easeOutCubic(clamp01(dtIn / 0.38));
-          var pOut = (useOut && dtOut < 0.34) ? easeOutCubic(clamp01(dtOut / 0.34)) : 1;
-          var open = Math.min(pIn, pOut);
-          mm.el.style.opacity = (opIn * opOut * cardPanoramaAlpha).toFixed(3);
-          if (open < 0.995) {
-            var sc = (0.80 + 0.20 * open).toFixed(4);
-            var rad = Math.round((1 - open) * 26);
-            var bAlpha = ((1 - open) * 0.78).toFixed(2);
-            mm.el.style.transform = 'scale(' + sc + ')';
-            mm.el.style.borderRadius = rad + 'px';
-            mm.el.style.boxShadow = '0 18px 54px rgba(0,0,0,' + ((1 - open) * 0.72).toFixed(2) + '), 0 0 0 2px rgba(244,197,66,' + bAlpha + ')';
-          } else {
-            mm.el.style.transform = '';
-            mm.el.style.borderRadius = '';
-            mm.el.style.boxShadow = '';
-          }
+        if (isFull) {
+          // 全屏实拍干脆直切（禁止进出时半透明叠化露出下方地图重影）
+          mm.el.style.opacity = cardPanoramaAlpha.toFixed(3);
+          mm.el.style.transform = '';
+          mm.el.style.borderRadius = '';
+          mm.el.style.boxShadow = '';
         } else {
           var enter = mm.hardIn ? 1 : easeOutCubic(clamp01(dtIn / 0.30));
           var exit = useOut && dtOut < 0.26 ? easeOutCubic(clamp01(dtOut / 0.26)) : 1;
@@ -3617,13 +3626,14 @@
         var specCfg = { baseLayout: layout, width: w, height: h, unit: unit, safePx: safePx, pipOverride: opts.pip, panoramaActive: panoActive };
         var curSpec = presenterSpecAt(pack, t, specCfg);
         var morphActive = false;
+        // 仅当起止都非 split（如圆窗与侧窗同在画面上）才平滑几何位移；split ↔ pip 切换改用干净原地切换，严禁大方框横穿飞过地图正中！
         if (morphEnabled && morphCuts.length) {
           for (var mi = morphCuts.length - 1; mi >= 0; mi--) {
             var tb = morphCuts[mi];
             if (t >= tb && t < tb + MORPH_DUR) {
               var prevSp = presenterSpecAt(pack, tb - 0.002, specCfg);
               var nextSp = presenterSpecAt(pack, tb + 0.002, specCfg);
-              if (prevSp && nextSp && (
+              if (prevSp && nextSp && prevSp.mode !== 'split' && nextSp.mode !== 'split' && (
                 prevSp.left !== nextSp.left || prevSp.top !== nextSp.top ||
                 prevSp.width !== nextSp.width || prevSp.height !== nextSp.height ||
                 prevSp.radius !== nextSp.radius
