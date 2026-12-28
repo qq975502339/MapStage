@@ -424,10 +424,22 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   const hTopDown = M.actorHeadingTransform(0, 10, { isoFlip: false });
   assert.equal(Math.round(hTopDown.rotateDeg), 90, 'top-down south motion points +90°');
 
-  // biomes[] 与 actors[] 硬校验：拦截缺失 sprite / icon / route
+  // biomes[] 与 actors[] 硬校验：拦截缺失 sprite / icon / route、畸形 canal、以及 3/4 轴测建筑侧转 > ±25°
   const badBiome = clone(fxStory);
   badBiome.biomes = [{ id: 'bm1', t0: 0, t1: 10, bounds: [100, 30, 110, 40], items: [{ kind: 'sprite', sprite: 'missing_hill', lngLat: [105, 35] }] }];
   rejects(badBiome, /missing_hill/);
+  const badRotBiome = clone(customIconStory);
+  badRotBiome.biomes = [{ id: 'bm-rot', t0: 0, t1: 10, bounds: [100, 30, 110, 40], items: [{ kind: 'sprite', sprite: 'rocket', lngLat: [105, 35], rot: 95 }] }];
+  rejects(badRotBiome, /严禁大角度侧转/);
+  const okTopDownBiome = clone(customIconStory);
+  okTopDownBiome.biomes = [{
+    id: 'bm-canal', t0: 0, t1: 10, bounds: [100, 30, 110, 40],
+    items: [
+      { kind: 'canal', coords: [[104, 36], [105, 37], [106, 38]], width: 0.02 },
+      { kind: 'sprite', sprite: 'rocket', lngLat: [105, 35], rot: 95, topDown: true },
+    ],
+  }];
+  assert.equal(M.validateStory(okTopDownBiome).ok, true, 'canal + topDown rotated sprite passes validateStory');
   const badActor = clone(fxStory);
   badActor.actors = [{ id: 'ac1', t0: 0, t1: 10, route: 'no_such_route', icon: 'missing_ship' }];
   rejects(badActor, /no_such_route/);

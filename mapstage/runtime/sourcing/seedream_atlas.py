@@ -320,7 +320,9 @@ def main():
     ap.add_argument("--size", default="1536x1536", help="WxH with W*H <= 2,610,000")
     ap.add_argument("--ref", default=None, help="optional style reference image path")
     ap.add_argument("--max-budget-cny", type=float, default=1.00)
-    ap.add_argument("--slice-names", default=None, help="comma-separated 9 names for 3x3 grid")
+    ap.add_argument("--slice-names", default=None, help="comma-separated names for grid")
+    ap.add_argument("--rows", type=int, default=3)
+    ap.add_argument("--cols", type=int, default=3)
     ap.add_argument("--clean-names", default="", help="comma-separated names using crisp mode")
     args = ap.parse_args()
 
@@ -343,7 +345,7 @@ def main():
         names = [s.strip() for s in args.slice_names.split(",") if s.strip()]
         clean_set = {s.strip() for s in args.clean_names.split(",") if s.strip()}
         modes = {n: ("clean" if n in clean_set else "parchment") for n in names}
-        slice_grid(sheet_path, out_dir / "sprites", names, rows=3, cols=3, modes=modes)
+        slice_grid(sheet_path, out_dir / "sprites", names, rows=args.rows, cols=args.cols, modes=modes)
 
 
 if __name__ == "__main__":

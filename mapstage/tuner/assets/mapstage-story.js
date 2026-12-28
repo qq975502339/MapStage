@@ -862,9 +862,18 @@
         errs.push(tag + 'items 不能为空');
       } else {
         bm.items.forEach(function (it, ii) {
-          if (!it || !isLngLat(it.lngLat)) errs.push(tag + 'items[' + ii + '] 缺有效 lngLat');
+          if (it && it.kind === 'canal') {
+            if (!Array.isArray(it.coords) || it.coords.length < 2 || !it.coords.every(isLngLat)) {
+              errs.push(tag + 'items[' + ii + '] canal 缺有效 coords（至少 2 个坐标点）');
+            }
+          } else if (!it || !isLngLat(it.lngLat)) {
+            errs.push(tag + 'items[' + ii + '] 缺有效 lngLat');
+          }
           if (it && it.kind === 'sprite' && (!it.sprite || !(storyIcons && storyIcons[it.sprite]))) {
             errs.push(tag + 'items[' + ii + '].sprite 引用了不存在的 story.icons（' + (it.sprite || '') + '）');
+          }
+          if (it && it.kind === 'sprite' && isNum(it.rot) && Math.abs(it.rot) > 25 && !it.topDown) {
+            errs.push(tag + 'items[' + ii + '] 3/4 轴测精灵严禁大角度侧转（rot=' + it.rot + '° 超出 ±25° 会破坏立体透视；请按地图走向出图以 rot:0/flipX 贴图，确属纯正俯视才设 topDown:true）');
           }
         });
       }
@@ -1572,22 +1581,32 @@
           {
             id: 'ms-ed-shore-outer', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
             layout: { 'line-join': 'round' },
-            paint: { 'line-color': '#62b0c6', 'line-width': 16, 'line-opacity': 0.36, 'line-blur': 11 },
+            paint: {
+              'line-color': '#62b0c6',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 3, 14, 7, 10, 9.5, 3.5],
+              'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.34, 7, 0.24, 9.5, 0.08],
+              'line-blur': ['interpolate', ['linear'], ['zoom'], 3, 10, 9.5, 3],
+            },
           },
           {
             id: 'ms-ed-shore-inner', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
             layout: { 'line-join': 'round' },
-            paint: { 'line-color': '#9dd7e3', 'line-width': 4.5, 'line-opacity': 0.44, 'line-blur': 2.6 },
+            paint: {
+              'line-color': '#9dd7e3',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 3, 4.2, 7, 3.0, 9.5, 1.4],
+              'line-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.42, 7, 0.28, 9.5, 0.12],
+              'line-blur': ['interpolate', ['linear'], ['zoom'], 3, 2.4, 9.5, 0.8],
+            },
           },
           {
             id: 'ms-ed-shore-rim', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
             layout: { 'line-join': 'round' },
-            paint: { 'line-color': '#f5ecd6', 'line-width': 1.1, 'line-opacity': 0.58 },
+            paint: { 'line-color': '#f5ecd6', 'line-width': 1.2, 'line-opacity': 0.72 },
           },
           {
             id: 'ms-ed-shore-ink', type: 'line', source: 'openmaptiles', 'source-layer': 'water',
             layout: { 'line-join': 'round' },
-            paint: { 'line-color': '#7d6442', 'line-width': 0.85, 'line-opacity': 0.48 },
+            paint: { 'line-color': '#7d6442', 'line-width': 0.9, 'line-opacity': 0.56 },
           });
       }
     }
@@ -2942,6 +2961,53 @@
         ctx.restore();
       }
 
+      function paintCanal(coords, wPx, opts) {
+        if (!Array.isArray(coords) || coords.length < 2) return;
+        opts = opts || {};
+        var pts = coords.map(toPx);
+        function trace() {
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (var i = 1; i < pts.length; i++) {
+            var p0 = pts[i - 1], p1 = pts[i];
+            if (i < pts.length - 1) {
+              var mx = (p0[0] + p1[0]) * 0.5, my = (p0[1] + p1[1]) * 0.5;
+              ctx.quadraticCurveTo(p0[0], p0[1], mx, my);
+            } else {
+              ctx.lineTo(p1[0], p1[1]);
+            }
+          }
+        }
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        // 1. 外侧开挖土堤/浅沙岸坡
+        trace();
+        ctx.strokeStyle = opts.bankColor || 'rgba(232,212,168,0.88)';
+        ctx.lineWidth = wPx * 1.95;
+        ctx.stroke();
+        // 2. 切岸阴影边（让运河像真正从陆地里挖下去的深槽）
+        trace();
+        ctx.strokeStyle = opts.edgeColor || 'rgba(118,92,56,0.72)';
+        ctx.lineWidth = wPx * 1.24;
+        ctx.stroke();
+        // 3. 奶油纸切岸高光线
+        trace();
+        ctx.strokeStyle = 'rgba(247,238,214,0.85)';
+        ctx.lineWidth = wPx * 1.12;
+        ctx.stroke();
+        // 4. 运河主水体（与加通湖/海洋一致的青蓝水彩）
+        trace();
+        ctx.strokeStyle = opts.waterColor || '#4697b8';
+        ctx.lineWidth = wPx;
+        ctx.stroke();
+        // 5. 水心浅青高光波带
+        trace();
+        ctx.strokeStyle = opts.sheenColor || 'rgba(136,206,228,0.58)';
+        ctx.lineWidth = wPx * 0.44;
+        ctx.stroke();
+        ctx.restore();
+      }
       function stampIconImg(img, x, y, drawW, opts) {
         if (!img || !img.naturalWidth || !img.naturalHeight) return;
         opts = opts || {};
@@ -2979,9 +3045,18 @@
           { leaf: '#567836', inner: '#95ae5e', flower: '#f0dfae' },
           { leaf: '#6e8f48', inner: '#b0c474', flower: '#f7eccb' },
         ];
+        var canalPieces = [];
         var standing = [];
         var flatPieces = [];
         bm.items.forEach(function (it, idx) {
+          if (it && it.kind === 'canal' && Array.isArray(it.coords)) {
+            canalPieces.push({
+              draw: function () {
+                paintCanal(it.coords, (it.width || 0.018) * cw, it);
+              },
+            });
+            return;
+          }
           var pt = toPx(it.lngLat);
           var rPx = (it.r || 0.04) * cw;
           var baseSeed = (bi + 1) * 1000 + idx * 37 + 11;
@@ -3115,6 +3190,7 @@
             });
           }
         });
+        canalPieces.forEach(function (cp) { cp.draw(); });
         standing.sort(function (a, b) { return a.y - b.y; });
         standing.forEach(function (s) { s.draw(); });
         flatPieces.forEach(function (f) { f.draw(); });
