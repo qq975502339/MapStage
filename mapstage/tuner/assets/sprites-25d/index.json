@@ -92,6 +92,51 @@
       "file": "ship_steam_1914.png",
       "w": 447,
       "h": 304
+    },
+    "citadel_gate": {
+      "file": "citadel_gate.png",
+      "w": 465,
+      "h": 334
+    },
+    "bridge_stone": {
+      "file": "bridge_stone.png",
+      "w": 482,
+      "h": 331
+    },
+    "cavalry_unit": {
+      "file": "cavalry_unit.png",
+      "w": 458,
+      "h": 302
+    },
+    "warship_fleet": {
+      "file": "warship_fleet.png",
+      "w": 482,
+      "h": 450
+    },
+    "tank_armor": {
+      "file": "tank_armor.png",
+      "w": 462,
+      "h": 331
+    },
+    "aircraft_wing": {
+      "file": "aircraft_wing.png",
+      "w": 444,
+      "h": 307
+    },
+    "train_steam": {
+      "file": "train_steam.png",
+      "w": 460,
+      "h": 340
+    },
+    "factory_plant": {
+      "file": "factory_plant.png",
+      "w": 473,
+      "h": 350
+    },
+    "oil_refinery": {
+      "file": "oil_refinery.png",
+      "w": 473,
+      "h": 337
     }
   }
 }
