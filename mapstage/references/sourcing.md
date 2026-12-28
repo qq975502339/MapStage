@@ -87,7 +87,7 @@ node mapstage/runtime/sourcing/snap_news.mjs jobs.json [只截的id…]
 
 - **通用优先、增量补画**：先复用常驻基础库 `mapstage/tuner/assets/sprites-25d/`（18 个通用山林/棕榈/针叶林/船闸/巨轮/蒸汽轮/罗盘/红叉/港口，¥0）；仅当新选题需要专属地域/年代物件时，以 `--ref mapstage/tuner/assets/sprites-25d/style-ref.jpg` 调 1–2 次 `seedream_atlas.py`（常规小件用默认 `3×3`，复杂核心工程地标如三级船闸/大坝/峡谷/大桥用 `--rows 2 --cols 2` 出 4 格大高精图，按真实地图走向出图避免侧转变形，单片 ¥0.18–¥0.54，硬上限 ¥1.00）。
 - **语义与画真验收**：生成物件必须严格贴合旁白语义、年代与地域，切图前必须目检整张九宫格原图确认画得像、无畸变；真实照片优先，生成道具涉及历史实拍场景时标「AI 生成」，不冒充实拍。
-- **四档零遮挡排版（`pack.mediaPolicy.noFrameOverMap: true`）**：严禁用居中黑框 `layout: "frame"` 挡住地图路线或地标；有空角用 `layout: "inset"` 暖纸卡（主持人留底窗），会遮挡地图或需大图看清时用 `layout: "dock"` 落入底部 38% 槽位（地图稳占 62%，主持人自动切右上金框圆窗），开场与重磅高潮用 `layout: "full"`（≥5.5s）。
+- **四档零遮挡与「空角优先留主持」排版（`pack.mediaPolicy.noFrameOverMap: true`）**：严禁用居中黑框 `layout: "frame"` 挡住地图路线或地标；**严禁一见实拍就无脑扔进底部 `dock` 逼走主持人**——只要地图 4 个角（`tl/tr/bl/br`）有任一空角不挡当前活跃路线/动画/水位计，必须优先用 `layout: "inset"` 暖纸轻框（`clip` 自动 16:9、`photo` 自动 4:3）摆进空角，底部稳留主持人；只有四角全满或宽幅重图/条约大卡才用 `layout: "dock"`（标明 `dockReason`）落入底部 38% 槽位并让主持人切右上圆窗，开场钩子与重磅高潮用 `layout: "full"`（≥6s）。`check-sync.mjs` 自动做四象限空角核查。
 
 ## 分镜与确认
 

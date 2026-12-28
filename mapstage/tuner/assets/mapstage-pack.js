@@ -1666,18 +1666,19 @@
     'box-shadow:0 calc(var(--mp-u)*10) calc(var(--mp-u)*28) rgba(0,0,0,.55);background:#14110e}' +
     '.mp-media[data-layout=pip]{right:calc(var(--mp-u)*22);top:calc(var(--mp-u)*168);width:30%;height:24%;z-index:4;' +
     'border:calc(var(--mp-u)*2) solid rgba(244,197,66,.75);border-radius:calc(var(--mp-u)*10);background:#14110e}' +
-    // 2档：地图空白角轻贴片 inset（暖纸细金边轻卡片，0遮挡主路线，底部主持人稳驻不动）
-    '.mp-media[data-layout=inset]{width:39%;height:auto;aspect-ratio:4/3;z-index:5;padding:calc(var(--mp-u)*9);' +
+    // 2档：地图空白角轻贴片 inset（暖纸细金边轻卡片，0遮挡主路线，底部主持人稳驻不动；支持 4:3 老照片与 16:9 动态实拍）
+    '.mp-media[data-layout=inset]{width:40%;height:auto;aspect-ratio:4/3;z-index:5;padding:calc(var(--mp-u)*8);' +
     'background:#f5ebd4;border:calc(var(--mp-u)*2.2) solid rgba(212,172,82,.92);border-radius:calc(var(--mp-u)*10);' +
     'box-shadow:0 calc(var(--mp-u)*12) calc(var(--mp-u)*28) rgba(14,22,30,.42)}' +
-    '.mp-media[data-layout=inset][data-pos=bl]{left:calc(var(--mp-u)*28);bottom:calc(var(--mp-split-bot,38%) + var(--mp-u)*58)}' +
-    '.mp-media[data-layout=inset][data-pos=br]{right:calc(var(--mp-u)*28);bottom:calc(var(--mp-split-bot,38%) + var(--mp-u)*58)}' +
-    '.mp-media[data-layout=inset][data-pos=tl]{left:calc(var(--mp-u)*28);top:calc(var(--mp-u)*112)}' +
-    '.mp-media[data-layout=inset][data-pos=tr]{right:calc(var(--mp-u)*28);top:calc(var(--mp-u)*112)}' +
+    '.mp-media[data-layout=inset][data-kind=clip]{width:45%;aspect-ratio:16/9}' +
+    '.mp-media[data-layout=inset][data-pos=bl]{left:calc(var(--mp-u)*24);bottom:calc(var(--mp-split-bot,38%) + var(--mp-u)*92)}' +
+    '.mp-media[data-layout=inset][data-pos=br]{right:calc(var(--mp-u)*24);bottom:calc(var(--mp-split-bot,38%) + var(--mp-u)*92)}' +
+    '.mp-media[data-layout=inset][data-pos=tl]{left:calc(var(--mp-u)*24);top:calc(var(--mp-u)*108)}' +
+    '.mp-media[data-layout=inset][data-pos=tr]{right:calc(var(--mp-u)*24);top:calc(var(--mp-u)*108)}' +
     '.mp-media[data-layout=inset] .mp-media-stage{border-radius:calc(var(--mp-u)*5)}' +
-    '.mp-media[data-layout=inset] .mp-media-label{left:50%;top:auto;bottom:calc(var(--mp-u)*16);transform:translateX(-50%);' +
+    '.mp-media[data-layout=inset] .mp-media-label{left:50%;top:auto;bottom:calc(var(--mp-u)*14);transform:translateX(-50%);' +
     'background:rgba(36,28,20,.92);border-left:0;border:calc(var(--mp-u)*1.2) solid rgba(235,194,92,.65);border-radius:calc(var(--mp-u)*5);' +
-    'padding:calc(var(--mp-u)*4) calc(var(--mp-u)*14);font-size:calc(var(--mp-u)*19);color:#ffe494;white-space:nowrap}' +
+    'padding:calc(var(--mp-u)*3) calc(var(--mp-u)*12);font-size:calc(var(--mp-u)*17);color:#ffe494;white-space:nowrap}' +
     '.mp-media[data-layout=inset] .mp-media-credit{display:none}' +
     // 3档A：底部 38% 停靠实拍/档案 dock（满幅居中铺满整个底部槽位，彻底消除下方多余黑空边；上 62% 地图 0 遮挡）
     '.mp-media[data-layout=dock]{left:0;right:0;top:var(--mp-split-top,62%);bottom:0;z-index:5;' +

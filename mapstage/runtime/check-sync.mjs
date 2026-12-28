@@ -149,8 +149,65 @@ for (const m of (st.markers || [])) {
   }
 }
 
+// 反向核验 3：空角优先留主持检测——检查每条 layout="dock" 实拍在当前时间窗内地图是否有完全空闲的角落可用 layout="inset"
+const insetHints = [];
+const routesById = Object.fromEntries((st.routes || []).filter(r => r && r.id).map(r => [r.id, r]));
+for (const m of (pk.media || [])) {
+  if (!m || m.layout !== 'dock' || m.dockReason) continue;
+  const tMid = (Number(m.t0) + Number(m.t1)) * 0.5;
+  const rawCam = MS.cameraAt(shots, tMid);
+  if (!rawCam) continue;
+  const zdScale = 1 - Math.max(0, Math.min(1, (rawCam.zoom - 6.5) / 2));
+  const cam = { ...rawCam, zoom: rawCam.zoom + zoomDelta * zdScale };
+  const activePts = [];
+  const pushPt = (lngLat, pad = 28) => {
+    const pt = MS.projectGround(lngLat, cam, W, H);
+    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) activePts.push({ x: pt.x, y: pt.y, pad });
+  };
+  const actIds = new Set(activeAt(tMid));
+  for (const s of sites) { if (actIds.has(s.id) && Array.isArray(s.lngLat)) pushPt(s.lngLat, 44); }
+  for (const ac of (st.actors || [])) {
+    if (!ac || tMid < ac.t0 || tMid > ac.t1) continue;
+    const coords = ac.coords || (ac.route && routesById[ac.route] ? routesById[ac.route].coords : null);
+    if (Array.isArray(coords)) coords.forEach(c => pushPt(c, 36));
+  }
+  for (const mk of (st.markers || [])) {
+    if (!mk || tMid < mk.t0 || tMid > mk.t1 || !Array.isArray(mk.lngLat)) continue;
+    if (mk.icon === 'compass_rose') continue;
+    pushPt(mk.lngLat, 34);
+  }
+  for (const gn of (st.geoNotes || [])) {
+    if (!gn || tMid < gn.t0 || tMid > gn.t1 || !Array.isArray(gn.anchor)) continue;
+    pushPt(gn.anchor, 30);
+    const ap = MS.projectGround(gn.anchor, cam, W, H);
+    const off = Array.isArray(gn.offset) ? gn.offset : [120, -90];
+    const sc = W / 1080;
+    if (ap) activePts.push({ x: ap.x + off[0] * sc + 70 * sc, y: ap.y + off[1] * sc + 90 * sc, pad: 95 * sc });
+  }
+  const boxW = W * 0.45, boxH = boxW * (m.kind === 'clip' ? 9 / 16 : 3 / 4);
+  const padX = W * 0.025, topY = H * 0.14, botY = H - boxH - H * 0.12;
+  const corners = {
+    tl: { x0: padX, y0: topY, x1: padX + boxW, y1: topY + boxH },
+    tr: { x0: W - padX - boxW, y0: topY, x1: W - padX, y1: topY + boxH },
+    bl: { x0: padX, y0: botY, x1: padX + boxW, y1: botY + boxH },
+    br: { x0: W - padX - boxW, y0: botY, x1: W - padX, y1: botY + boxH },
+  };
+  const free = Object.entries(corners)
+    .filter(([, b]) => !activePts.some(p => p.x + p.pad > b.x0 && p.x - p.pad < b.x1 && p.y + p.pad > b.y0 && p.y - p.pad < b.y1))
+    .map(([k]) => k);
+  if (free.length) {
+    insetHints.push({ id: m.id, t: `${Number(m.t0).toFixed(1)}-${Number(m.t1).toFixed(1)}s`, free });
+  }
+}
+
 if (!issues.length && !extraIssues.length && !pulseIssues.length) {
   console.log('sync ok (0 missing, 0 unmentioned active sites, 0 orphan pulses)');
+  if (insetHints.length) {
+    console.log('空角优先留主持提示（地图有空闲角，优先用 layout="inset" 保留底部主持人）：');
+    for (const h of insetHints) {
+      console.log(`  - [${h.t}] media(${h.id}) 存在空闲角 [${h.free.join(', ')}]，建议改用 layout="inset"（确需大图展示请设 dockReason）`);
+    }
+  }
   process.exit(0);
 }
 if (issues.length) {
