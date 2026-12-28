@@ -440,6 +440,19 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
     ],
   }];
   assert.equal(M.validateStory(okTopDownBiome).ok, true, 'canal + topDown rotated sprite passes validateStory');
+
+  // normalizeWashColor 兼容 hex / rgb / rgba 避免径向渐变退化成硬边实心圆
+  assert.equal(M.normalizeWashColor('#d8a86a'), 'rgba(216,168,106,ALPHA)', '6-digit hex converts to ALPHA template');
+  assert.equal(M.normalizeWashColor('#fc0'), 'rgba(255,204,0,ALPHA)', '3-digit hex converts to ALPHA template');
+  assert.equal(M.normalizeWashColor('rgb(180, 120, 80)'), 'rgba(180,120,80,ALPHA)', 'rgb() converts to ALPHA template');
+  assert.equal(M.normalizeWashColor('rgba(118,148,74,ALPHA)'), 'rgba(118,148,74,ALPHA)', 'ALPHA template preserved');
+
+  // sliceRouteSpan 按起止比例截取连续流光短折线（取代白圆点流）
+  const spanPts = M.sliceRouteSpan([[0, 0], [10, 0], [20, 0]], 0.25, 0.75);
+  assert.equal(spanPts.length, 3, 'sliceRouteSpan preserves interior vertex');
+  assert.ok(Math.abs(spanPts[0][0] - 5) < 0.05 && Math.abs(spanPts[2][0] - 15) < 0.05, 'sliceRouteSpan endpoints accurate');
+  assert.deepEqual(M.sliceRouteSpan([[0, 0], [10, 0]], 0.5, 0.5), [], 'empty span returns []');
+
   const badActor = clone(fxStory);
   badActor.actors = [{ id: 'ac1', t0: 0, t1: 10, route: 'no_such_route', icon: 'missing_ship' }];
   rejects(badActor, /no_such_route/);

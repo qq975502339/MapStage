@@ -243,6 +243,59 @@
     return { line: coords.slice(0, i).concat([head]), head: head, bearing: bearingDeg(a, b), km: target, totalKm: total };
   }
 
+  /** 按起止比例 [f0, f1] 截取路线子折线（供渐隐流光短段与尾迹使用） */
+  function sliceRouteSpan(coords, f0, f1) {
+    var a = clamp01(f0), b = clamp01(f1);
+    if (!Array.isArray(coords) || coords.length < 2 || b <= a + 1e-6) return [];
+    var acc = cumulative(coords);
+    var total = acc[acc.length - 1];
+    if (total <= 0) return [];
+    var d0 = a * total, d1 = b * total;
+    var i0 = 1;
+    while (i0 < acc.length - 1 && acc[i0] < d0) i0++;
+    var i1 = i0;
+    while (i1 < acc.length - 1 && acc[i1] < d1) i1++;
+    var s0 = acc[i0] - acc[i0 - 1];
+    var t0 = s0 > 0 ? (d0 - acc[i0 - 1]) / s0 : 0;
+    var p0 = [lerp(coords[i0 - 1][0], coords[i0][0], t0), lerp(coords[i0 - 1][1], coords[i0][1], t0)];
+    var s1 = acc[i1] - acc[i1 - 1];
+    var t1 = s1 > 0 ? (d1 - acc[i1 - 1]) / s1 : 0;
+    var p1 = [lerp(coords[i1 - 1][0], coords[i1][0], t1), lerp(coords[i1 - 1][1], coords[i1][1], t1)];
+    var out = [p0];
+    for (var k = i0; k < i1; k++) out.push(coords[k]);
+    out.push(p1);
+    return out;
+  }
+
+  /** 将 #RGB / #RRGGBB / rgb(...) / rgba(...) 统一规范化为 rgba(r,g,b,ALPHA) 模板，避免径向渐变退化成硬边实心圆 */
+  function normalizeWashColor(col) {
+    var fallback = 'rgba(118,148,74,ALPHA)';
+    if (typeof col !== 'string') return fallback;
+    var s = col.trim();
+    if (!s) return fallback;
+    if (s.indexOf('ALPHA') >= 0) return s;
+    var mHex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s);
+    if (mHex) {
+      var h = mHex[1];
+      var r, g, b;
+      if (h.length === 3) {
+        r = parseInt(h[0] + h[0], 16);
+        g = parseInt(h[1] + h[1], 16);
+        b = parseInt(h[2] + h[2], 16);
+      } else {
+        r = parseInt(h.slice(0, 2), 16);
+        g = parseInt(h.slice(2, 4), 16);
+        b = parseInt(h.slice(4, 6), 16);
+      }
+      return 'rgba(' + r + ',' + g + ',' + b + ',ALPHA)';
+    }
+    var mRgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(s);
+    if (mRgb) {
+      return 'rgba(' + Math.round(+mRgb[1]) + ',' + Math.round(+mRgb[2]) + ',' + Math.round(+mRgb[3]) + ',ALPHA)';
+    }
+    return fallback;
+  }
+
   /** 两点加弧：bend 是弦长的比例，默认 0.12 */
   function arc(a, b, opts) {
     opts = opts || {};
@@ -2775,14 +2828,16 @@
         ];
       }
       function paintWash(x, y, rx, ry, col, op, rot) {
+        var tpl = normalizeWashColor(col);
         ctx.save();
         ctx.translate(x, y);
         if (rot) ctx.rotate(rot);
         ctx.scale(1, ry / Math.max(1, rx));
-        var g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-        g.addColorStop(0, col.replace('ALPHA', (op).toFixed(3)));
-        g.addColorStop(0.55, col.replace('ALPHA', (op * 0.62).toFixed(3)));
-        g.addColorStop(1, col.replace('ALPHA', '0'));
+        var g = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+        g.addColorStop(0, tpl.replace('ALPHA', (op).toFixed(3)));
+        g.addColorStop(0.42, tpl.replace('ALPHA', (op * 0.62).toFixed(3)));
+        g.addColorStop(0.76, tpl.replace('ALPHA', (op * 0.20).toFixed(3)));
+        g.addColorStop(1, tpl.replace('ALPHA', '0'));
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -3612,34 +3667,49 @@
     var mounts = [];
     list.forEach(function (fl, idx) {
       if (!fl) return;
-      var coords = fl.coords || (fl.route && routeMap[fl.route] ? routeMap[fl.route].coords : null);
+      var refRoute = (fl.route && routeMap[fl.route]) ? routeMap[fl.route] : null;
+      var coords = fl.coords || (refRoute ? refRoute.coords : null);
       if (!coords || coords.length < 2) return;
       var sid = 'ms-flow-' + (fl.id || idx);
       var lineId = sid + '-line';
+      var baseColor = fl.color || '#ffd447';
+      var coreColor = fl.coreColor || baseColor;
+      var streakW = Math.max(1.8, Math.min(4.2, (isNum(fl.width) ? fl.width : (isNum(fl.headSize) ? fl.headSize * 0.55 : 3.0))));
       map.addSource(lineId, { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } });
       map.addLayer({
         id: lineId + '-glow', type: 'line', source: lineId,
-        layout: { visibility: 'none', 'line-cap': 'round' },
-        paint: { 'line-color': fl.color || '#ffd447', 'line-width': 12, 'line-blur': 8, 'line-opacity': 0.34 },
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': baseColor, 'line-width': streakW * 2.8, 'line-blur': 6, 'line-opacity': 0.18 },
       });
       map.addLayer({
         id: lineId, type: 'line', source: lineId,
-        layout: { visibility: 'none', 'line-cap': 'round' },
-        paint: { 'line-color': '#fff6cc', 'line-width': 2.6, 'line-opacity': 0.72 },
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': baseColor, 'line-width': Math.max(1.4, streakW * 0.65), 'line-opacity': 0.24 },
       });
+      // 用细长渐隐流光线段替代圆形粒子（零白圆圈，支持 tailPx/tailFrac 并自动跟随关联路线 draw 进度裁切）
       map.addSource(sid, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({
-        id: sid + '-halo', type: 'circle', source: sid,
-        layout: { visibility: 'none' },
-        paint: { 'circle-color': fl.color || '#ffd447', 'circle-radius': (fl.headSize || 6) * 2.1, 'circle-blur': 0.8, 'circle-opacity': 0.45 },
+        id: sid + '-glow', type: 'line', source: sid,
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': baseColor,
+          'line-width': ['*', ['get', 'w'], 2.4],
+          'line-blur': 4,
+          'line-opacity': ['*', ['get', 'op'], 0.34],
+        },
       });
       map.addLayer({
-        id: sid, type: 'circle', source: sid,
-        layout: { visibility: 'none' },
-        paint: { 'circle-color': '#fffbeb', 'circle-radius': fl.headSize || 5, 'circle-opacity': 0.96 },
+        id: sid, type: 'line', source: sid,
+        layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': coreColor,
+          'line-width': ['get', 'w'],
+          'line-opacity': ['get', 'op'],
+        },
       });
-      mounts.push({ fl: fl, coords: coords, sid: sid, lineId: lineId, vis: false });
+      mounts.push({ fl: fl, refRoute: refRoute, coords: coords, sid: sid, lineId: lineId, streakW: streakW, vis: false, lastMax: -1 });
     });
+    var emptyFC = { type: 'FeatureCollection', features: [] };
     return {
       render: function (t, fade) {
         mounts.forEach(function (m) {
@@ -3648,19 +3718,65 @@
           if (on !== m.vis) {
             m.vis = on;
             var v = on ? 'visible' : 'none';
-            [m.lineId + '-glow', m.lineId, m.sid + '-halo', m.sid].forEach(function (id) {
+            [m.lineId + '-glow', m.lineId, m.sid + '-glow', m.sid].forEach(function (id) {
               if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
             });
           }
           if (!on) return;
-          var count = fl.count || 14;
-          var period = fl.period || 2.0;
+          // 若关联了可见 route 且处于 draw 绘制阶段，自动裁切流光与底线至当前已画进度，避免冲到空白海面
+          var maxFrac = 1.0;
+          if (m.refRoute && m.refRoute.opacity !== 0 && m.refRoute.color !== 'transparent' &&
+              Array.isArray(m.refRoute.draw) && isNum(m.refRoute.draw[0]) && isNum(m.refRoute.draw[1]) &&
+              m.refRoute.draw[1] > m.refRoute.draw[0]) {
+            maxFrac = clamp01((t - m.refRoute.draw[0]) / (m.refRoute.draw[1] - m.refRoute.draw[0]));
+          }
+          if (Math.abs(maxFrac - m.lastMax) > 0.004) {
+            m.lastMax = maxFrac;
+            var baseCoords = maxFrac >= 0.999 ? m.coords : (maxFrac > 0.02 ? sliceRoute(m.coords, maxFrac).line : []);
+            var lineSrc = map.getSource(m.lineId);
+            if (lineSrc) {
+              lineSrc.setData(baseCoords.length >= 2
+                ? { type: 'Feature', geometry: { type: 'LineString', coordinates: baseCoords } }
+                : emptyFC);
+            }
+          }
+          if (maxFrac < 0.05) {
+            map.getSource(m.sid).setData(emptyFC);
+            return;
+          }
+          var count = Math.max(1, Math.min(10, Math.round(fl.count || 6)));
+          var period = Math.max(0.4, fl.period || 2.2);
+          var tailFrac = isNum(fl.tailFrac)
+            ? Math.max(0.02, Math.min(0.22, fl.tailFrac))
+            : Math.max(0.035, Math.min(0.14, (fl.tailPx || 36) / 520));
           var feats = [];
+          var bands = [
+            [0.00, 0.45, 0.18, 0.58],
+            [0.45, 0.80, 0.52, 0.84],
+            [0.80, 1.00, 0.88, 1.00],
+          ];
           for (var i = 0; i < count; i++) {
             var ph = (((t - fl.t0) / period) + (i / count)) % 1;
             if (ph < 0) ph += 1;
-            var pt = sliceRoute(m.coords, ph).head;
-            feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: pt } });
+            var head = ph * (1 + tailFrac);
+            var tail = head - tailFrac;
+            var segA = Math.max(0, tail);
+            var segB = Math.min(maxFrac, head);
+            if (segB - segA < 0.008) continue;
+            var span = segB - segA;
+            for (var bi = 0; bi < bands.length; bi++) {
+              var b = bands[bi];
+              var f0 = segA + span * b[0];
+              var f1 = segA + span * b[1];
+              var sub = sliceRouteSpan(m.coords, f0, f1);
+              if (sub.length >= 2) {
+                feats.push({
+                  type: 'Feature',
+                  properties: { op: +(b[2] * fade).toFixed(3), w: +(m.streakW * b[3]).toFixed(2) },
+                  geometry: { type: 'LineString', coordinates: sub },
+                });
+              }
+            }
           }
           map.getSource(m.sid).setData({ type: 'FeatureCollection', features: feats });
         });
@@ -4561,6 +4677,8 @@
     bearingDeg: bearingDeg,
     actorHeadingTransform: actorHeadingTransform,
     sliceRoute: sliceRoute,
+    sliceRouteSpan: sliceRouteSpan,
+    normalizeWashColor: normalizeWashColor,
     arc: arc,
     bbox: bbox,
     safePadding: safePadding,
