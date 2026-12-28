@@ -184,8 +184,9 @@ for (const m of (pk.media || [])) {
     const sc = W / 1080;
     if (ap) activePts.push({ x: ap.x + off[0] * sc + 70 * sc, y: ap.y + off[1] * sc + 90 * sc, pad: 95 * sc });
   }
-  const boxW = W * 0.45, boxH = boxW * (m.kind === 'clip' ? 9 / 16 : 3 / 4);
-  const padX = W * 0.025, topY = H * 0.14, botY = H - boxH - H * 0.12;
+  const boxW = W * (Number.isFinite(m.widthPct) ? Math.max(0.36, Math.min(0.64, m.widthPct)) : (m.kind === 'clip' ? 0.56 : 0.50));
+  const boxH = boxW * (m.kind === 'clip' ? 9 / 16 : 3 / 4);
+  const padX = W * 0.018, topY = H * 0.14, botY = H - boxH - H * 0.08;
   const corners = {
     tl: { x0: padX, y0: topY, x1: padX + boxW, y1: topY + boxH },
     tr: { x0: W - padX - boxW, y0: topY, x1: W - padX, y1: topY + boxH },
