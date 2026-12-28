@@ -478,24 +478,27 @@
   }
 
   /**
-   * 镜头插值：shots = [{t, center, zoom, pitch, bearing, move?, push?, tilt?}]（t 为到位时刻，升序）。
-   * 一句一动：关键帧之间 smoothstep，到位后停稳；push/tilt 让停稳段缓推。
+   * 镜头插值：shots = [{t, center, zoom, pitch, bearing, move?, push?, tilt?, drift?}]（t 为到位时刻，升序）。
+   * 一句一动：关键帧之间 smoothstep，到位后默认可配持续慢漂（opts.drift，如 0.044 ≈ 3.0%/s 缓推），防止停稳段画面死帧。
    */
-  function cameraAt(shots, time) {
+  function cameraAt(shots, time, opts) {
     if (!shots.length) return null;
-    if (time <= shots[0].t) return pick(shots[0], 0);
+    var dur = opts && isNum(opts.duration) ? opts.duration : null;
+    var defDrift = opts && isNum(opts.drift) ? opts.drift : 0;
+    if (time <= shots[0].t) return pick(shots[0], 0, 0);
     for (var i = 1; i < shots.length; i++) {
       var a = shots[i - 1];
       var b = shots[i];
       if (b.cut) {
-        if (time < b.t) return pick(a, (time - a.t) / Math.max(0.001, b.t - a.t));
+        if (time < b.t) return pick(a, (time - a.t) / Math.max(0.001, b.t - a.t), time - a.t);
         continue;
       }
       var moveStart = b.t - (b.move != null ? b.move : Math.min(DEFAULT_MOVE, b.t - a.t));
-      if (time < moveStart) return pick(a, (time - a.t) / Math.max(0.001, moveStart - a.t));
+      if (time < moveStart) return pick(a, (time - a.t) / Math.max(0.001, moveStart - a.t), time - a.t);
       if (time <= b.t) {
         var k = smoothstep((time - moveStart) / Math.max(0.001, b.t - moveStart));
-        var pa = pick(a, 1);
+        var holdSpan = Math.max(0, moveStart - a.t);
+        var pa = pick(a, 1, holdSpan);
         return {
           center: [lerp(pa.center[0], b.center[0], k), lerp(pa.center[1], b.center[1], k)],
           zoom: lerp(pa.zoom, b.zoom, k),
@@ -504,15 +507,23 @@
         };
       }
     }
-    return pick(shots[shots.length - 1], 1);
+    var last = shots[shots.length - 1];
+    var tailSec = Math.max(0, time - last.t);
+    var tailSpan = dur != null ? Math.max(0.001, dur - last.t) : Math.max(0.001, tailSec);
+    return pick(last, Math.min(1, tailSec / tailSpan), tailSec);
 
-    function pick(s, holdT) {
+    function pick(s, holdT, holdSec) {
       var h = smoothstep(holdT);
+      var dRate = s.drift === false ? 0
+        : (isNum(s.drift) ? s.drift : ((s.push != null && s.push !== 0) ? 0 : defDrift));
+      var hs = Math.max(0, holdSec || 0);
+      var driftZ = dRate ? Math.max(-0.42, Math.min(0.42, dRate * hs)) : 0;
+      var driftB = dRate ? Math.max(-2.0, Math.min(2.0, dRate * 3.4 * hs)) : 0;
       return {
         center: s.center.slice(),
-        zoom: s.zoom + (s.push || 0) * h,
+        zoom: s.zoom + (s.push || 0) * h + driftZ,
         pitch: (s.pitch || 0) + (s.tilt || 0) * h,
-        bearing: s.bearing || 0,
+        bearing: (s.bearing || 0) + driftB,
       };
     }
   }
@@ -4203,14 +4214,18 @@
                 else m._element.style.opacity = op;
               });
             }
+            // editorial 2.5D 地图默认开启 ~3.0%/s 缓推慢漂（对齐 wallstreet-explainer 防死帧区间，可显式设 cameraDrift: false 关闭）
+            var camDrift = story.cameraDrift === false ? 0
+              : (isNum(story.cameraDrift) ? story.cameraDrift : (story.look && story.look.basemap === 'editorial' ? 0.044 : 0));
+            var camOpts = { drift: camDrift, duration: story.duration };
             function pitchAt(t) {
-              var c = shots.length ? cameraAt(shots, Math.max(0, Math.min(story.duration, t))) : null;
+              var c = shots.length ? cameraAt(shots, Math.max(0, Math.min(story.duration, t)), camOpts) : null;
               return c ? (c.pitch || 0) : 0;
             }
 
             function render(t) {
               t = Math.max(0, Math.min(story.duration, t));
-              var cam = shots.length ? cameraAt(shots, t) : null;
+              var cam = shots.length ? cameraAt(shots, t, camOpts) : null;
               if (cam && zoomDelta) {
                 // 仅作用于 2D 宏观/中景机位；进入 3D 全景俯冲区（zoom 6.5→8.5）时平滑归零，保证 3D 对位像素精确
                 var zdScale = 1 - smoothstep((cam.zoom - 6.5) / 2);

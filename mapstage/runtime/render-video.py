@@ -148,6 +148,7 @@ def main():
     ap.add_argument("--to", dest="t_to", type=float, default=None)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--skip-gates", action="store_true", help="跳过起渲前硬质量门禁（仅调试短片段用，正式成片严禁跳过）")
+    ap.add_argument("--no-motion-check", action="store_true", help="跳过出片后的光流静止率硬质检（仅调试局部单帧用）")
     # 内部子进程分片参数（由主进程 --shards 自动传入）
     ap.add_argument("--_shard-idx", dest="shard_idx", type=int, default=-1, help=argparse.SUPPRESS)
     ap.add_argument("--_frame-start", dest="frame_start", type=int, default=None, help=argparse.SUPPRESS)
@@ -384,6 +385,14 @@ def main():
                         el_all = time.time() - t_wall0
                         mb = out_mp4.stat().st_size / (1024 * 1024)
                         print(f"[done] {out_mp4} ({mb:.2f} MB, {total_f} frames @ {args.fps}fps | {want_shards} shards in {el_all:.1f}s = {total_f / max(0.1, el_all):.1f} eff-fps)", flush=True)
+                        if args.pack and not args.no_motion_check and not args.skip_gates and span_s >= 25.0:
+                            top_frac = 0.58 if args.height > args.width else 0.80
+                            r_mc = subprocess.run([
+                                sys.executable, str(REPO / "mapstage" / "runtime" / "motion_check.py"),
+                                str(out_mp4), "--top", str(top_frac), "--enforce",
+                            ])
+                            if r_mc.returncode != 0:
+                                raise RuntimeError("出片后光流硬门禁未通过（画面静止率或 2 秒死帧超标），拒绝交片！")
                         return
                     finally:
                         for _, proc in procs:
@@ -582,6 +591,14 @@ def main():
 
         mb = out_mp4.stat().st_size / (1024 * 1024)
         print(f"[done] {out_mp4} ({mb:.2f} MB, {total_frames} frames @ {args.fps}fps)", flush=True)
+        if not is_child and args.pack and not args.no_motion_check and not args.skip_gates and (t_end - t_start) >= 25.0:
+            top_frac = 0.58 if args.height > args.width else 0.80
+            r_mc = subprocess.run([
+                sys.executable, str(REPO / "mapstage" / "runtime" / "motion_check.py"),
+                str(out_mp4), "--top", str(top_frac), "--enforce",
+            ])
+            if r_mc.returncode != 0:
+                raise RuntimeError("出片后光流硬门禁未通过（画面静止率或 2 秒死帧超标），拒绝交片！")
     finally:
         if server_proc is not None:
             server_proc.terminate()

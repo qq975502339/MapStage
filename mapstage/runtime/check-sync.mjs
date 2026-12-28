@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const MS = require('../tuner/assets/mapstage-story.js');
+const PK = require('../tuner/assets/mapstage-pack.js');
 
 const args = process.argv.slice(2);
 let packFile = '', storyFile = '', W = 720, H = 794;
@@ -149,64 +150,31 @@ for (const m of (st.markers || [])) {
   }
 }
 
-// 反向核验 3：空角优先留主持检测——检查每条 layout="dock" 实拍在当前时间窗内地图是否有完全空闲的角落可用 layout="inset"
+// 反向核验 3：自适应空区优先留主持检测——调用引擎同一个 computeInsetRect 求解器，检查每条无 dockReason 的 dock 实拍是否有充裕无遮挡空区可用自适应 inset
 const insetHints = [];
-const routesById = Object.fromEntries((st.routes || []).filter(r => r && r.id).map(r => [r.id, r]));
+const fullH = Math.round(H / 0.62);
 for (const m of (pk.media || [])) {
   if (!m || m.layout !== 'dock' || m.dockReason) continue;
-  const tMid = (Number(m.t0) + Number(m.t1)) * 0.5;
-  const rawCam = MS.cameraAt(shots, tMid);
-  if (!rawCam) continue;
-  const zdScale = 1 - Math.max(0, Math.min(1, (rawCam.zoom - 6.5) / 2));
-  const cam = { ...rawCam, zoom: rawCam.zoom + zoomDelta * zdScale };
-  const activePts = [];
-  const pushPt = (lngLat, pad = 28) => {
-    const pt = MS.projectGround(lngLat, cam, W, H);
-    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) activePts.push({ x: pt.x, y: pt.y, pad });
-  };
-  const actIds = new Set(activeAt(tMid));
-  for (const s of sites) { if (actIds.has(s.id) && Array.isArray(s.lngLat)) pushPt(s.lngLat, 44); }
-  for (const ac of (st.actors || [])) {
-    if (!ac || tMid < ac.t0 || tMid > ac.t1) continue;
-    const coords = ac.coords || (ac.route && routesById[ac.route] ? routesById[ac.route].coords : null);
-    if (Array.isArray(coords)) coords.forEach(c => pushPt(c, 36));
-  }
-  for (const mk of (st.markers || [])) {
-    if (!mk || tMid < mk.t0 || tMid > mk.t1 || !Array.isArray(mk.lngLat)) continue;
-    if (mk.icon === 'compass_rose') continue;
-    pushPt(mk.lngLat, 34);
-  }
-  for (const gn of (st.geoNotes || [])) {
-    if (!gn || tMid < gn.t0 || tMid > gn.t1 || !Array.isArray(gn.anchor)) continue;
-    pushPt(gn.anchor, 30);
-    const ap = MS.projectGround(gn.anchor, cam, W, H);
-    const off = Array.isArray(gn.offset) ? gn.offset : [120, -90];
-    const sc = W / 1080;
-    if (ap) activePts.push({ x: ap.x + off[0] * sc + 70 * sc, y: ap.y + off[1] * sc + 90 * sc, pad: 95 * sc });
-  }
-  const boxW = W * (Number.isFinite(m.widthPct) ? Math.max(0.36, Math.min(0.64, m.widthPct)) : (m.kind === 'clip' ? 0.56 : 0.50));
-  const boxH = boxW * (m.kind === 'clip' ? 9 / 16 : 3 / 4);
-  const padX = W * 0.018, topY = H * 0.14, botY = H - boxH - H * 0.08;
-  const corners = {
-    tl: { x0: padX, y0: topY, x1: padX + boxW, y1: topY + boxH },
-    tr: { x0: W - padX - boxW, y0: topY, x1: W - padX, y1: topY + boxH },
-    bl: { x0: padX, y0: botY, x1: padX + boxW, y1: botY + boxH },
-    br: { x0: W - padX - boxW, y0: botY, x1: W - padX, y1: botY + boxH },
-  };
-  const free = Object.entries(corners)
-    .filter(([, b]) => !activePts.some(p => p.x + p.pad > b.x0 && p.x - p.pad < b.x1 && p.y + p.pad > b.y0 && p.y - p.pad < b.y1))
-    .map(([k]) => k);
-  if (free.length) {
-    insetHints.push({ id: m.id, t: `${Number(m.t0).toFixed(1)}-${Number(m.t1).toFixed(1)}s`, free });
+  const rect = PK.computeInsetRect(
+    { ...m, layout: 'inset', pos: 'auto' },
+    st, pk,
+    { MS, width: W, height: fullH, splitRatio: H / fullH, zoomDelta },
+  );
+  if (rect && rect.widthPct >= 0.48) {
+    insetHints.push({
+      id: m.id,
+      t: `${Number(m.t0).toFixed(1)}-${Number(m.t1).toFixed(1)}s`,
+      size: `${Math.round(rect.widthPct * 100)}%×${Math.round(rect.heightPct * 100)}%`,
+    });
   }
 }
 
 if (!issues.length && !extraIssues.length && !pulseIssues.length) {
   console.log('sync ok (0 missing, 0 unmentioned active sites, 0 orphan pulses)');
   if (insetHints.length) {
-    console.log('空角优先留主持提示（地图有空闲角，优先用 layout="inset" 保留底部主持人）：');
+    console.log('空区优先留主持提示（地图存在充裕无遮挡空区，优先用自适应 layout="inset" 保留底部主持人）：');
     for (const h of insetHints) {
-      console.log(`  - [${h.t}] media(${h.id}) 存在空闲角 [${h.free.join(', ')}]，建议改用 layout="inset"（确需大图展示请设 dockReason）`);
+      console.log(`  - [${h.t}] media(${h.id}) 存在自适应可放空区（最大可撑至 ${h.size}），建议改用 layout="inset"（确需放底部请设 dockReason）`);
     }
   }
   process.exit(0);

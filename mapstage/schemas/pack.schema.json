@@ -621,7 +621,12 @@
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
           "layout": { "type": "string", "enum": ["frame", "full", "backdrop", "pip", "inset", "dock"] },
-          "pos": { "type": "string", "enum": ["bl", "br", "tl", "tr"] },
+          "pos": { "type": "string", "enum": ["auto", "bl", "br", "tl", "tr", "top", "bottom", "left", "right"] },
+          "adaptive": { "type": "boolean", "description": "inset 是否按当前活跃/变化元素自动求解地图最大空闲区域并自适应撑满（默认 true）。" },
+          "widthPct": { "type": "number", "minimum": 0.25, "maximum": 0.96 },
+          "minWidthPct": { "type": "number", "minimum": 0.2, "maximum": 0.9 },
+          "maxWidthPct": { "type": "number", "minimum": 0.3, "maximum": 0.96 },
+          "dockReason": { "type": "string", "description": "当使用 layout='dock' 时的明确原因说明（如地图四角全满或宽幅大卡）。" },
           "transition": { "type": "string", "enum": ["fade", "cut"], "description": "入出转场方式：cut 为零闪动硬切；相邻全屏素材默认在接缝处硬切。" },
           "masthead": { "type": "string", "description": "档案/新闻报头条（doc/photo 可选，如 '1896 · 圣彼得堡公报'）。" },
           "imgSize": {

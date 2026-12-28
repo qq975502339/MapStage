@@ -896,4 +896,78 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.ok(edGateErrs.some(e => e.includes('biomes[]')), 'editorial 必须拦截缺 biomes[] 的光秃裸图');
 }
 
+// 13. computeInsetRect 自适应空区求解器：避开正在变化的元素，空区多大就撑多大
+{
+  const MS = require('./mapstage-story.js');
+  const basePack = { version: 1, id: 'adapt-test', duration: 20, layout: 'split' };
+  const baseShot = [{ t: 0, center: [0, 0], zoom: 5, pitch: 0, bearing: 0 }];
+  const mClip = { id: 'm1', kind: 'clip', src: 'c/', t0: 2, t1: 10, layout: 'inset', label: '资料', credit: 'c', license: 'l' };
+
+  // (a) 仅上半图有活跃水位计 → 自动算出下半图大块空区并撑满（>= 70% 宽）
+  const stTopBusy = {
+    duration: 20,
+    shots: baseShot,
+    sites: [{ id: 'lake', name: '湖', lngLat: [-1.5, 2.5] }],
+    beats: [{ t: 0, active: ['lake'] }],
+    geoNotes: [{ id: 'g1', type: 'gauge', anchor: [-1.5, 2.5], offset: [260, -110], t0: 2, t1: 10, kicker: '水位' }],
+  };
+  const rBot = Pack.computeInsetRect(mClip, stTopBusy, basePack, { MS, width: 720, height: 1280 });
+  assert.ok(rBot && rBot.widthPct >= 0.70, '上半图忙碌时应在下半图自适应撑出 >=70% 宽的大窗，实得 ' + (rBot && rBot.widthPct));
+  assert.ok(rBot.y >= 340, '大窗应位于下半空区，不压上半图水位计，实得 y=' + rBot.y);
+
+  // (b) 仅下半图有活跃地名/红叉 → 自动放到上半图空区
+  const stBotBusy = {
+    duration: 20,
+    shots: baseShot,
+    markers: [
+      { id: 'mk1', lngLat: [-2, -2.5], t0: 2, t1: 10 },
+      { id: 'mk2', lngLat: [2, -2.5], t0: 2, t1: 10 },
+      { id: 'mk3', lngLat: [0, -1.2], t0: 2, t1: 10 },
+    ],
+  };
+  const rTop = Pack.computeInsetRect(mClip, stBotBusy, basePack, { MS, width: 720, height: 1280 });
+  assert.ok(rTop && rTop.widthPct >= 0.65, '下半图忙碌时应在上半图算出大空区，实得 ' + (rTop && rTop.widthPct));
+  assert.ok(rTop.y <= 140, '大窗应位于上半空区，实得 y=' + rTop.y);
+
+  // (c) 显式 widthPct 作为上限生效
+  const rCap = Pack.computeInsetRect({ ...mClip, widthPct: 0.50 }, stTopBusy, basePack, { MS, width: 720, height: 1280 });
+  assert.ok(rCap && rCap.widthPct <= 0.51, '显式 widthPct=0.50 应限制最大宽度，实得 ' + (rCap && rCap.widthPct));
+
+  // (d) 地图全屏布满活跃红叉（无任何 >=34% 宽空区）→ 返回 null
+  const crowdedMarkers = [];
+  for (let gx = -8; gx <= 8; gx += 2) {
+    for (let gy = -10; gy <= 10; gy += 2) {
+      crowdedMarkers.push({ id: `c_${gx}_${gy}`, lngLat: [gx, gy], t0: 0, t1: 20 });
+    }
+  }
+  const rNone = Pack.computeInsetRect(mClip, { duration: 20, shots: baseShot, markers: crowdedMarkers }, basePack, { MS, width: 720, height: 1280 });
+  assert.equal(rNone, null, '全图布满活跃元素时应返回 null 提示改用 dock');
+}
+
+// 14. editorial 静止死区 / 真素材大空档 / 静态结论卡硬门禁 + cameraAt 慢漂
+{
+  const MS = require('./mapstage-story.js');
+  const deadPack = {
+    version: 1, id: 'dead-test', duration: 60, layout: 'split',
+    media: [{ id: 'm0', kind: 'clip', src: 'a/', frames: 180, fps: 30, t0: 0, t1: 6, layout: 'full', label: '资料', credit: 'c', license: 'l' }],
+    overlays: [{ id: 'v1', kind: 'verdict', slot: 'dock', t0: 52, t1: 60, title: '结论' }],
+  };
+  const deadStory = {
+    duration: 60,
+    look: { basemap: 'editorial' },
+    biomes: [{ kind: 'sprite', sprite: 'hill_a', lngLat: [0, 0] }],
+    shots: [{ t: 0, center: [0, 0], zoom: 5 }],
+  };
+  const errs = Pack.productionGates(deadPack, deadStory);
+  assert.ok(errs.some(e => e.includes('静态大卡停留')), '必须拦截 >5s 的静态结论卡');
+  assert.ok(errs.some(e => e.includes('实拍/照片连续空档过长')), '必须拦截 >26s 的真素材连续空档');
+  assert.ok(errs.some(e => e.includes('画面内容静止死区')), '必须拦截 >6.5s 的画面静止死区');
+
+  // cameraAt 慢漂：默认 2 参数调用兼容旧行为（不变）；传 drift 选项时平滑递增
+  const s = [{ t: 0, center: [0, 0], zoom: 5, pitch: 20, bearing: 0 }];
+  assert.equal(MS.cameraAt(s, 5).zoom, 5, '无 opts 时 cameraAt 保持严格向后兼容');
+  assert.ok(MS.cameraAt(s, 5, { drift: 0.044, duration: 10 }).zoom > 5.20, '开启 drift 后停稳段应持续缓推');
+  assert.equal(MS.cameraAt([{ t: 0, center: [0, 0], zoom: 5, drift: false }], 5, { drift: 0.044 }).zoom, 5, '单镜 drift:false 应可关闭慢漂');
+}
+
 console.log('mapstage-pack.test ok');

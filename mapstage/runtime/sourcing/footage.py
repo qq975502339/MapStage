@@ -86,7 +86,13 @@ elif cmd == 'extract':
         scale_vf = f'scale={sc}:flags=lanczos' if sc else 'scale=min(1920\\,iw):min(1080\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos'
         vf = (f'crop=iw/{z}:ih/{z}:(iw-iw/{z})*{ax}:(ih-ih/{z})*{ay},' if z != 1 else '') + f'{scale_vf},fps=30'
         run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', str(base / src), '-t', f'{d:.3f}', '-vf', vf, '-q:v', '3', str(dst / '%04d.jpg')], check=True)
-        counts[name] = len(list(dst.glob('*.jpg'))); print(name, counts[name], '帧')
+        imgs = sorted(dst.glob('[0-9][0-9][0-9][0-9].jpg'))
+        counts[name] = len(imgs); print(name, counts[name], '帧')
+        if len(imgs) >= 3:
+            picks = [imgs[0], imgs[len(imgs) // 2], imgs[-1]]
+            run(['ffmpeg', '-v', 'error', '-y', '-i', str(picks[0]), '-i', str(picks[1]), '-i', str(picks[2]),
+                 '-filter_complex', '[0:v]scale=360:-2[a];[1:v]scale=360:-2[b];[2:v]scale=360:-2[c];[a][b][c]hstack=inputs=3',
+                 '-q:v', '3', str(dst / '_preview_3f.jpg')])
     cp = out / 'counts.json'; old = json.loads(cp.read_text()) if cp.exists() else {}; old.update(counts); cp.write_text(json.dumps(old, indent=1))
 elif cmd == 'wave':
     import numpy as np

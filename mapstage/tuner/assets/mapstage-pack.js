@@ -261,6 +261,358 @@
     return null;
   }
 
+  // 2档自适应空区求解器：在地图安全区内，避开 [m.t0, m.t1] 内所有正在变化/活跃的元素
+  //（geoNotes 含引出线与锚点、actors 含排队与角标、活跃 routes、非罗盘 markers、beats.active 地名、flows/territoryFx、callouts、PiP），
+  // 用精确最大空矩形扫描求出最大可放区域，并按素材比例自适应撑满该空区（零遮挡、全程稳态不抖动）。
+  function computeInsetRect(m, story, pack, opts) {
+    opts = opts || {};
+    var MS = opts.MS || (typeof window !== 'undefined' && window.MapStage) || null;
+    if (!m || !story || !MS || typeof MS.cameraAt !== 'function' || typeof MS.projectGround !== 'function') return null;
+    var shots = Array.isArray(story.shots) ? story.shots : [];
+    if (!shots.length) return null;
+
+    var W = isNum(opts.width) && opts.width > 0 ? opts.width : 720;
+    var H = isNum(opts.height) && opts.height > 0 ? opts.height : 1280;
+    var u = H > W ? Math.min(W, H) / 1080 : W / 1920;
+    var sc = Math.max(0.45, Math.min(1.5, W / 1080));
+    var t0 = isNum(m.t0) ? m.t0 : 0;
+    var t1 = isNum(m.t1) ? m.t1 : t0;
+    var tMid = (t0 + t1) * 0.5;
+    var effLayout = opts.layout || layoutAt(pack, tMid, baseLayoutOf(pack));
+    var sr = isNum(opts.splitRatio) ? opts.splitRatio : splitRatioOf(pack, W, H);
+    var mapH = effLayout === 'split' ? Math.round(H * sr) : H;
+
+    var padX = Math.round(18 * u);
+    var topSafe = Math.round(104 * u);
+    var botSafe = Math.round((effLayout === 'split' ? 62 : 170) * u);
+    var S = { x0: padX, y0: topSafe, x1: W - padX, y1: mapH - botSafe };
+    if (S.x1 - S.x0 < 80 || S.y1 - S.y0 < 60) return null;
+
+    var zdBase = isNum(opts.zoomDelta)
+      ? opts.zoomDelta
+      : (pack && isNum(pack.splitZoomDelta) ? pack.splitZoomDelta : -0.45);
+    var gap = Math.round(24 * u);
+    var obs = [];
+    function addObs(x0, y0, x1, y1, extraGap) {
+      var g = isNum(extraGap) ? extraGap : gap;
+      var cx0 = Math.max(S.x0, Math.min(S.x1, x0 - g));
+      var cy0 = Math.max(S.y0, Math.min(S.y1, y0 - g));
+      var cx1 = Math.max(S.x0, Math.min(S.x1, x1 + g));
+      var cy1 = Math.max(S.y0, Math.min(S.y1, y1 + g));
+      if (cx1 - cx0 >= 2 && cy1 - cy0 >= 2) obs.push([cx0, cy0, cx1, cy1]);
+    }
+
+    var callouts = pack && Array.isArray(pack.callouts) ? pack.callouts : [];
+    for (var ci = 0; ci < callouts.length; ci++) {
+      var co = callouts[ci];
+      if (co && isNum(co.t0) && isNum(co.t1) && co.t1 > t0 && co.t0 < t1) {
+        addObs(S.x0, S.y0, S.x1, Math.round(218 * u), Math.round(8 * u));
+        break;
+      }
+    }
+    var pipShot = pipShotAt(pack, tMid);
+    if (pipShot && pipShot.mode && pipShot.mode !== 'split') {
+      var pSpec = presenterSpecAt(pack, tMid, W, H, effLayout, opts.pip);
+      if (pSpec && pSpec.visible && pSpec.w > 0 && pSpec.h > 0) {
+        addObs(pSpec.x, pSpec.y, pSpec.x + pSpec.w, pSpec.y + pSpec.h, Math.round(16 * u));
+      }
+    }
+
+    var sites = Array.isArray(story.sites) ? story.sites : [];
+    var beats = Array.isArray(story.beats) ? story.beats.slice().sort(function (a, b) { return a.t - b.t; }) : [];
+    var routes = Array.isArray(story.routes) ? story.routes : [];
+    var routesById = {};
+    for (var ri = 0; ri < routes.length; ri++) {
+      if (routes[ri] && routes[ri].id) routesById[routes[ri].id] = routes[ri];
+    }
+    var actors = Array.isArray(story.actors) ? story.actors : [];
+    var markers = Array.isArray(story.markers) ? story.markers : [];
+    var geoNotes = Array.isArray(story.geoNotes) ? story.geoNotes : [];
+    var flows = Array.isArray(story.flows) ? story.flows : [];
+    var tfx = Array.isArray(story.territoryFx) ? story.territoryFx : [];
+
+    function activeSiteIdsAt(t) {
+      var act = [];
+      for (var i = 0; i < beats.length; i++) {
+        if (beats[i].t <= t + 1e-6) act = beats[i].active || [];
+      }
+      return act;
+    }
+
+    function sampleRoutePoint(coords, frac) {
+      if (!Array.isArray(coords) || !coords.length) return null;
+      if (coords.length === 1) return coords[0];
+      var f = Math.max(0, Math.min(1, frac));
+      var lens = [0], total = 0;
+      for (var i = 1; i < coords.length; i++) {
+        var dx = coords[i][0] - coords[i - 1][0], dy = coords[i][1] - coords[i - 1][1];
+        total += Math.hypot(dx, dy);
+        lens.push(total);
+      }
+      if (total <= 1e-9) return coords[0];
+      var target = f * total;
+      for (var j = 1; j < lens.length; j++) {
+        if (lens[j] >= target) {
+          var seg = lens[j] - lens[j - 1];
+          var k = seg > 1e-9 ? (target - lens[j - 1]) / seg : 0;
+          return [
+            coords[j - 1][0] + (coords[j][0] - coords[j - 1][0]) * k,
+            coords[j - 1][1] + (coords[j][1] - coords[j - 1][1]) * k,
+          ];
+        }
+      }
+      return coords[coords.length - 1];
+    }
+
+    var SAMPLES = 7;
+    var eps = Math.min(0.05, Math.max(0.001, (t1 - t0) * 0.02));
+    var sampT0 = t1 > t0 + eps * 2 ? t0 + eps : tMid;
+    var sampT1 = t1 > t0 + eps * 2 ? t1 - eps : tMid;
+    var camDrift = story.cameraDrift === false ? 0
+      : (isNum(story.cameraDrift) ? story.cameraDrift : (story.look && story.look.basemap === 'editorial' ? 0.044 : 0));
+    var camOpts = { drift: camDrift, duration: isNum(story.duration) ? story.duration : null };
+    for (var si = 0; si < SAMPLES; si++) {
+      var t = SAMPLES === 1 ? tMid : (sampT0 + (sampT1 - sampT0) * (si / (SAMPLES - 1)));
+      var rawCam = MS.cameraAt(shots, t, camOpts);
+      if (!rawCam) continue;
+      var zdScale = 1 - Math.max(0, Math.min(1, (rawCam.zoom - 6.5) / 2));
+      var cam = { center: rawCam.center, zoom: rawCam.zoom + zdBase * zdScale, pitch: rawCam.pitch, bearing: rawCam.bearing };
+      var proj = function (ll) {
+        if (!Array.isArray(ll) || ll.length < 2) return null;
+        var pt = MS.projectGround(ll, cam, W, mapH);
+        return (pt && isNum(pt.x) && isNum(pt.y)) ? pt : null;
+      };
+
+      var actIds = activeSiteIdsAt(t);
+      for (var k = 0; k < sites.length; k++) {
+        var s = sites[k];
+        if (!s || actIds.indexOf(s.id) < 0) continue;
+        var sp = proj(s.lngLat);
+        if (sp) addObs(sp.x - 62 * sc, sp.y - 34 * sc, sp.x + 62 * sc, sp.y + 34 * sc);
+      }
+
+      for (var gi = 0; gi < geoNotes.length; gi++) {
+        var gn = geoNotes[gi];
+        if (!gn || t < gn.t0 - 1e-6 || t > gn.t1 + 1e-6) continue;
+        var gp = proj(gn.anchor);
+        if (!gp) continue;
+        addObs(gp.x - 22 * sc, gp.y - 22 * sc, gp.x + 22 * sc, gp.y + 22 * sc);
+        var off = Array.isArray(gn.offset) ? gn.offset : [120, -90];
+        var bx = Math.max(24 * sc, Math.min(W - 220 * sc, gp.x + off[0] * sc));
+        var by = Math.max(88 * sc, Math.min(mapH - 210 * sc, gp.y + off[1] * sc));
+        if (gn.type === 'gauge') {
+          var kw = Math.max(152, String(gn.kicker || '').length * 25 + 16) * sc;
+          addObs(bx - 6 * sc, by - 6 * sc, bx + kw, by + 272 * sc);
+        } else if (gn.type === 'tag') {
+          var tw = Math.max(120, String(gn.text || gn.value || '').length * 18 + 32) * sc;
+          addObs(bx - 6 * sc, by - 6 * sc, bx + tw, by + 48 * sc);
+        } else {
+          addObs(bx - 6 * sc, by - 6 * sc, bx + 260 * sc, by + 132 * sc);
+        }
+        if (gn.leader !== false) {
+          var lx1 = bx, ly1 = by + 26 * sc;
+          for (var li = 1; li <= 5; li++) {
+            var lf = li / 6;
+            var lx = gp.x + (lx1 - gp.x) * lf, ly = gp.y + (ly1 - gp.y) * lf;
+            addObs(lx - 10 * sc, ly - 10 * sc, lx + 10 * sc, ly + 10 * sc, Math.round(14 * u));
+          }
+        }
+      }
+
+      for (var ai = 0; ai < actors.length; ai++) {
+        var ac = actors[ai];
+        if (!ac || t < ac.t0 - 1e-6 || t > ac.t1 + 1e-6) continue;
+        var acCoords = ac.coords || (ac.route && routesById[ac.route] ? routesById[ac.route].coords : null);
+        if (!Array.isArray(acCoords) || !acCoords.length) continue;
+        var mot = ac.motion || {};
+        var aRad = Math.max(36, (ac.size || 68) * 0.6) * sc;
+        if (mot.mode === 'queue') {
+          var cnt = Math.max(1, mot.count || 5);
+          var brakeAt = isNum(mot.brakeAt) ? mot.brakeAt : 0.94;
+          var gapF = isNum(mot.gapFrac) ? mot.gapFrac : 0.18;
+          var sGap = isNum(mot.spawnGap) ? mot.spawnGap : 0.25;
+          var tSec = Math.max(0.2, mot.travelSec || 1.6);
+          var mStart = isNum(mot.start) ? mot.start : ac.t0;
+          for (var qi = 0; qi < cnt; qi++) {
+            var stq = mStart + qi * sGap;
+            if (t < stq) continue;
+            var stopF = Math.max(0.05, brakeAt - qi * gapF);
+            var qf = Math.min(stopF, ((t - stq) / tSec) * stopF);
+            var qp = proj(sampleRoutePoint(acCoords, qf));
+            if (qp) addObs(qp.x - aRad, qp.y - aRad, qp.x + aRad, qp.y + aRad);
+          }
+        } else {
+          var s0 = isNum(mot.start) ? mot.start : ac.t0;
+          var s1 = isNum(mot.end) ? mot.end : ac.t1;
+          var p0 = isNum(mot.fromFrac) ? mot.fromFrac : 0;
+          var p1 = isNum(mot.toFrac) ? mot.toFrac : 1;
+          var prog = s1 > s0 ? Math.max(0, Math.min(1, (t - s0) / (s1 - s0))) : 1;
+          var ap = proj(sampleRoutePoint(acCoords, p0 + (p1 - p0) * prog));
+          if (ap) {
+            addObs(ap.x - aRad, ap.y - aRad, ap.x + aRad, ap.y + aRad);
+            if (ac.badge && (!isNum(ac.badge.at) || t >= ac.badge.at)) {
+              addObs(ap.x - 75 * sc, ap.y - aRad - 36 * sc, ap.x + 75 * sc, ap.y - aRad + 6 * sc);
+            }
+          }
+        }
+      }
+
+      for (var rj = 0; rj < routes.length; rj++) {
+        var rt = routes[rj];
+        if (!rt || rt.decorative || !Array.isArray(rt.coords) || rt.coords.length < 2) continue;
+        if (rt.opacity === 0 || rt.color === 'transparent') continue;
+        // 只避让在 [t0, t1] 内「正在绘制/变化」的路线（已画完留在底图的静态旧线不算正在变化的元素；有演员沿线跑时由 actors[] 单独保护）
+        var rDraw = Array.isArray(rt.draw) && rt.draw.length >= 2 ? rt.draw : null;
+        var rt0 = rDraw ? rDraw[0] : (isNum(rt.t0) ? rt.t0 : -1);
+        var rt1 = rDraw ? rDraw[1] : (isNum(rt.t1) ? rt.t1 : -1);
+        if (rt0 < 0 || rt1 <= rt0 || t < rt0 - 1e-6 || t > rt1 + 1e-6) continue;
+        var step = Math.max(1, Math.floor(rt.coords.length / 8));
+        for (var rk = 0; rk < rt.coords.length; rk += step) {
+          var rp = proj(rt.coords[rk]);
+          if (rp) addObs(rp.x - 22 * sc, rp.y - 22 * sc, rp.x + 22 * sc, rp.y + 22 * sc);
+        }
+        var rpEnd = proj(rt.coords[rt.coords.length - 1]);
+        if (rpEnd) addObs(rpEnd.x - 22 * sc, rpEnd.y - 22 * sc, rpEnd.x + 22 * sc, rpEnd.y + 22 * sc);
+      }
+
+      for (var mi = 0; mi < markers.length; mi++) {
+        var mk = markers[mi];
+        if (!mk || mk.icon === 'compass_rose') continue;
+        var mt0 = isNum(mk.t0) ? mk.t0 : 0, mt1 = isNum(mk.t1) ? mk.t1 : (story.duration || 60);
+        if (t < mt0 - 1e-6 || t > mt1 + 1e-6) continue;
+        var mp = Array.isArray(mk.lngLat) ? proj(mk.lngLat) : null;
+        if (mp) addObs(mp.x - 36 * sc, mp.y - 36 * sc, mp.x + 36 * sc, mp.y + 36 * sc);
+      }
+
+      for (var fi = 0; fi < flows.length; fi++) {
+        var fl = flows[fi];
+        if (!fl || t < fl.t0 - 1e-6 || t > fl.t1 + 1e-6) continue;
+        var fCoords = fl.coords || (fl.route && routesById[fl.route] ? routesById[fl.route].coords : null);
+        if (Array.isArray(fCoords)) {
+          for (var fk = 0; fk < fCoords.length; fk++) {
+            var fp = proj(fCoords[fk]);
+            if (fp) addObs(fp.x - 26 * sc, fp.y - 26 * sc, fp.x + 26 * sc, fp.y + 26 * sc);
+          }
+        }
+      }
+      for (var ti = 0; ti < tfx.length; ti++) {
+        var fx = tfx[ti];
+        if (!fx || t < fx.t0 - 1e-6 || t > fx.t1 + 1e-6) continue;
+        if (Array.isArray(fx.center)) {
+          var fxP = proj(fx.center);
+          if (fxP) addObs(fxP.x - 80 * sc, fxP.y - 80 * sc, fxP.x + 80 * sc, fxP.y + 80 * sc);
+        }
+      }
+    }
+
+    var xsMap = [S.x0, S.x1], ysMap = [S.y0, S.y1];
+    for (var oi = 0; oi < obs.length; oi++) {
+      xsMap.push(obs[oi][0], obs[oi][2]);
+      ysMap.push(obs[oi][1], obs[oi][3]);
+    }
+    function uniqSort(arr) {
+      arr.sort(function (a, b) { return a - b; });
+      var out = [arr[0]];
+      for (var i = 1; i < arr.length; i++) if (arr[i] - out[out.length - 1] > 0.5) out.push(arr[i]);
+      return out;
+    }
+    var Xs = uniqSort(xsMap), Ys = uniqSort(ysMap);
+    var nx = Xs.length - 1, ny = Ys.length - 1;
+    if (nx <= 0 || ny <= 0) return null;
+
+    var pref = [];
+    for (var r = 0; r <= ny; r++) pref.push(new Int32Array(nx + 1));
+    for (var y = 0; y < ny; y++) {
+      var my = (Ys[y] + Ys[y + 1]) * 0.5;
+      for (var x = 0; x < nx; x++) {
+        var mx = (Xs[x] + Xs[x + 1]) * 0.5;
+        var blocked = 0;
+        for (var o = 0; o < obs.length; o++) {
+          if (mx > obs[o][0] && mx < obs[o][2] && my > obs[o][1] && my < obs[o][3]) { blocked = 1; break; }
+        }
+        pref[y + 1][x + 1] = blocked + pref[y][x + 1] + pref[y + 1][x] - pref[y][x];
+      }
+    }
+
+    var baseAr = isNum(m.aspect) && m.aspect > 0 ? m.aspect : (m.kind === 'clip' ? 16 / 9 : 4 / 3);
+    var arMin = m.fit === 'contain' ? baseAr : (m.kind === 'clip' ? 1.50 : 1.20);
+    var arMax = m.fit === 'contain' ? baseAr : (m.kind === 'clip' ? 1.85 : 1.48);
+    var minW = W * (isNum(m.minWidthPct) ? m.minWidthPct : 0.34);
+    var maxW = (S.x1 - S.x0) * (isNum(m.maxWidthPct) ? m.maxWidthPct : 0.94);
+    if (isNum(m.widthPct)) maxW = Math.min(maxW, W * Math.max(0.28, Math.min(0.96, m.widthPct)));
+    var prefPos = (m.pos && m.pos !== 'auto') ? String(m.pos) : null;
+    var edgeTol = Math.round(24 * u);
+
+    function fitInside(rx0, ry0, rx1, ry1) {
+      var rw = rx1 - rx0, rh = ry1 - ry0;
+      if (rw < minW || rh < 40) return null;
+      var candW = Math.min(rw, maxW);
+      var candH = candW / baseAr;
+      if (candH > rh) {
+        candH = rh;
+        candW = Math.min(rw, maxW, candH * arMax);
+        if (candW < candH * arMin) candH = candW / arMin;
+      } else {
+        candH = Math.min(rh, candW / arMin);
+      }
+      if (candW < minW || candH < 40) return null;
+      var area = candW * candH;
+      var bonus = 1.0;
+      if (prefPos) {
+        var matchX = (prefPos.indexOf('l') >= 0 && rx0 <= S.x0 + edgeTol) ||
+                     (prefPos.indexOf('r') >= 0 && rx1 >= S.x1 - edgeTol) ||
+                     (prefPos === 'top' || prefPos === 'bottom');
+        var matchY = (prefPos.indexOf('t') >= 0 && ry0 <= S.y0 + edgeTol) ||
+                     (prefPos.indexOf('b') >= 0 && ry1 >= S.y1 - edgeTol) ||
+                     (prefPos === 'left' || prefPos === 'right');
+        if (matchX && matchY) bonus = 1.25;
+        else if (matchX || matchY) bonus = 1.08;
+      }
+      return { rx0: rx0, ry0: ry0, rx1: rx1, ry1: ry1, w: candW, h: candH, area: area, score: area * bonus };
+    }
+
+    var best = null;
+    for (var y0i = 0; y0i < ny; y0i++) {
+      for (var y1i = y0i + 1; y1i <= ny; y1i++) {
+        var runStart = -1;
+        for (var xi = 0; xi <= nx; xi++) {
+          var colFree = xi < nx && (pref[y1i][xi + 1] - pref[y0i][xi + 1] - pref[y1i][xi] + pref[y0i][xi] === 0);
+          if (colFree && runStart < 0) runStart = xi;
+          if ((!colFree || xi === nx) && runStart >= 0) {
+            var cand = fitInside(Xs[runStart], Ys[y0i], Xs[xi], Ys[y1i]);
+            if (cand && (!best || cand.score > best.score)) best = cand;
+            runStart = -1;
+          }
+        }
+      }
+    }
+    if (!best) return null;
+
+    var fx, fy;
+    if (prefPos && prefPos.indexOf('t') >= 0 && best.ry0 <= S.y0 + edgeTol) fy = best.ry0;
+    else if (prefPos && prefPos.indexOf('b') >= 0 && best.ry1 >= S.y1 - edgeTol) fy = best.ry1 - best.h;
+    else if (best.ry1 >= S.y1 - edgeTol) fy = best.ry1 - best.h;
+    else if (best.ry0 <= S.y0 + edgeTol) fy = best.ry0;
+    else fy = best.ry0 + (best.ry1 - best.ry0 - best.h) * 0.5;
+
+    if (prefPos && prefPos.indexOf('l') >= 0) fx = best.rx0;
+    else if (prefPos && prefPos.indexOf('r') >= 0) fx = best.rx1 - best.w;
+    else if (best.w >= (S.x1 - S.x0) * 0.65) fx = best.rx0 + (best.rx1 - best.rx0 - best.w) * 0.5;
+    else if (best.rx0 - S.x0 <= S.x1 - best.rx1) fx = best.rx0;
+    else fx = best.rx1 - best.w;
+
+    return {
+      x: Math.round(fx),
+      y: Math.round(fy),
+      w: Math.round(best.w),
+      h: Math.round(best.h),
+      widthPct: +(best.w / W).toFixed(4),
+      heightPct: +(best.h / mapH).toFixed(4),
+      region: { x0: Math.round(best.rx0), y0: Math.round(best.ry0), x1: Math.round(best.rx1), y1: Math.round(best.ry1) },
+      obstacles: obs.length,
+    };
+  }
+
   // 计算 t 时刻口播视频的播放秒数：该段有独立 shot.src 时从段起点起算，共用顶层 pip.src 时连续播（避免切形态口型重播）。
   function presenterTimeAt(pack, shot, t) {
     var cfg = (pack && pack.pip && typeof pack.pip === 'object') ? pack.pip : {};
@@ -850,6 +1202,98 @@
       }
       if (!Array.isArray(story.biomes) || !story.biomes.length) {
         errs.push('editorial 2.5D 地图缺少 biomes[] 地表水彩生态层（请铺设 sprites-25d 山脉/植被/地貌，禁止光秃秃裸底图）');
+      }
+      // 防静止死区、防大段实拍空档、防静态大卡死挂硬门禁（对标 wallstreet-explainer rules.md #25 & motion.md）
+      if (dur >= 30 && !(pack.mediaPolicy && pack.mediaPolicy.allowStaticDeadZones)) {
+        var edRoutes = Array.isArray(story.routes) ? story.routes : [];
+        var edActors = Array.isArray(story.actors) ? story.actors : [];
+        var edFlows = Array.isArray(story.flows) ? story.flows : [];
+        var edTfx = Array.isArray(story.territoryFx) ? story.territoryFx : [];
+        var edGeo = Array.isArray(story.geoNotes) ? story.geoNotes : [];
+        var edMarkers = Array.isArray(story.markers) ? story.markers : [];
+        var edBeats = Array.isArray(story.beats) ? story.beats : [];
+        var edPanos = Array.isArray(story.panoramas) ? story.panoramas : [];
+
+        // 1) 静态结论/引语大卡停留 > 5.0s 硬拦截（除非同期播真视频）
+        ovs.forEach(function (ov, oi) {
+          if (!ov || !isNum(ov.t0) || !isNum(ov.t1)) return;
+          if (ov.kind !== 'verdict' && ov.kind !== 'quote') return;
+          var span = ov.t1 - ov.t0;
+          if (span > 5.0 + 1e-6) {
+            errs.push('overlays[' + (ov.id || oi) + ']（' + ov.kind + '）静态大卡停留 ' + span.toFixed(1) + 's 超过硬上限 5.0s（请把前半句留给活地图/实拍，仅用最后 3–4.5s 收口）');
+          }
+        });
+
+        // 2) 真素材（clip/photo）最大连续空档 > 26s 硬拦截（近现代 >=45s 适用）
+        if (dur >= 45 && pack.genre !== 'ancient') {
+          var realWins = media
+            .filter(function (m) { return m.kind === 'clip' || m.kind === 'photo'; })
+            .map(function (m) { return [Math.max(0, m.t0), Math.min(dur, m.t1)]; });
+          var mergedR = mergeIntervals(realWins, 0.05);
+          var prevEnd = 0;
+          for (var ri = 0; ri <= mergedR.length; ri++) {
+            var nextStart = ri < mergedR.length ? mergedR[ri][0] : dur;
+            if (nextStart - prevEnd > 26.0 + 1e-6) {
+              errs.push('实拍/照片连续空档过长：' + prevEnd.toFixed(1) + '–' + nextStart.toFixed(1) + 's（共 ' + (nextStart - prevEnd).toFixed(1) + 's 无真素材，硬上限 26.0s，请在强画面节点穿插自适应 inset 实拍或档案照）');
+            }
+            if (ri < mergedR.length) prevEnd = Math.max(prevEnd, mergedR[ri][1]);
+          }
+        }
+
+        // 3) 语义落点/画面变化死区检测：任意连续 > 6.5s 无真实画面演进（不含镜头推拉）直接拦截
+        var liveSegs = [];
+        media.forEach(function (m) {
+          if (m.kind === 'clip') liveSegs.push([m.t0, m.t1]);
+          else liveSegs.push([m.t0, Math.min(m.t1, m.t0 + 2.5)]);
+        });
+        edPanos.forEach(function (p) { if (p && isNum(p.t0) && isNum(p.t1)) liveSegs.push([p.t0, p.t1]); });
+        edRoutes.forEach(function (r) {
+          if (r && r.opacity !== 0 && r.color !== 'transparent' && Array.isArray(r.draw) && isNum(r.draw[0]) && isNum(r.draw[1]) && r.draw[1] > r.draw[0]) {
+            liveSegs.push([r.draw[0], r.draw[1]]);
+          }
+        });
+        edActors.forEach(function (a) {
+          if (!a || !isNum(a.t0) || !isNum(a.t1)) return;
+          var mot = a.motion || {};
+          var m0 = isNum(mot.start) ? mot.start : a.t0;
+          var m1 = isNum(mot.end) ? mot.end : a.t1;
+          if (mot.mode === 'queue') {
+            var cnt = Math.max(1, mot.count || 5);
+            var sg = isNum(mot.spawnGap) ? mot.spawnGap : 0.25;
+            var ts = Math.max(0.2, mot.travelSec || 1.6);
+            m1 = Math.min(a.t1, m0 + (cnt - 1) * sg + ts);
+          }
+          if (m1 > m0) liveSegs.push([m0, m1]);
+        });
+        edFlows.forEach(function (f) { if (f && isNum(f.t0) && isNum(f.t1)) liveSegs.push([f.t0, f.t1]); });
+        edTfx.forEach(function (x) { if (x && isNum(x.t0) && isNum(x.t1)) liveSegs.push([x.t0, x.t1]); });
+        edGeo.forEach(function (g) {
+          if (!g || !isNum(g.t0) || !isNum(g.t1)) return;
+          if (Array.isArray(g.keyframes) && g.keyframes.length >= 2) {
+            liveSegs.push([g.keyframes[0][0], g.keyframes[g.keyframes.length - 1][0]]);
+          } else {
+            liveSegs.push([g.t0, Math.min(g.t1, g.t0 + 2.2)]);
+          }
+        });
+        // 离散踩字语义落点（每次切换/亮起提供 1.6s 的视觉推进窗口）
+        edBeats.forEach(function (b) { if (b && isNum(b.t) && b.t > 0.1) liveSegs.push([b.t - 0.2, b.t + 1.6]); });
+        edMarkers.forEach(function (mk) {
+          if (mk && mk.icon && mk.icon !== 'compass_rose' && isNum(mk.t0)) liveSegs.push([mk.t0 - 0.1, mk.t0 + 1.4]);
+        });
+        calls.forEach(function (c) { if (c && isNum(c.t0)) liveSegs.push([c.t0 - 0.1, c.t0 + 1.6]); });
+        ovs.forEach(function (o) { if (o && isNum(o.t0)) liveSegs.push([o.t0 - 0.1, o.t0 + 2.0]); });
+
+        var mergedLive = mergeIntervals(liveSegs.map(function (s) {
+          return [Math.max(0, s[0]), Math.min(dur, s[1])];
+        }), 0.05);
+        var prevL = 0;
+        for (var li = 0; li <= mergedLive.length; li++) {
+          var nextL = li < mergedLive.length ? mergedLive[li][0] : dur;
+          if (nextL - prevL > 5.5 + 1e-6) {
+            errs.push('画面内容静止死区：' + prevL.toFixed(1) + '–' + nextL.toFixed(1) + 's（连续 ' + (nextL - prevL).toFixed(1) + 's 无任何踩字落点/实拍/水流/演员运动，硬上限 5.5s，请拆分语义落点或补入动态演进）');
+          }
+          if (li < mergedLive.length) prevL = Math.max(prevL, mergedLive[li][1]);
+        }
       }
     }
 
@@ -2856,10 +3300,26 @@
       var box = el('div', 'mp-media');
       box.setAttribute('data-layout', m.layout || 'frame');
       box.setAttribute('data-kind', m.kind);
-      if (m.pos) box.setAttribute('data-pos', m.pos);
+      if (m.pos && m.pos !== 'auto') box.setAttribute('data-pos', m.pos);
       else if (m.layout === 'inset') box.setAttribute('data-pos', 'bl');
-      if (m.layout === 'inset' && isNum(m.widthPct)) {
-        box.style.width = (Math.max(0.36, Math.min(0.64, m.widthPct)) * 100).toFixed(1) + '%';
+      if (m.layout === 'inset' && m.adaptive !== false && opts.story) {
+        var insetRect = computeInsetRect(m, opts.story, pack, {
+          width: w, height: h, splitRatio: sr, layout: layout, pip: opts.pip,
+        });
+        if (insetRect) {
+          box.style.left = insetRect.x + 'px';
+          box.style.top = insetRect.y + 'px';
+          box.style.right = 'auto';
+          box.style.bottom = 'auto';
+          box.style.width = insetRect.w + 'px';
+          box.style.height = insetRect.h + 'px';
+          box.style.aspectRatio = 'auto';
+          box.setAttribute('data-adaptive', '1');
+        } else if (isNum(m.widthPct)) {
+          box.style.width = (Math.max(0.34, Math.min(0.92, m.widthPct)) * 100).toFixed(1) + '%';
+        }
+      } else if (m.layout === 'inset' && isNum(m.widthPct)) {
+        box.style.width = (Math.max(0.34, Math.min(0.92, m.widthPct)) * 100).toFixed(1) + '%';
       }
       if (m.fit) box.setAttribute('data-fit', m.fit);
       var hasMast = !!m.masthead;
@@ -3842,6 +4302,7 @@
     activeBubblesAt: activeBubblesAt,
     activeMediaAt: activeMediaAt,
     mediaFrameAt: mediaFrameAt,
+    computeInsetRect: computeInsetRect,
     pipShotAt: pipShotAt,
     layoutAt: layoutAt,
     splitRatioOf: splitRatioOf,
