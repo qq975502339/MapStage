@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hopechen067.github.io/MapStage/schemas/pack.schema.json",
   "title": "MapStage Pack v2 (Foreground Video Packaging)",
-  "description": "对标头部竖屏历史地理短视频的前景包装脚本：full/split 版式、左上主题胶囊、逐句动态双色金句大字 callouts、通透粗描边字幕、极简细章节进度条、贴边紧凑补充卡与口播槽位。",
+  "description": "工程与贸易动脉、商业科技与全球供应链视频的前景包装。支持 full/split、字幕、章节、图表、原文高亮与主持人。",
   "type": "object",
   "required": ["version", "id", "duration"],
   "additionalProperties": false,
@@ -11,10 +11,11 @@
     "id": { "type": "string", "minLength": 1 },
     "duration": { "type": "number", "exclusiveMinimum": 0 },
     "layout": { "type": "string", "enum": ["full", "split"] },
+    "heroFlash": { "type": "boolean", "default": false },
     "genre": {
       "type": "string",
-      "enum": ["history", "current", "modern", "ancient"],
-      "description": "题材档位，用于真实实拍占比门禁：modern/history/current 默认对标 wallstreet-explainer（真素材 clip/photo 占比硬下限 ≥40%、目标 45%–55%、上限 60%）；ancient（1900年前古代史）下限 ≥15%、上限 35%。"
+      "enum": ["history", "current", "modern"],
+      "description": "素材预算档位。新片通常用 modern，时事用 current，回顾工程沿革可用 history。长片的真实 clip/photo 占比至少 40%。"
     },
     "safeArea": {
       "type": "object",
@@ -24,6 +25,7 @@
         "bottomPct": { "type": "number", "minimum": 0, "maximum": 0.4 }
       }
     },
+    "fullZoomDelta": { "type": "number", "minimum": -2, "maximum": 2 },
     "splitZoomDelta": { "type": "number", "minimum": -2, "maximum": 2 },
     "splitRatio": {
       "type": "number",
@@ -78,7 +80,7 @@
           "tone": { "type": "string", "enum": ["gold", "red", "cyan", "dark"] },
           "tagColor": { "type": "string" },
           "solid": { "type": "boolean" },
-          "hero": { "type": "boolean", "description": "全片唯一最重高潮镜头标记（配金光冲击闪帧与沉稳落位动画）。" },
+          "hero": { "type": "boolean", "description": "全片唯一最重高潮镜头标记（金光闪帧须显式开启 heroFlash）。" },
           "rotate": { "type": "number" },
           "nodes": { "type": "array", "items": { "type": ["string", "number"] } },
           "segments": {
@@ -149,7 +151,7 @@
           "year": { "type": "string" },
           "note": { "type": "string" },
           "kind": { "type": "string", "enum": ["note", "bar-chart", "compare", "fact", "quote", "treaty", "versus", "chain", "verdict", "newspile", "share", "rank", "line", "ask", "voices", "graph", "wall", "tree"] },
-          "hero": { "type": "boolean", "description": "全片唯一最重高潮镜头标记（配金光冲击闪帧与沉稳落位动画）。" },
+          "hero": { "type": "boolean", "description": "全片唯一最重高潮镜头标记（金光闪帧须显式开启 heroFlash）。" },
           "win": { "type": "string", "enum": ["left", "right"], "description": "versus 对比卡胜出/重点方。" },
           "source": { "type": "string", "description": "底角出处/来源脚注（verdict / versus / chain / fact / line 等通用）。" },
           "lines": { "type": "array", "items": { "type": "string" }, "description": "verdict / ask 卡片要点行（支持 **金**/==红==/~~青~~ 高亮）。" },
@@ -342,7 +344,17 @@
               }
             }
           },
-          "slot": { "type": "string", "enum": ["tl", "bl", "tr", "br", "bottom", "center"] },
+          "slot": { "type": "string", "enum": ["tl", "bl", "tr", "br", "bottom", "center", "dock", "auto"] },
+          "pos": { "type": "string", "enum": ["auto", "top", "bottom", "tl", "tr", "bl", "br"], "description": "slot=auto 时的地图空区偏好方位（默认 bottom 优先贴地图下半空区）。" },
+          "dockReason": { "type": "string", "description": "确需将版式组件下沉至底部 dock 时的理由说明（地图放得下时优先用 slot=auto 保留底部主持人）。" },
+          "adaptiveDock": { "type": "boolean", "description": "slot=dock 时是否按地图留白自动上下调节底栏高度（默认 true；主持人时段永不动）。" },
+          "compactDock": { "type": "boolean", "description": "地图下半满屏时是否允许该紧凑 dock 图表适度下退至最低 28% 高、多露地图。" },
+          "minMapRatio": { "type": "number", "minimum": 0.42, "maximum": 0.65 },
+          "maxMapRatio": { "type": "number", "minimum": 0.62, "maximum": 0.74 },
+          "dockHeightPct": { "type": "number", "minimum": 0.26, "maximum": 0.56 },
+          "minWidthPct": { "type": "number", "minimum": 0.25, "maximum": 0.96 },
+          "maxWidthPct": { "type": "number", "minimum": 0.25, "maximum": 0.98 },
+          "cumulative": { "type": "boolean", "default": false },
           "t0": { "type": "number", "minimum": 0 },
           "t1": { "type": "number", "exclusiveMinimum": 0 },
           "kicker": { "type": "string" },
@@ -547,7 +559,7 @@
     },
     "bubbles": {
       "type": "array",
-      "description": "可选趣味人物小气泡贴纸：支持内置 10 种通用角色原型 × 5 种表情，也支持通过 pack.avatars / bubbles[].svg / bubbles[].src 按视频主题定制专属角色。",
+      "description": "可选人物气泡。可用内置角色和表情，或通过 pack.avatars / bubbles[].svg / bubbles[].src 提供专属角色。",
       "items": {
         "type": "object",
         "required": ["id", "t0", "t1", "text"],
@@ -627,6 +639,11 @@
           "minWidthPct": { "type": "number", "minimum": 0.2, "maximum": 0.9 },
           "maxWidthPct": { "type": "number", "minimum": 0.3, "maximum": 0.96 },
           "dockReason": { "type": "string", "description": "当使用 layout='dock' 时的明确原因说明（如地图四角全满或宽幅大卡）。" },
+          "adaptiveDock": { "type": "boolean", "description": "layout=dock 时是否按地图下方留白自动上下调节底栏高度（默认 true；主持人时段永不动）。" },
+          "compactDock": { "type": "boolean", "description": "地图下半满屏时是否允许该 dock 适度下退至最低 28% 高、多露地图。" },
+          "minMapRatio": { "type": "number", "minimum": 0.42, "maximum": 0.65 },
+          "maxMapRatio": { "type": "number", "minimum": 0.62, "maximum": 0.74 },
+          "dockHeightPct": { "type": "number", "minimum": 0.26, "maximum": 0.56 },
           "transition": { "type": "string", "enum": ["fade", "cut"], "description": "入出转场方式：cut 为零闪动硬切；相邻全屏素材默认在接缝处硬切。" },
           "masthead": { "type": "string", "description": "档案/新闻报头条（doc/photo 可选，如 '1896 · 圣彼得堡公报'）。" },
           "imgSize": {

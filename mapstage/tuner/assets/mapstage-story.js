@@ -41,7 +41,6 @@
   var SITE_STYLES = ['ink', 'pill', 'clean', 'clean-dark'];
   var CARD_KINDS = ['place', 'name', 'stamp', 'pair', 'table', 'photo', 'telegram', 'doc'];
   var MARKER_KINDS = ['dot-cloud', 'pulse', 'cross', 'sprite', 'spark', 'storm'];
-  var SPRITE_ICONS = ['pin', 'flag', 'lock', 'train', 'star', 'shield', 'server', 'camp', 'cavalry', 'factory', 'mine', 'tree', 'cannon', 'ship', 'wheat', 'tank', 'plane', 'town', 'tunnel', 'bridge', 'fort', 'ed-mountain', 'ed-palms', 'ed-jungle', 'ed-locks', 'ed-cross', 'ed-ship-blue', 'ed-ship-red', 'ed-freighter', 'ed-port', 'ed-bridge', 'ed-city', 'ed-compass', 'ed-gulls', 'ed-ship-aerial', 'ed-ship-blue-aerial', 'ed-ship-red-aerial'];
   var BRIGHT_PNG_ICONS = {
     train: 1, ship: 1, factory: 1, town: 1,
     bridge: 1, tunnel: 1, cannon: 1, fort: 1,
@@ -439,6 +438,7 @@
   function projectGround(lngLat, cam, w, h) {
     var ws = 512 * Math.pow(2, cam.zoom);
     var dx = (mercX(lngLat[0]) - mercX(cam.center[0])) * ws;
+    if (Math.abs(dx) > ws / 2) dx -= Math.round(dx / ws) * ws;
     var dy = (mercY(lngLat[1]) - mercY(cam.center[1])) * ws;
     var b = rad(cam.bearing || 0);
     var p = rad(cam.pitch || 0);
@@ -552,8 +552,19 @@
         var k = smoothstep((time - moveStart) / Math.max(0.001, b.t - moveStart));
         var holdSpan = Math.max(0, moveStart - a.t);
         var pa = pick(a, 1, holdSpan);
+        // Keep a moving subject in frame throughout the lens change. Sampling only
+        // the endpoints cuts across bends and overshoots a stopped convoy.
+        var live = a.follow && a.follow === b.follow && a.partner === b.partner;
+        if (live && a.track) pa.center = a.track(time);
+        var dest = b.track ? b.track(live ? time : b.t) : b.center;
+        var targetLng = dest[0] + 360 * Math.round((pa.center[0] - dest[0]) / 360);
+        // On long track transitions cover the distance at the wide end of the zoom.
+        // Integrating the visible world span avoids scanning blank ground at high zoom.
+        var dz = b.zoom - pa.zoom;
+        var pan = (a.track || b.track) && Math.abs(dz) > 3
+          ? Math.expm1(-Math.LN2 * dz * k) / Math.expm1(-Math.LN2 * dz) : k;
         return {
-          center: [lerp(pa.center[0], b.center[0], k), lerp(pa.center[1], b.center[1], k)],
+          center: [lerp(pa.center[0], targetLng, pan), lerp(pa.center[1], dest[1], pan)],
           zoom: lerp(pa.zoom, b.zoom, k),
           pitch: lerp(pa.pitch, b.pitch || 0, k),
           bearing: lerp(pa.bearing, b.bearing || 0, k),
@@ -573,10 +584,10 @@
       var driftZ = dRate ? Math.max(-0.42, Math.min(0.42, dRate * hs)) : 0;
       var driftB = dRate ? Math.max(-2.0, Math.min(2.0, dRate * 3.4 * hs)) : 0;
       return {
-        center: s.center.slice(),
+        center: s.track ? s.track(s.t + hs) : s.center.slice(),
         zoom: s.zoom + (s.push || 0) * h + driftZ,
         pitch: (s.pitch || 0) + (s.tilt || 0) * h,
-        bearing: (s.bearing || 0) + driftB,
+        bearing: (s.bearing || 0) + (s.orbit || 0) * h + driftB,
       };
     }
   }
@@ -607,12 +618,193 @@
   function moveOf(shot) { return shot.cut ? 0 : (shot.move != null ? shot.move : DEFAULT_MOVE); }
 
   /** 路线上图的时间窗 [from, to)；callout 不上图，返回 null */
+  // Integrate the rate analytically so seeking, shards and inset prediction agree.
+  // Adjacent keyframes interpolate linearly. Zero rate holds the convoy in place.
+  function trafficAt(route, start, t) {
+    var keys = route && route.traffic;
+    if (!keys || !keys.length) return { elapsed: Math.max(0, t - start), rate: 1 };
+    function integral(at) {
+      var value = 0, prev = 0, rate = 1;
+      for (var i = 0; i < keys.length; i++) {
+        var end = keys[i][0], next = keys[i][1];
+        if (at < end) {
+          var current = lerp(rate, next, clamp01((at - prev) / (end - prev)));
+          return { value: value + (at - prev) * (rate + current) / 2, rate: current };
+        }
+        value += (end - prev) * (rate + next) / 2;
+        prev = end;
+        rate = next;
+      }
+      return { value: value + (at - prev) * rate, rate: rate };
+    }
+    var now = integral(t);
+    return { elapsed: Math.max(0, now.value - integral(start).value), rate: now.rate };
+  }
+
+  function actorAt(a, route, t, idx) {
+    var m = a.motion || {}, queue = m.mode === 'queue';
+    var start = isNum(m.start) ? m.start : a.t0;
+    var end = isNum(m.end) ? m.end : a.t1;
+    var span = Math.max(0.01, end - start);
+    var clock = trafficAt(route, start, t);
+    var from = isNum(m.fromFrac) ? m.fromFrac : 0;
+    var to = isNum(m.toFrac) ? m.toFrac : 1;
+    var dt = clock.elapsed;
+    if (queue) {
+      dt -= (idx || 0) * (isNum(m.spawnGap) ? m.spawnGap : 0.45);
+      var stop = isNum(m.brakeAt) ? m.brakeAt : 0.94;
+      var gap = isNum(m.gapFrac) ? m.gapFrac : 0.12;
+      var sign = stop < from ? -1 : 1;
+      to = stop - sign * (idx || 0) * Math.min(gap, Math.abs(stop - from) / Math.max(1, (m.count || 6) - 0.5));
+      span = m.travelSec || Math.min(3, span * 0.65);
+    }
+    var ease = m.ease || (queue || m.mode === 'brake' ? 'outCubic' : 'inOut');
+    var p = easeProgress(dt / span, ease);
+    var speed = (easeProgress(dt / span + 0.005, ease) - easeProgress(dt / span - 0.005, ease)) * 100;
+    return { visible: t >= start && dt >= 0, frac: lerp(from, to, p), direction: to < from ? -1 : 1,
+      speed: dt >= span || dt < 0 ? 0 : clamp01(speed * clock.rate * Math.abs(to - from)) };
+  }
+
+  function unwrapPath(points) {
+    if (!points.length) return [];
+    var last = points[0][0];
+    return points.map(function (p) {
+      last = p[0] + 360 * Math.round((last - p[0]) / 360);
+      return [last, p[1]];
+    });
+  }
+
+  // DOM and Canvas overlays do not get MapLibre's automatic world copies.
+  function projectNearest(map, ll) {
+    var turns = Math.round((map.getCenter().lng - ll[0]) / 360);
+    return map.project(turns ? [ll[0]+turns*360,ll[1]] : ll);
+  }
+
+  function routeGeometry(route, sites) {
+    var points = routePoints(route, sites);
+    if (points.some(function (p) { return !p; })) return [];
+    return shapeRoute(unwrapPath(points), route.curve, route.bend != null ? { bend: route.bend } : undefined);
+  }
+
+  // Resolve a continuous camera path from the same authored motion as the actors.
+  function directedShots(story, size) {
+    var sites = indexById(story.sites), routes = indexById(story.routes), actors = indexById(story.actors);
+    return resolveShots(story, null, sites, routes, size).map(function (shot) {
+      if (!shot.follow) return shot;
+      var a = actors[shot.follow];
+      if (!a) return shot;
+      function tracker(actor) {
+        var route = routes[actor.route];
+        var path = actor.coords ? unwrapPath(actor.coords) : routeGeometry(route, sites);
+        return function (t) {
+          var state = actorAt(actor, route, Math.min(actor.t1, Math.max(actor.t0, t)), 0);
+          return sliceRoute(path, state.frac).head;
+        };
+      }
+      var primary = tracker(a), peer = shot.partner && tracker(actors[shot.partner]);
+      var wrap = 360 * Math.round((shot.center[0] - primary(a.t0)[0]) / 360);
+      var lead = isNum(shot.lead) && shot.lead > 0 ? shot.lead : 0;
+      shot.track = function (t) {
+        var tSample = lead ? Math.min(a.t1, t + lead) : t;
+        var pos = primary(tSample);
+        if (peer) {
+          var other = peer(tSample), delta = other[0] - pos[0];
+          pos = [pos[0] + (delta - Math.round(delta / 360) * 360) / 2, (pos[1] + other[1]) / 2];
+        }
+        var weight = isNum(shot.tracking) ? shot.tracking : 1;
+        var lng = pos[0] + wrap;
+        return [lerp(shot.center[0], lng, weight), lerp(shot.center[1], pos[1], weight)];
+      };
+      return shot;
+    });
+  }
+
+  function transportIssues(story) {
+    var errors = [];
+    if (!story || typeof story !== 'object') return ['需要 story 对象'];
+    ['routes', 'actors', 'flows', 'shots', 'biomes'].forEach(function (name) {
+      var items = story[name], seen = Object.create(null);
+      if (items == null) return;
+      if (!Array.isArray(items)) { errors.push(name + ' 必须是数组'); return; }
+      items.forEach(function (item) {
+        if (!item || typeof item !== 'object') errors.push(name + ' 必须包含对象');
+        else if (item.id != null && seen[item.id]) errors.push(name + ' 重复 id ' + item.id);
+        else if (item.id != null) seen[item.id] = true;
+      });
+    });
+    if (errors.length) return errors;
+    var routes = indexById(story.routes), actors = indexById(story.actors);
+    (story.biomes || []).forEach(function (b) {
+      if (b.upright != null && typeof b.upright !== 'boolean') errors.push('biome upright 需布尔值');
+      if (b.upright && (!isNum(b.t0) || !isNum(b.t1) || b.t0 < 0 || b.t0 >= b.t1 || b.t1 > story.duration ||
+          !Array.isArray(b.bounds) || b.bounds.length !== 4 || !b.bounds.every(isNum) ||
+          b.bounds[2] <= b.bounds[0] || b.bounds[3] <= b.bounds[1] || !Array.isArray(b.items) ||
+          b.items.some(function (it) { return !it || (it.kind === 'sprite' &&
+            (!isLngLat(it.lngLat) || !Object.hasOwn(story.icons || {}, it.sprite) || /^\s*</.test(story.icons[it.sprite]) ||
+            it.lngLat[0]<b.bounds[0] || it.lngLat[0]>b.bounds[2] || it.lngLat[1]<b.bounds[1] || it.lngLat[1]>b.bounds[3] ||
+            (it.anchorY != null && (!isNum(it.anchorY) || it.anchorY<0 || it.anchorY>1)) ||
+            (it.r != null && (!isNum(it.r) || it.r <= 0)) || (it.aspect != null && (!isNum(it.aspect) || it.aspect <= 0)))); })))
+        errors.push('biome ' + b.id + ' upright 需要有效范围、锚点、尺寸与已注册的图像');
+      if ((b.minZoom != null && !isNum(b.minZoom)) || (b.maxZoom != null && !isNum(b.maxZoom)) ||
+          (isNum(b.minZoom) && isNum(b.maxZoom) && b.minZoom >= b.maxZoom) ||
+          (b.contactShadow != null && typeof b.contactShadow !== 'boolean')) errors.push('biome ' + b.id + ' 缩放范围或投影无效');
+    });
+    var unit = function (n) { return isNum(n) && n >= 0 && n <= 1; };
+    (story.routes || []).forEach(function (r) {
+      var tag = 'route ' + r.id;
+      if (r.fade != null && (!Array.isArray(r.fade) || r.fade.length !== 2 || !r.fade.every(isNum) ||
+          r.fade[0] < (r.draw || [0, 0])[1] || r.fade[1] <= r.fade[0] || r.fade[1] > story.duration))
+        errors.push(tag + ' fade 需在画完后、片尾前淡出');
+      if ((r.contextOpacity != null && !unit(r.contextOpacity)) || (r.opacity != null && !unit(r.opacity)) ||
+          (r.head != null && typeof r.head !== 'boolean') || (r.protect != null && typeof r.protect !== 'boolean'))
+        errors.push(tag + ' opacity / contextOpacity / head / protect 无效');
+      var prev = -1;
+      if (r.traffic != null && (!Array.isArray(r.traffic) || !r.traffic.every(function (pair) {
+        if (!Array.isArray(pair) || pair.length !== 2 || !isNum(pair[0]) || pair[0] < 0 ||
+          pair[0] <= prev || pair[0] > story.duration || !unit(pair[1])) return false;
+        prev = pair[0]; return true;
+      }))) errors.push(tag + ' traffic 需按时间递增，速度系数为 0–1');
+    });
+    (story.actors || []).forEach(function (a) {
+      if (!a) return;
+      var m = a.motion || {};
+      if (a.route && !Object.hasOwn(routes, a.route)) errors.push('actor ' + a.id + ' 未知路线 ' + a.route);
+      if ((m.mode != null && ['queue', 'glide', 'race', 'brake'].indexOf(m.mode) < 0) ||
+        (m.start != null && !isNum(m.start)) || (m.end != null && !isNum(m.end)) ||
+        (m.start != null && m.end != null && m.end <= m.start) ||
+        (m.fromFrac != null && !unit(m.fromFrac)) || (m.toFrac != null && !unit(m.toFrac)) ||
+        (m.brakeAt != null && !unit(m.brakeAt)) || (m.count != null && (!Number.isInteger(m.count) || m.count < 1)) ||
+        (m.travelSec != null && !(isNum(m.travelSec) && m.travelSec > 0)) || (m.gapFrac != null && !(isNum(m.gapFrac) && m.gapFrac > 0)) ||
+        (m.spawnGap != null && !(isNum(m.spawnGap) && m.spawnGap >= 0))) errors.push('actor ' + a.id + ' motion 范围错误');
+    });
+    (story.flows || []).forEach(function (f) {
+      if (!f || (f.period != null && !(isNum(f.period) && f.period > 0)) ||
+          (f.count != null && (!Number.isInteger(f.count) || f.count < 1)) || !(isNum(f.t0) && isNum(f.t1) && f.t0 >= 0 && f.t1 <= story.duration && f.t1 > f.t0) ||
+          (f.route ? !Object.hasOwn(routes, f.route) : !(Array.isArray(f.coords) && f.coords.length >= 2 && f.coords.every(isLngLat))))
+        errors.push('flow ' + (f && f.id) + ' 路线或时间窗无效');
+    });
+    (story.shots || []).forEach(function (shot) {
+      if (shot.partner != null && (!shot.follow || shot.partner === shot.follow || !Object.hasOwn(actors, shot.partner)))
+        errors.push('shot ' + shot.t + ' partner 无效');
+      if ((shot.follow && !Object.hasOwn(actors, shot.follow)) || (shot.tracking != null && !unit(shot.tracking)) ||
+        (shot.orbit != null && !isNum(shot.orbit))) errors.push('shot ' + shot.t + ' follow / tracking / orbit 无效');
+    });
+    return errors;
+  }
+
+  function routeInkAt(route, t) {
+    var opacity = isNum(route.opacity) ? route.opacity : 1;
+    if (route.fade) opacity *= 1 - smoothstep((t - route.fade[0]) / (route.fade[1] - route.fade[0]));
+    if (route.draw && isNum(route.contextOpacity)) opacity *= lerp(1, route.contextOpacity, smoothstep((t - route.draw[1]) / 0.6));
+    return opacity;
+  }
+
   function routeWindow(route, duration) {
     if (route.role === 'callout') return null;
     var d = route.draw || [0, 0];
     var role = route.role || 'primary';
     // residual 画完后一直留到片尾；其余按 hold（缺省 = 画完即收）
-    var to = role === 'residual' ? duration + 1 : (route.hold != null ? route.hold : d[1]);
+    var to = role === 'residual' ? duration + 1 : (route.fade ? route.fade[1] : (route.hold != null ? route.hold : d[1]));
     return [d[0], to];
   }
 
@@ -761,7 +953,7 @@
     var seen = {};
     times.forEach(function (t) {
       var c = countsAt(story, t);
-      [['primary', '主线路线'], ['reaction', '敌方反应路线'], ['active', '同屏 active 地名'], ['names', '部队名牌']].forEach(function (p) {
+      [['primary', '主线路线'], ['reaction', '次要路线'], ['active', '同屏 active 地名'], ['names', '主体名牌']].forEach(function (p) {
         if (c[p[0]] > lim[p[0]] && !seen[p[0]]) {
           seen[p[0]] = true;
           errs.push('t=' + t + 's：' + p[1] + ' 同屏 ' + c[p[0]] + ' 个，上限 ' + lim[p[0]]);
@@ -780,8 +972,9 @@
     if (!story || typeof story !== 'object') return ['story 必须是对象'];
     if (story.version !== 1) errs.push('version 必须是 1');
     if (!isNum(story.duration) || story.duration <= 0) errs.push('duration 必须是正数（秒）');
-    ['sites', 'regions', 'eras', 'routes', 'markers', 'beats', 'shots', 'cards'].forEach(function (k) {
+    ['sites', 'regions', 'eras', 'routes', 'markers', 'beats', 'shots', 'cards', 'flows', 'actors', 'biomes'].forEach(function (k) {
       if (story[k] != null && !Array.isArray(story[k])) errs.push(k + ' 必须是数组');
+      else if (story[k] && story[k].some(function (v) { return !v || typeof v !== 'object'; })) errs.push(k + ' 必须包含对象');
     });
     if (errs.length) return errs;
     var paperPalette = story.look && story.look.paperPalette;
@@ -958,6 +1151,8 @@
         errs.push(tag + 'icon 不认识（' + ac.icon + '）');
       }
     });
+
+    transportIssues(story).forEach(function (issue) { errs.push(issue); });
 
     // hold 不越段：当角色上限为默认（primary=1 / reaction≤2 且未放宽 limits）时，后一段 draw 开始前前一段必须已收
     var lim = effectiveLimits(story);
@@ -1213,8 +1408,8 @@
     // 动态演戏实体 actors[] 与轻药丸里程标
     '.ms-actor{position:absolute;pointer-events:none;display:none;z-index:5;transform-origin:center center}' +
     '.ms-actor-body{position:relative;display:flex;align-items:center;justify-content:center}' +
-    '.ms-actor-badge{position:absolute;left:50%;top:-26px;transform:translateX(-50%);white-space:nowrap;padding:3px 10px;border-radius:6px;' +
-    'font:800 13.5px/1.15 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#2b2116;background:rgba(250,243,226,.94);' +
+    '.ms-actor-badge{position:absolute;left:50%;top:-34px;transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:6px;' +
+    'font:800 19px/1.15 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#2b2116;background:rgba(250,243,226,.94);' +
     'border:1.5px solid rgba(196,158,82,.85);box-shadow:0 3px 10px rgba(14,22,30,.32)}' +
     '.ms-actor-badge[data-tone=red]{background:rgba(196,38,32,.92);color:#fff8ee;border-color:#ffd770}' +
     '.ms-actor-badge[data-tone=cyan]{background:rgba(14,116,144,.92);color:#f0fbff;border-color:#7dd3fc}' +
@@ -1246,7 +1441,7 @@
     '.ms-gn-mark-thresh{position:absolute;left:0;color:#ff8478;transform:translateY(-50%);white-space:nowrap}' +
     '.ms-gn-mark-cur{position:absolute;left:0;color:#ffffff;transform:translateY(-50%);white-space:nowrap}' +
     '.ms-gn-tag{padding:6px 12px;border-radius:8px;background:rgba(248,240,220,.93);color:#2b2116;border:1.5px solid rgba(196,158,82,.82);' +
-    'font:800 16px/1.25 "Noto Sans SC","Microsoft YaHei",sans-serif;box-shadow:0 6px 18px rgba(14,22,30,.28);white-space:nowrap}' +
+    'font:800 23px/1.25 "Noto Sans SC","Microsoft YaHei",sans-serif;box-shadow:0 6px 18px rgba(14,22,30,.28);white-space:nowrap}' +
     '.ms-label[data-state=active]{color:#9e1d16;font-size:1.15em}.ms-label[data-state=active] i{background:#c8251d;width:12px;height:12px}' +
     '.ms-label[data-state=dim]{color:rgba(105,88,70,.62)}.ms-label[data-state=dim] i{background:rgba(130,112,92,.6)}' +
     '.ms-label[data-approx] b::after{content:"（约）";font-weight:400;font-size:.8em}' +
@@ -1280,8 +1475,8 @@
     '.ms-marker{pointer-events:none;display:flex;flex-direction:column;align-items:center}' +
     '.ms-marker-txt{margin-top:2px;background:rgba(28,20,15,.94);color:#fff9ec;font:700 12.5px/1.2 "Noto Serif SC",sans-serif;padding:2px 7px;border-radius:3px;border:1px solid #d9b56c;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.35)}' +
     '.ms-storm{position:absolute;inset:0;pointer-events:none;z-index:2;display:none}' +
-    '.ms-head{width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:20px solid currentColor;filter:drop-shadow(0 0 2.5px #fff7e6) drop-shadow(0 2px 4px rgba(24,14,10,.5))}' +
-    '.ms-head[data-role=reaction]{border-left-width:8px;border-right-width:8px;border-bottom-width:16px}' +
+    '.ms-head{width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-bottom:24px solid currentColor;filter:drop-shadow(0 0 1.4px #1d140e) drop-shadow(0 0 2.4px #fff7e6) drop-shadow(0 2px 3px rgba(18,12,8,.55))}' +
+    '.ms-head[data-role=reaction]{border-left-width:9.5px;border-right-width:9.5px;border-bottom-width:20px}' +
     // 字卡：不透明底，压缩后不糊
     '.ms-card{position:absolute;display:none;background:#f1e7d0;color:#2b2118;border:calc(var(--ms-u)*2) solid #3a2c1e;' +
     'box-shadow:calc(var(--ms-u)*4) calc(var(--ms-u)*4) 0 rgba(43,33,24,.35)}' +
@@ -1808,12 +2003,12 @@
   function resolveShots(story, map, sitesById, routesById, size) {
     var pad = safePadding(size.w, size.h, story.safeArea);
     return (story.shots || []).map(function (s) {
-      var out = { t: s.t, move: s.move, push: s.push, tilt: s.tilt, cut: !!s.cut, fade: s.fade };
+      var out = { t: s.t, move: s.move, push: s.push, tilt: s.tilt, cut: !!s.cut, fade: s.fade, follow: s.follow, partner: s.partner, tracking: s.tracking, lead: s.lead, drift: s.drift, orbit: s.orbit };
       var pitch = s.pitch != null ? s.pitch : 40;
       var bearing = s.bearing || 0;
       if (s.fit != null) {
         var pts;
-        if (typeof s.fit === 'string') pts = routePoints(routesById[s.fit.slice(6)], sitesById);
+        if (typeof s.fit === 'string') pts = routeGeometry(routesById[s.fit.slice(6)], sitesById);
         else pts = s.fit.map(function (id) { return sitesById[id].lngLat; });
         var cam = fitCamera(pts, { width: size.w, height: size.h, padding: pad, pitch: pitch, bearing: bearing, maxZoom: s.maxZoom != null ? s.maxZoom : 9 });
         var zoom = cam.zoom;
@@ -2096,12 +2291,11 @@
     var styleKind = route.style || 'march';
     var rs = ROLE_STYLE[role];
     var color = route.color || SIDE_COLORS[route.side || 'red'];
-    var curveOpts = route.bend != null ? { bend: route.bend } : undefined;
-    var baseCoords = shapeRoute(routePoints(route, sitesById), route.curve, curveOpts);
+    var baseCoords = routeGeometry(route, sitesById);
     var coords = (styleKind === 'slash' && route.jitter) ? jaggedLine(baseCoords, route.jitter, 26) : baseCoords;
     var id = 'ms-r-' + route.id;
     var win = routeWindow(route, duration);
-    var width = Math.round(((route.width || rs.width) * 1.45) * 10) / 10;
+    var width = Math.round(((route.width || rs.width) * 1.62) * 10) / 10;
     map.addSource(id + '-full', { type: 'geojson', data: lineFeature(coords) });
     map.addSource(id + '-prog', { type: 'geojson', data: lineFeature(coords.slice(0, 1)) });
     var stitchAll = styleKind === 'stitch' ? stitchTicks(coords, route.stitchCount || 18, route.stitchSize || 0.22) : null;
@@ -2115,7 +2309,7 @@
     var showGhost = route.ghost != null ? route.ghost : (styleKind === 'march' ? rs.ghost : false);
     if (showGhost) L('-ghost', '-full', { 'line-color': color, 'line-width': width * 0.55, 'line-opacity': 0.30, 'line-dasharray': [1.2, 1.6] });
     if (route.elevated) {
-      L('-elev-shadow', '-prog', { 'line-color': 'rgba(18,30,42,0.42)', 'line-width': width + 4.5, 'line-blur': 5.5, 'line-opacity': 0.62, 'line-translate': [5, 9] });
+      L('-elev-shadow', '-prog', { 'line-color': 'rgba(18,26,36,0.44)', 'line-width': width + 5.0, 'line-blur': 3.2, 'line-opacity': 0.50, 'line-translate': [3, 5] });
     }
 
     if (styleKind === 'rail') {
@@ -2131,9 +2325,10 @@
       L('-casing', '-prog', { 'line-color': '#fff8e8', 'line-width': width + 3.6, 'line-opacity': 0.94 });
       L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-dasharray': [2.2, 1.6], 'line-opacity': 0.98 });
     } else if (styleKind === 'flow') {
-      L('-glow', '-prog', { 'line-color': color, 'line-width': width * 3.4, 'line-opacity': 0.34, 'line-blur': 3.5 });
-      L('-casing', '-prog', { 'line-color': '#fff8e8', 'line-width': width + 3.2, 'line-opacity': 0.92 });
-      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': 0.99 });
+      L('-glow', '-prog', { 'line-color': color, 'line-width': width * 2.8, 'line-opacity': 0.28, 'line-blur': 2.8 });
+      L('-ink-border', '-prog', { 'line-color': '#1e140d', 'line-width': width + 4.8, 'line-opacity': 0.72 });
+      L('-casing', '-prog', { 'line-color': '#fff9ec', 'line-width': width + 2.8, 'line-opacity': 0.96 });
+      L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': 1 });
     } else if (styleKind === 'cut') {
       L('-casing', '-prog', { 'line-color': '#f5efe2', 'line-width': width + 3, 'line-opacity': 0.9 });
       L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-dasharray': [2.8, 1.8], 'line-opacity': 1 });
@@ -2154,17 +2349,20 @@
       L('-casing', '-prog', { 'line-color': '#e0f7ff', 'line-width': width + 1.8, 'line-opacity': 0.7 });
       L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': 0.98 });
     } else {
-      if (rs.band) L('-band', '-prog', { 'line-color': color, 'line-width': rs.band, 'line-opacity': 0.3 });
-      if (rs.casing) L('-casing', '-prog', { 'line-color': '#f3ead8', 'line-width': width + 3, 'line-opacity': 0.85 });
+      if (rs.band) L('-band', '-prog', { 'line-color': color, 'line-width': Math.max(rs.band * 0.75, width + 6), 'line-opacity': 0.24 });
+      if (rs.casing || role === 'reaction') {
+        L('-ink-border', '-prog', { 'line-color': '#1e140d', 'line-width': width + 4.6, 'line-opacity': 0.74 });
+        L('-casing', '-prog', { 'line-color': '#fff9ec', 'line-width': width + 2.6, 'line-opacity': 0.96 });
+      }
       L('-line', '-prog', { 'line-color': color, 'line-width': width, 'line-opacity': rs.opacity || 1 });
     }
 
-    var layerIds = [id + '-ghost', id + '-band', id + '-casing', id + '-glow', id + '-rail-shadow', id + '-rail-casing', id + '-rail-bg', id + '-rail-tie', id + '-ticks', id + '-line']
+    var layerIds = [id + '-ghost', id + '-elev-shadow', id + '-band', id + '-ink-border', id + '-casing', id + '-glow', id + '-rail-shadow', id + '-rail-casing', id + '-rail-bg', id + '-rail-tie', id + '-ticks', id + '-line']
       .filter(function (l) { return map.getLayer(l); });
 
     var headEl = null;
     var head = null;
-    var needHead = (styleKind === 'march' && rs.head) || styleKind === 'flow';
+    var needHead = route.head !== false && route.opacity !== 0 && ((styleKind === 'march' && rs.head) || styleKind === 'flow');
     if (needHead) {
       headEl = document.createElement('div');
       headEl.className = 'ms-head';
@@ -2192,7 +2390,7 @@
       coords: coords,
       route: route,
       head: head,
-      rulerMarker: rulerMarker,
+      rulerMarker: rulerMarker, layers: layerIds,
       render: function (t) {
         var atEnd = t === duration && win && win[1] === duration;
         var vis = !!win && t >= win[0] && (t < win[1] || atEnd);
@@ -2219,7 +2417,8 @@
           }
           if (head) {
             head.setLngLat(s.head).setRotation(s.bearing);
-            headEl.style.visibility = vis && p > 0 && (styleKind === 'flow' ? p <= 1 : p < 1) ? 'visible' : 'hidden';
+            var keepAtEnd = styleKind === 'flow' || route.head === true;
+            headEl.style.visibility = vis && p > 0 && (keepAtEnd ? p <= 1 : p < 1) ? 'visible' : 'hidden';
           }
           if (rulerEl) {
             rulerEl.style.visibility = vis && p >= 0.45 ? 'visible' : 'hidden';
@@ -2278,11 +2477,6 @@
       '<polygon points="32,6 39,22 57,23 43,34 48,52 32,42 16,52 21,34 7,23 25,22" fill="currentColor" stroke="#181410" stroke-width="2.4" stroke-linejoin="round"/>' +
       '<polygon points="32,12 37,24 50,25 40,33 43,45 32,38 21,45 24,33 14,25 27,24" fill="none" stroke="#ffd447" stroke-width="2"/>' +
       '<circle cx="32" cy="31" r="4.5" fill="#ffd447" stroke="#181410" stroke-width="1.4"/>',
-    shield:
-      '<path d="M32 6 L53 14 V31 C53 45 43 54 32 59 C21 54 11 45 11 31 V14 Z" fill="#cbd5e1" stroke="#181410" stroke-width="2.5" stroke-linejoin="round"/>' +
-      '<path d="M32 10 L49 17 V31 C49 42 41 50 32 54 C23 50 15 42 15 31 V17 Z" fill="currentColor" stroke="#181410" stroke-width="1.8"/>' +
-      '<path d="M32 11 V53 M16 29 H48" stroke="#ffd447" stroke-width="4.2"/>' +
-      '<path d="M32 10 L49 17 V31 C49 42 41 50 32 54 Z" fill="#000000" opacity="0.14"/>',
     server:
       '<rect x="11" y="8" width="42" height="14" rx="3" fill="#334155" stroke="#181410" stroke-width="2.2"/>' +
       '<circle cx="19" cy="15" r="2.6" fill="#52d681"/><circle cx="27" cy="15" r="2.6" fill="#ffd447"/>' +
@@ -2293,21 +2487,6 @@
       '<rect x="11" y="42" width="42" height="14" rx="3" fill="#1e293b" stroke="#181410" stroke-width="2.2"/>' +
       '<circle cx="19" cy="49" r="2.6" fill="currentColor"/>' +
       '<line x1="35" y1="49" x2="47" y2="49" stroke="#64748b" stroke-width="2.4" stroke-linecap="round"/>',
-    camp:
-      '<line x1="32" y1="9" x2="32" y2="20" stroke="#181410" stroke-width="2.2"/>' +
-      '<polygon points="32,9 46,13 32,17" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
-      '<polygon points="32,19 56,53 8,53" fill="#e6d6b5" stroke="#181410" stroke-width="2.4" stroke-linejoin="round"/>' +
-      '<polygon points="32,19 56,53 32,53" fill="#cdb88d" stroke="#181410" stroke-width="1.8" stroke-linejoin="round"/>' +
-      '<path d="M32 31 L41 53 H23 Z" fill="#2b2118" stroke="#181410" stroke-width="1.8"/>' +
-      '<line x1="8" y1="53" x2="3" y2="56" stroke="#181410" stroke-width="2"/><line x1="56" y1="53" x2="61" y2="56" stroke="#181410" stroke-width="2"/>',
-    cavalry:
-      '<ellipse cx="32" cy="55" rx="22" ry="3.5" fill="rgba(24,20,16,0.22)"/>' +
-      '<path d="M12 36 Q16 24 28 24 L37 22 L44 14 L50 18 L46 25 L49 34 L53 51 H47 L43 39 H23 L19 51 H13 L15 39 L9 43 Z" fill="#7c4a1d" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
-      '<path d="M23 24 Q31 28 38 24 L36 33 H24 Z" fill="currentColor" stroke="#181410" stroke-width="1.8"/>' +
-      '<circle cx="31" cy="17" r="5" fill="#fde3c4" stroke="#181410" stroke-width="1.8"/>' +
-      '<path d="M25 15 Q31 9 37 15 Z" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
-      '<line x1="36" y1="22" x2="54" y2="10" stroke="#181410" stroke-width="2.2" stroke-linecap="round"/>' +
-      '<polygon points="50,12 58,9 53,16" fill="#ffd447"/>',
     factory:
       '<circle cx="49" cy="11" r="5.5" fill="#d1cdc5" stroke="#706960" stroke-width="1.3"/>' +
       '<circle cx="55" cy="9" r="4" fill="#e7e3da" stroke="#706960" stroke-width="1.2"/>' +
@@ -2338,16 +2517,6 @@
       '<rect x="29" y="44" width="6" height="12" fill="#5c3a1e" stroke="#181410" stroke-width="1.8"/>' +
       '<polygon points="32,8 46,32 18,32" fill="#40916c" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>' +
       '<polygon points="32,20 48,45 16,45" fill="#2b7a56" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>',
-    cannon:
-      '<path d="M12 46 L48 30 L51 37 L16 51 Z" fill="#6b4423" stroke="#181410" stroke-width="2" stroke-linejoin="round"/>' +
-      '<path d="M18 32 L52 19 L55 27 L21 40 Z" fill="#3a424d" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
-      '<ellipse cx="53.5" cy="23" rx="2.5" ry="4.5" transform="rotate(-21 53.5 23)" fill="#181410"/>' +
-      '<circle cx="17" cy="36" r="4.2" fill="#525b66" stroke="#181410" stroke-width="1.8"/>' +
-      '<circle cx="31" cy="45" r="11" fill="#8f5b28" stroke="#181410" stroke-width="2.4"/>' +
-      '<circle cx="31" cy="45" r="7" fill="none" stroke="#f4c542" stroke-width="1.6"/>' +
-      '<line x1="31" y1="34" x2="31" y2="56" stroke="#181410" stroke-width="1.8"/>' +
-      '<line x1="20" y1="45" x2="42" y2="45" stroke="#181410" stroke-width="1.8"/>' +
-      '<circle cx="31" cy="45" r="3" fill="#ffd447" stroke="#181410" stroke-width="1.5"/>',
     ship:
       '<path d="M4 51 Q12 47 20 51 T36 51 T52 51 T61 50" fill="none" stroke="#3b82b6" stroke-width="3" stroke-linecap="round"/>' +
       '<ellipse cx="33" cy="11" rx="8" ry="3.4" fill="#9ca3af" opacity="0.78"/>' +
@@ -2378,18 +2547,6 @@
       '<ellipse cx="14" cy="28" rx="4" ry="2.5" transform="rotate(-55 14 28)" fill="#f4c542" stroke="#181410" stroke-width="1.4"/>' +
       '<path d="M42 51 Q49 38 50 26" fill="none" stroke="#7c5312" stroke-width="2.2"/>' +
       '<ellipse cx="50" cy="28" rx="4" ry="2.5" transform="rotate(55 50 28)" fill="#f4c542" stroke="#181410" stroke-width="1.4"/>',
-    tank:
-      '<line x1="37" y1="25" x2="59" y2="21" stroke="#181410" stroke-width="5.2" stroke-linecap="round"/>' +
-      '<line x1="37" y1="25" x2="58" y2="21.2" stroke="#4f673c" stroke-width="2.6" stroke-linecap="round"/>' +
-      '<path d="M18 32 L22 21 H38 L42 32 Z" fill="#4f6b3a" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
-      '<polygon points="30,24 31.2,26.8 34,26.8 31.8,28.5 32.6,31 30,29.4 27.4,31 28.2,28.5 26,26.8 28.8,26.8" fill="currentColor"/>' +
-      '<path d="M8 40 L15 32 H49 L56 40 Z" fill="#415830" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
-      '<rect x="8" y="40" width="48" height="13" rx="6.5" fill="#2c2824" stroke="#181410" stroke-width="2.2"/>' +
-      '<circle cx="15" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
-      '<circle cx="24" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
-      '<circle cx="33" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
-      '<circle cx="42" cy="46.5" r="4" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>' +
-      '<circle cx="50" cy="46.5" r="3.6" fill="#6b6358" stroke="#181410" stroke-width="1.6"/>',
     plane:
       '<path d="M32 8 L37 24 L58 31 V37 L37 34 L36 48 L44 53 V57 L32 54 L20 57 V53 L28 48 L27 34 L6 37 V31 L27 24 Z" fill="#64748b" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
       '<ellipse cx="32" cy="23" rx="3.4" ry="7" fill="#bae6fd" stroke="#181410" stroke-width="1.6"/>' +
@@ -2424,12 +2581,6 @@
       '<rect x="4" y="34" width="56" height="5" rx="1.5" fill="#475569" stroke="#181410" stroke-width="1.8"/>' +
       '<path d="M12 39 V50 M32 39 V50 M52 39 V50" stroke="#78716c" stroke-width="5.5"/>' +
       '<path d="M12 39 V50 M32 39 V50 M52 39 V50" stroke="#181410" stroke-width="1.6"/>',
-    fort:
-      '<path d="M10 54 V24 H17 V29 H23 V24 H29 V29 H35 V24 H41 V29 H47 V24 H54 V54 Z" fill="#b59f82" stroke="#181410" stroke-width="2.2" stroke-linejoin="round"/>' +
-      '<path d="M25 54 V40 A7 7 0 0 1 39 40 V54 Z" fill="#3a2c1e" stroke="#181410" stroke-width="2"/>' +
-      '<line x1="32" y1="10" x2="32" y2="24" stroke="#181410" stroke-width="2.2"/>' +
-      '<polygon points="32,10 46,14 32,18" fill="currentColor" stroke="#181410" stroke-width="1.6"/>' +
-      '<rect x="16" y="35" width="4" height="7" rx="1" fill="#2b2118"/><rect x="44" y="35" width="4" height="7" rx="1" fill="#2b2118"/>',
     // ── 2.5D 立体沙盘·等轴站立微缩生态与建筑（无厚白边贴纸，带向阳/背阴立体面与柔和地面投影）──
     'ed-mountain':
       '<ellipse cx="34" cy="52" rx="28" ry="8" fill="rgba(48,38,24,0.22)"/>' +
@@ -2579,6 +2730,8 @@
       '<path d="M12 25.5 L46 25.5 Q54.5 27.5 57.5 32" fill="none" stroke="rgba(255,248,232,0.58)" stroke-width="1"/>',
   };
 
+  var SPRITE_ICONS = Array.from(new Set(Object.keys(SPRITE_SVG).concat(Object.keys(BRIGHT_PNG_ICONS))));
+
   function mountMarker(map, mk, routeMap, duration, overlayRoot, customIcons, storyBase) {
     var color = mk.color || '#c0272d';
     var size = mk.size || 32;
@@ -2651,6 +2804,7 @@
 
     var el = document.createElement('div');
     el.className = 'ms-marker';
+    el.dataset.kind = mk.kind;
     if (mk.blend) el.setAttribute('data-blend', mk.blend);
     el.style.visibility = 'hidden';
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -2707,7 +2861,7 @@
         '<path d="M6 6 L26 26 M26 6 L6 26" stroke="#181410" stroke-width="6.2" stroke-linecap="round"/>' +
         '<path d="M6 6 L26 26 M26 6 L6 26" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>';
     } else {
-      // 优先使用按主题定制的图标：mk.src > mk.svg > story.icons[mk.icon] > 内置 12 枚鲜亮精绘赛璐珞 PNG > 内置 21 种 64×64 SVG
+      // 优先使用按主题定制的图标：mk.src > mk.svg > story.icons[mk.icon] > 内置 PNG > 内置 SVG
       var customDef = mk.svg || (customIcons && mk.icon && customIcons[mk.icon]) || null;
       var builtinPng = (!mk.src && !customDef && mk.icon && BRIGHT_PNG_ICONS[mk.icon] && SCRIPT_DIR)
         ? new URL('assets/icons/' + mk.icon + '.png', SCRIPT_DIR).href
@@ -2772,7 +2926,7 @@
           r2.setAttribute('stroke-opacity', String((1 - p2).toFixed(3)));
         } else if (mk.kind === 'spark') {
           if (mk.route && routeMap[mk.route]) {
-            var sp = clamp01((t - mk.t0) / Math.max(0.001, mk.t1 - mk.t0));
+            var sp = clamp01(trafficAt(routeMap[mk.route].route, mk.t0, t).elapsed / Math.max(0.001, mk.t1 - mk.t0));
             marker.setLngLat(sliceRoute(routeMap[mk.route].coords, sp).head);
           }
           var dt = t - mk.t0;
@@ -2784,7 +2938,7 @@
           if (sparkCore) sparkCore.setAttribute('transform', 'translate(32 32) scale(' + scC + ') translate(-32 -32)');
           if (sparkSmoke) sparkSmoke.setAttribute('transform', 'translate(0 ' + dyS + ')');
         } else if (mk.kind === 'sprite' && mk.route && routeMap[mk.route]) {
-          var p = clamp01((t - mk.t0) / Math.max(0.001, mk.t1 - mk.t0));
+          var p = clamp01(trafficAt(routeMap[mk.route].route, mk.t0, t).elapsed / Math.max(0.001, mk.t1 - mk.t0));
           var rCoords = routeMap[mk.route].coords;
           var s = sliceRoute(rCoords, p);
           marker.setLngLat(s.head);
@@ -2806,20 +2960,89 @@
   }
 
   // ── 地图肌理内嵌水彩手绘生态层 biomes[]（画到离屏 Canvas 后直接贴进 MapLibre 地表，位于水体之下自动被真海岸线裁切，彻底告别贴纸感！）──
+  function biomeOpacity(bm, zoom) {
+    return (isNum(bm.minZoom) ? smoothstep((zoom - bm.minZoom) / 0.5) : 1) *
+      (isNum(bm.maxZoom) ? smoothstep((bm.maxZoom - zoom) / 0.5) : 1);
+  }
+
+  // The footprint is in map units. Derive apparent size from camera depth at
+  // the actual foot point, keeping each silhouette vertical as the map tilts.
+  function uprightBox(bm, it, pt, cam, w, h, aspect) {
+    if (!pt || !bm.upright || it.flat || it.kind !== 'sprite') return null;
+    var depthScale = 1 + (pt.y / h - 0.5) * 2 * Math.tan(FOV / 2) * Math.tan(rad(cam.pitch || 0));
+    var width = 2 * (it.r || 0.04) * (bm.bounds[2] - bm.bounds[0]) / 360 * 512 * Math.pow(2, cam.zoom) * depthScale;
+    var height = width / (aspect || it.aspect || 1);
+    var alpha = biomeOpacity(bm, cam.zoom) * (bm.opacity == null ? 0.94 : bm.opacity) * (it.opacity == null ? 1 : it.opacity);
+    if (!(width > 0 && alpha > 0)) return null;
+    var y = pt.y - height * (it.anchorY == null ? 0.86 : it.anchorY);
+    return { x: pt.x - width / 2, y: y, w: width, h: height, foot: pt.y, alpha: alpha };
+  }
+
+  function mountUprights(map, pieces) {
+    if (!pieces.length) return function () {};
+    var container = map.getContainer(), canvas = document.createElement('canvas');
+    canvas.className = 'ms-upright';
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1';
+    container.appendChild(canvas);
+    var g = canvas.getContext('2d');
+    return function (t, fade) {
+      var w = container.clientWidth, h = container.clientHeight;
+      canvas.occupied = [];
+      if (!w || !h) return;
+      var ratio = Math.min(2, window.devicePixelRatio || 1);
+      if (canvas.width !== Math.round(w*ratio)) canvas.width = Math.round(w*ratio);
+      if (canvas.height !== Math.round(h*ratio)) canvas.height = Math.round(h*ratio);
+      g.setTransform(canvas.width/w, 0, 0, canvas.height/h, 0, 0);
+      g.clearRect(0, 0, w, h);
+      if (!fade) return;
+      var cam = { zoom: map.getZoom(), pitch: map.getPitch() }, visible = [];
+      pieces.forEach(function (p) {
+        if (!p.mount.vis) return;
+        var b = uprightBox(p.mount.bm, p.it, projectNearest(map,p.it.lngLat), cam, w, h, p.img.naturalWidth / p.img.naturalHeight);
+        if (b && b.x < w && b.x + b.w > 0 && b.y < h && b.y + b.h > 0) visible.push({ b: b, p: p });
+      });
+      visible.sort(function (a, b) { return a.b.foot - b.b.foot; });
+      visible.forEach(function (v) {
+        var b = v.b, it = v.p.it;
+        if (b.alpha * fade > .05) canvas.occupied.push(b);
+        g.save();
+        g.globalAlpha = clamp01(fade * b.alpha);
+        g.translate(b.x + b.w / 2, b.foot);
+        if (v.p.mount.bm.contactShadow !== false) {
+          g.save();
+          g.scale(b.w * 0.56, b.h * 0.16);
+          var wash = g.createRadialGradient(0,0,0,0,0,1);
+          wash.addColorStop(0,'rgba(58,40,21,.44)');
+          wash.addColorStop(1,'rgba(85,60,28,0)');
+          g.fillStyle = wash;
+          g.fillRect(-1,-1,2,2);
+          g.restore();
+        }
+        if (it.rot) g.rotate(rad(it.rot));
+        if (it.flipX) g.scale(-1,1);
+        g.drawImage(v.p.img, -b.w/2, b.y-b.foot, b.w, b.h);
+        g.restore();
+      });
+    };
+  }
+
   function mountBiomes(map, list, duration, beforeWater, loadedIconImgs) {
     if (!Array.isArray(list) || !list.length || typeof document === 'undefined') return { render: function () {} };
     var iconImgs = loadedIconImgs || {};
     var mounts = [];
+    var pieces = [];
     list.forEach(function (bm, bi) {
       if (!bm || !Array.isArray(bm.bounds) || bm.bounds.length !== 4 || !Array.isArray(bm.items)) return;
       var wLng = bm.bounds[0], sLat = bm.bounds[1], eLng = bm.bounds[2], nLat = bm.bounds[3];
-      var cw = bm.canvasSize || 1600;
+      var cw = Math.min(3072, Math.max(bm.canvasSize || 2200, 2200));
       var aspect = Math.max(0.4, Math.min(2.4, (mercY(sLat) - mercY(nLat)) / Math.max(1e-6, mercX(eLng) - mercX(wLng))));
       var ch = Math.round(cw * aspect);
       var canvas = document.createElement('canvas');
       canvas.width = cw;
       canvas.height = ch;
       var ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       var mx0 = mercX(wLng), mx1 = mercX(eLng), my0 = mercY(nLat), my1 = mercY(sLat);
       function toPx(lngLat) {
         return [
@@ -3085,6 +3308,12 @@
         if (opts.rot) ctx.rotate((opts.rot * Math.PI) / 180);
         if (opts.flipX) ctx.scale(-1, 1);
         if (isNum(opts.alpha)) ctx.globalAlpha = opts.alpha;
+        if (!opts.flat && bm.contactShadow) {
+          ctx.shadowColor = 'rgba(77,52,30,0.28)';
+          ctx.shadowBlur = dw * 0.028;
+          ctx.shadowOffsetX = dw * 0.016;
+          ctx.shadowOffsetY = dw * 0.026;
+        }
         ctx.drawImage(img, -dw * 0.5, -dh * ay, dw, dh);
         ctx.restore();
       }
@@ -3134,6 +3363,7 @@
             if (it.wash !== false && !it.flat) {
               paintWash(pt[0], pt[1] + rPx * 0.06, rPx * 1.15, rPx * 0.56, it.washColor || 'rgba(116,142,72,ALPHA)', isNum(it.washOpacity) ? it.washOpacity : 0.24, 0);
             }
+            if (bm.upright && !it.flat) return; // wash stays on land
             var drawEntry = {
               y: pt[1],
               draw: function () {
@@ -3289,20 +3519,28 @@
         paint: { 'raster-opacity': bm.opacity != null ? bm.opacity : 0.94, 'raster-fade-duration': 0 },
       }, beforeId);
       mounts.push({ bm: bm, sid: sid, vis: false, baseOp: bm.opacity != null ? bm.opacity : 0.94 });
+      if (bm.upright) bm.items.forEach(function (it) {
+        if (it.kind === 'sprite' && !it.flat && iconImgs[it.sprite])
+          pieces.push({ mount: mounts[mounts.length-1], it: it, img: iconImgs[it.sprite] });
+      });
     });
+    var drawUprights = mountUprights(map, pieces);
     return {
       render: function (t, fade) {
         mounts.forEach(function (m) {
           var bm = m.bm;
-          var on = fade > 0.05 && t >= bm.t0 && (t < bm.t1 || (t === duration && bm.t1 === duration));
+          var zoom = map.getZoom();
+          var lod = biomeOpacity(bm, zoom);
+          var on = lod > 0 && fade > 0.05 && t >= bm.t0 && (t < bm.t1 || (t === duration && bm.t1 === duration));
           if (on !== m.vis) {
             m.vis = on;
             if (map.getLayer(m.sid)) map.setLayoutProperty(m.sid, 'visibility', on ? 'visible' : 'none');
           }
           if (on && map.getLayer(m.sid)) {
-            map.setPaintProperty(m.sid, 'raster-opacity', Number((m.baseOp * fade).toFixed(3)));
+            map.setPaintProperty(m.sid, 'raster-opacity', Number((m.baseOp * fade * lod).toFixed(3)));
           }
         });
+        drawUprights(t, fade);
       },
     };
   }
@@ -3374,6 +3612,9 @@
       return imShip;
     }
     var customDef = (customIcons && icon && customIcons[icon]) || null;
+    if (!customDef && !SPRITE_SVG[icon] && Object.hasOwn(BRIGHT_PNG_ICONS, icon) && SCRIPT_DIR) {
+      customDef = new URL('assets/icons/' + icon + '.png', SCRIPT_DIR).href;
+    }
     if (SPRITE_SVG[icon]) {
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 64 64');
@@ -3391,7 +3632,7 @@
       im.style.height = 'auto';
       im.style.display = 'block';
       im.style.objectFit = 'contain';
-      im.style.filter = 'drop-shadow(3px 5px 4px rgba(10,32,48,0.52))';
+      im.style.filter = 'contrast(1.08) saturate(1.12) drop-shadow(0 1px 0.8px rgba(24,16,10,0.58)) drop-shadow(2px 4px 2.5px rgba(10,24,36,0.48))';
       return im;
     }
     var fb = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -3500,7 +3741,7 @@
     var mounts = [];
     list.forEach(function (a, ai) {
       if (!a) return;
-      var coords = a.coords || (a.route && routeMap[a.route] ? routeMap[a.route].coords : null);
+      var coords = a.coords ? unwrapPath(a.coords) : (a.route && routeMap[a.route] ? routeMap[a.route].coords : null);
       if (!coords || coords.length < 2) return;
       var motion = a.motion || {};
       var mode = motion.mode || 'glide';
@@ -3548,7 +3789,7 @@
           },
         });
       }
-      mounts.push({ a: a, coords: coords, motion: motion, mode: mode, units: units, wakeId: wakeId });
+      mounts.push({ a: a, route: a.route && routeMap[a.route] && routeMap[a.route].route, coords: coords, motion: motion, mode: mode, units: units, wakeId: wakeId });
     });
 
     function sliceSub(coords, f0, f1) {
@@ -3573,37 +3814,33 @@
             if (m.wakeId && map.getSource(m.wakeId)) map.getSource(m.wakeId).setData({ type: 'FeatureCollection', features: [] });
             return;
           }
-          var s0 = isNum(m.motion.start) ? m.motion.start : a.t0;
-          var s1 = isNum(m.motion.end) ? m.motion.end : a.t1;
-          var baseDur = Math.max(0.01, s1 - s0);
           var opIn = smoothstep((t - a.t0) / 0.25);
           var opOut = a.t1 < duration ? smoothstep((a.t1 - t) / 0.25) : 1;
           var alpha = opIn * opOut * fade;
           if (m.mode === 'queue') {
-            var brakeAt = isNum(m.motion.brakeAt) ? m.motion.brakeAt : 0.94;
-            var gapFrac = isNum(m.motion.gapFrac) ? m.motion.gapFrac : 0.12;
-            var spawnGap = isNum(m.motion.spawnGap) ? m.motion.spawnGap : 0.45;
-            var travel = isNum(m.motion.travelSec) ? m.motion.travelSec : Math.min(3.0, baseDur * 0.65);
             m.units.forEach(function (u, idx) {
-              var dt = t - (s0 + idx * spawnGap);
-              if (dt < 0) { u.wrap.style.display = 'none'; return; }
-              var target = Math.max(0.08, brakeAt - idx * gapFrac);
-              var p = easeProgress(dt / travel, 'outCubic');
-              var frac = target * p;
+              var state = actorAt(a, m.route, t, idx);
+              if (!state.visible) { u.wrap.style.display = 'none'; return; }
+              var frac = state.frac;
               var rb = routePointAndBearing(m.coords, frac);
-              var pt = map.project(rb.lngLat);
-              var pPrev = map.project(rb.prev);
-              var pNext = map.project(rb.next);
-              var sway = Math.sin(t * 2.8 + idx * 1.3) * 2.2;
+              var pt = projectNearest(map,rb.lngLat);
+              var pPrev = projectNearest(map,rb.prev);
+              var pNext = projectNearest(map,rb.next);
+              var previous = actorAt(a, m.route, t, idx ? idx - 1 : 1);
+              var neighbor = projectNearest(map,sliceRoute(m.coords, previous.frac).head);
+              var gapPx = Math.hypot(pt.x - neighbor.x, pt.y - neighbor.y);
+              var unitScale = m.units.length > 1 && previous.visible
+                ? Math.max(scA * 0.42, Math.min(scA, gapPx / (a.size || 56))) : scA;
+              var sway = (a.rock || 0) * state.speed * Math.sin(t * 2.8 + idx * 1.3);
               u.wrap.style.display = 'block';
               u.wrap.style.opacity = alpha.toFixed(3);
               u.wrap.style.left = pt.x.toFixed(1) + 'px';
               u.wrap.style.top = pt.y.toFixed(1) + 'px';
-              u.wrap.style.transform = 'translate(-50%,-50%) scale(' + scA.toFixed(4) + ')';
+              u.wrap.style.transform = 'translate(-50%,-50%) scale(' + unitScale.toFixed(4) + ')';
               if (a.heading === false && !a.isoFlip) {
                 u.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + sway).toFixed(1) + 'deg)';
               } else {
-                u.body.style.transform = actorHeadingTransform(pNext.x - pPrev.x, pNext.y - pPrev.y, {
+                u.body.style.transform = actorHeadingTransform((pNext.x - pPrev.x) * state.direction, (pNext.y - pPrev.y) * state.direction, {
                   isoFlip: !!a.isoFlip,
                   naturalAngle: a.naturalAngle,
                   rotateOffset: a.rotateOffset,
@@ -3612,14 +3849,13 @@
               }
             });
           } else {
-            var rawP = clamp01((t - s0) / baseDur);
-            var frac1 = easeProgress(rawP, m.motion.ease || (m.mode === 'brake' ? 'outCubic' : 'inOut'));
-            if (isNum(m.motion.toFrac)) frac1 = frac1 * m.motion.toFrac;
+            var state = actorAt(a, m.route, t, 0);
+            var frac1 = state.frac;
             var rb1 = routePointAndBearing(m.coords, frac1);
-            var pt1 = map.project(rb1.lngLat);
-            var pPrev1 = map.project(rb1.prev);
-            var pNext1 = map.project(rb1.next);
-            var rock = isNum(a.rock) ? Math.sin(t * 4.2) * a.rock * 3 : 0;
+            var pt1 = projectNearest(map,rb1.lngLat);
+            var pPrev1 = projectNearest(map,rb1.prev);
+            var pNext1 = projectNearest(map,rb1.next);
+            var rock = isNum(a.rock) ? Math.sin(t * 4.2) * a.rock * state.speed : 0;
             var u0 = m.units[0];
             u0.wrap.style.display = 'block';
             u0.wrap.style.opacity = alpha.toFixed(3);
@@ -3629,7 +3865,7 @@
             if (a.heading === false && !a.isoFlip) {
               u0.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + rock).toFixed(1) + 'deg)';
             } else {
-              u0.body.style.transform = actorHeadingTransform(pNext1.x - pPrev1.x, pNext1.y - pPrev1.y, {
+              u0.body.style.transform = actorHeadingTransform((pNext1.x - pPrev1.x) * state.direction, (pNext1.y - pPrev1.y) * state.direction, {
                 isoFlip: !!a.isoFlip,
                 naturalAngle: a.naturalAngle,
                 rotateOffset: a.rotateOffset,
@@ -3648,8 +3884,11 @@
             }
             if (m.wakeId && map.getSource(m.wakeId)) {
               var lenPct = isNum(a.wake.lenPct) ? a.wake.lenPct : 0.22;
-              var f0 = Math.max(0, frac1 - lenPct);
-              if (frac1 > 0.005) {
+              var origin = isNum(m.motion.fromFrac) ? m.motion.fromFrac : 0;
+              var f0 = frac1 - state.direction * Math.min(Math.abs(frac1 - origin), lenPct * state.speed * alpha);
+              if (Math.abs(frac1 - f0) < 0.001) {
+                map.getSource(m.wakeId).setData({ type: 'FeatureCollection', features: [] });
+              } else {
                 map.getSource(m.wakeId).setData({
                   type: 'Feature',
                   geometry: { type: 'LineString', coordinates: sliceSub(m.coords, f0, frac1) },
@@ -3668,7 +3907,7 @@
     list.forEach(function (fl, idx) {
       if (!fl) return;
       var refRoute = (fl.route && routeMap[fl.route]) ? routeMap[fl.route] : null;
-      var coords = fl.coords || (refRoute ? refRoute.coords : null);
+      var coords = fl.coords ? unwrapPath(fl.coords) : (refRoute ? refRoute.coords : null);
       if (!coords || coords.length < 2) return;
       var sid = 'ms-flow-' + (fl.id || idx);
       var lineId = sid + '-line';
@@ -3707,14 +3946,15 @@
           'line-opacity': ['get', 'op'],
         },
       });
-      mounts.push({ fl: fl, refRoute: refRoute, coords: coords, sid: sid, lineId: lineId, streakW: streakW, vis: false, lastMax: -1 });
+      mounts.push({ fl: fl, refRoute: refRoute && refRoute.route, coords: coords, sid: sid, lineId: lineId, streakW: streakW, vis: false, lastMax: -1 });
     });
     var emptyFC = { type: 'FeatureCollection', features: [] };
     return {
       render: function (t, fade) {
         mounts.forEach(function (m) {
           var fl = m.fl;
-          var on = fade > 0.05 && t >= fl.t0 && (t < fl.t1 || (t === duration && fl.t1 === duration));
+          var clock = trafficAt(m.refRoute, fl.t0, t);
+          var on = clock.rate > 0 && fade > 0.05 && t >= fl.t0 && (t < fl.t1 || (t === duration && fl.t1 === duration));
           if (on !== m.vis) {
             m.vis = on;
             var v = on ? 'visible' : 'none';
@@ -3756,7 +3996,7 @@
             [0.80, 1.00, 0.88, 1.00],
           ];
           for (var i = 0; i < count; i++) {
-            var ph = (((t - fl.t0) / period) + (i / count)) % 1;
+            var ph = ((clock.elapsed / period) + (i / count)) % 1;
             if (ph < 0) ph += 1;
             var head = ph * (1 + tailFrac);
             var tail = head - tailFrac;
@@ -3772,7 +4012,7 @@
               if (sub.length >= 2) {
                 feats.push({
                   type: 'Feature',
-                  properties: { op: +(b[2] * fade).toFixed(3), w: +(m.streakW * b[3]).toFixed(2) },
+                  properties: { op: +(b[2] * fade * clock.rate).toFixed(3), w: +(m.streakW * b[3]).toFixed(2) },
                   geometry: { type: 'LineString', coordinates: sub },
                 });
               }
@@ -3959,20 +4199,24 @@
           var by = Math.max(88 * sc, Math.min(h - 210 * sc, pt.y + off[1] * sc));
           m.box.style.display = gn.type === 'gauge' ? 'flex' : 'block';
           m.box.style.opacity = alpha.toFixed(3);
+          var noteWidth = m.box.offsetWidth * sc;
+          var noteHeight = m.box.offsetHeight * sc;
+          bx = Math.max(16 * sc, Math.min(w - noteWidth - 16 * sc, bx));
+          by = Math.max(90 * sc, Math.min(h - noteHeight - 65 * sc, by));
           m.box.style.left = bx.toFixed(1) + 'px';
           m.box.style.top = by.toFixed(1) + 'px';
           m.box.style.transformOrigin = 'top left';
           m.box.style.transform = 'scale(' + sc.toFixed(4) + ')';
 
           if (gn.leader !== false) {
-            var targetX = bx < pt.x ? bx + 170 * sc : bx - 8 * sc;
-            var targetY = by + 18 * sc;
-            var midX = bx < pt.x ? (targetX + 26 * sc) : (targetX - 26 * sc);
+            var targetX = Math.max(bx, Math.min(bx + noteWidth, pt.x));
+            var targetY = Math.max(by, Math.min(by + noteHeight, pt.y));
+            var midX = lerp(targetX, pt.x, 0.22);
             m.line.setAttribute('points', pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ' ' + midX.toFixed(1) + ',' + targetY.toFixed(1) + ' ' + targetX.toFixed(1) + ',' + targetY.toFixed(1));
             m.line.setAttribute('stroke-width', (2 * sc).toFixed(2));
             m.line.style.display = 'block';
             m.line.style.opacity = alpha.toFixed(3);
-            var pr = (9.5 + 3 * Math.sin(t * 5)) * sc;
+            var pr = 10 * sc;
             m.halo.setAttribute('cx', pt.x.toFixed(1));
             m.halo.setAttribute('cy', pt.y.toFixed(1));
             m.halo.setAttribute('r', pr.toFixed(1));
@@ -4017,18 +4261,26 @@
     el.setAttribute('data-tier', site.tier || 'medium');
     if (site.style) el.setAttribute('data-style', site.style);
     if (site.approx || site.confidence === 'C') el.setAttribute('data-approx', '');
-    var left = site.label && site.label.side === 'left';
-    if (left) el.setAttribute('data-side', 'left');
+    var side = (site.label && site.label.side) || 'right';
+    if (side === 'left' || side === 'top' || side === 'bottom') el.setAttribute('data-side', side);
     var i = document.createElement('i');
     var b = document.createElement('b');
     b.textContent = site.name;
     el.appendChild(i);
     el.appendChild(b);
     var isCenter = site.tier === 'geo' || site.tier === 'region';
+    var anchor = isCenter ? 'center'
+      : (side === 'left' ? 'right'
+        : (side === 'top' ? 'bottom'
+          : (side === 'bottom' ? 'top' : 'left')));
+    var offset = isCenter ? [0, 0]
+      : (side === 'left' ? [5, 0]
+        : (side === 'top' ? [0, -8]
+          : (side === 'bottom' ? [0, 8] : [-5, 0])));
     var marker = new root.maplibregl.Marker({
       element: el,
-      anchor: isCenter ? 'center' : (left ? 'right' : 'left'),
-      offset: isCenter ? [0, 0] : [left ? 5 : -5, 0],
+      anchor: anchor,
+      offset: offset,
     }).setLngLat(site.lngLat).addTo(map);
     return { id: site.id, el: el, textEl: b, marker: marker };
   }
@@ -4178,6 +4430,11 @@
     }).then(function (night) {
       var story = opts.story;
       validateStory(story);
+      (story.biomes || []).forEach(function (b) {
+        if (b.upright) b.items.forEach(function (it) {
+          if (it.kind === 'sprite' && !loadedIconImgs[it.sprite]) throw Error('无法读取立体物件 ' + it.sprite);
+        });
+      });
       if (typeof el === 'string') el = document.getElementById(el);
       var VP = root.AntiqueVectorPaint;
       var Fx = root.AntiqueMapFx;
@@ -4216,7 +4473,6 @@
 
       var sites = story.sites || [];
       var sitesById = indexById(sites);
-      var routesById = indexById(story.routes);
       var showAttr = opts.attribution !== undefined ? opts.attribution
         : (story.look && story.look.attribution !== undefined ? story.look.attribution : true);
 
@@ -4248,7 +4504,7 @@
               if (canvasBox) canvasBox.parentNode.insertBefore(glowEl, canvasBox.nextSibling);
             }
             registerRegionPatterns(map);
-            var shots = resolveShots(story, map, sitesById, routesById, size);
+            var shots = directedShots(story, size);
             var zoomDelta = isNum(opts.zoomDelta) ? opts.zoomDelta : 0;
             var beforeWater = regionBeforeId(map);
             var biomeLayer = mountBiomes(map, story.biomes, story.duration, beforeWater, loadedIconImgs);
@@ -4298,21 +4554,26 @@
             var lastCamKey = '';
             var paperPrints = [];
             // 全景叠化期间把 2D 路线、标记、标签按 1 - alpha 淡出，避免和 3D 纸景双影。
-            var routeOverlay = map.getStyle().layers.reduce(function (list, layer) {
-              if (layer.id.indexOf('ms-r-') !== 0) return list;
-              var op = map.getPaintProperty(layer.id, 'line-opacity');
-              list.push({ id: layer.id, base: typeof op === 'number' ? op : 1 });
-              return list;
-            }, []);
+            var routeOverlay = [];
+            routes.forEach(function (r) {
+              r.layers.forEach(function (id) {
+                var op = map.getPaintProperty(id, 'line-opacity');
+                routeOverlay.push({ id: id, base: typeof op === 'number' ? op : 1, route: r.route, last: -1 });
+              });
+            });
             var overlayMarkers = null;
             var overlayFade = 1;
-            function setOverlayFade(fade) {
+            function setOverlayFade(fade, t) {
               fade = clamp01(fade);
+              routeOverlay.forEach(function (layer) {
+                var op = +(layer.base * fade * routeInkAt(layer.route, t)).toFixed(3);
+                if (op !== layer.last) {
+                  map.setPaintProperty(layer.id, 'line-opacity', op);
+                  layer.last = op;
+                }
+              });
               if (Math.abs(fade - overlayFade) < 0.002) return;
               overlayFade = fade;
-              routeOverlay.forEach(function (layer) {
-                map.setPaintProperty(layer.id, 'line-opacity', layer.base * fade);
-              });
               if (!overlayMarkers) {
                 overlayMarkers = [];
                 labels.forEach(function (l) { if (l.marker) overlayMarkers.push(l.marker); });
@@ -4401,7 +4662,7 @@
               var panoAlpha = panoItem ? panorama.alphaAt(t, panoItem) : 0;
               var stageFade = 1 - smoothstep(Math.min(1, panoAlpha * 3));
               // 2D 路线/标记比底图更快退场：3D 叠到约 1/3 时 2D 叠加层已经没了，不会和纸景双影。
-              setOverlayFade(stageFade);
+              setOverlayFade(stageFade, t);
               biomeLayer.render(t, stageFade);
               fxLayer.render(t, cam, stageFade);
               spotlightLayer.render(t, stageFade);
@@ -4577,7 +4838,14 @@
               seek: seek,
               seekFast: seekFast,
               render: render,
-              resize: function () { if (map && map.resize) map.resize(); },
+              resize: function () {
+                if (map && map.resize) map.resize();
+                if (el.clientWidth && el.clientHeight && (size.w !== el.clientWidth || size.h !== el.clientHeight)) {
+                  size = { w: el.clientWidth, h: el.clientHeight };
+                  // Keep the exported array live when a split/full switch changes fit padding.
+                  shots.splice(0, shots.length, ...directedShots(story, size));
+                }
+              },
               setZoomDelta: function (d) { zoomDelta = isNum(d) ? d : 0; },
               precache: precache,
               check: check,
@@ -4657,6 +4925,7 @@
     polygonCentroid: polygonCentroid,
     jaggedLine: jaggedLine,
     stitchTicks: stitchTicks,
+    transportIssues: transportIssues, trafficAt: trafficAt, actorAt: actorAt, routeGeometry: routeGeometry, directedShots: directedShots, routeInkAt: routeInkAt,
     routeWindow: routeWindow,
     shapeRoute: shapeRoute,
     complianceCheck: complianceCheck,
@@ -4666,7 +4935,7 @@
     setTenDashVisible: setTenDashVisible,
     LIMITS: LIMITS,
     SIDE_COLORS: SIDE_COLORS,
-    SPRITE_ICONS: Object.keys(SPRITE_SVG),
+    SPRITE_ICONS: SPRITE_ICONS.slice(),
     SPRITE_SVG: SPRITE_SVG,
     SAFE_AREA: SAFE_AREA,
     SAFE_AREA_PORTRAIT: SAFE_AREA_PORTRAIT,
@@ -4684,6 +4953,8 @@
     safePadding: safePadding,
     normPadding: normPadding,
     projectGround: projectGround,
+    projectNearest: projectNearest,
+    uprightBox: uprightBox,
     unprojectGround: unprojectGround,
     fitCamera: fitCamera,
     smoothstep: smoothstep,

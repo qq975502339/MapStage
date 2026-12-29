@@ -1,4 +1,5 @@
 {
+  "icons": {"shield":"<path d=\"M32 6 L53 14 V31 C53 45 43 54 32 59 C21 54 11 45 11 31 V14 Z\" fill=\"#cbd5e1\" stroke=\"#181410\" stroke-width=\"2.5\" stroke-linejoin=\"round\"/><path d=\"M32 10 L49 17 V31 C49 42 41 50 32 54 C23 50 15 42 15 31 V17 Z\" fill=\"currentColor\" stroke=\"#181410\" stroke-width=\"1.8\"/><path d=\"M32 11 V53 M16 29 H48\" stroke=\"#ffd447\" stroke-width=\"4.2\"/><path d=\"M32 10 L49 17 V31 C49 42 41 50 32 54 Z\" fill=\"#000000\" opacity=\"0.14\"/>"},
   "version": 1,
   "id": "transnistria-vertical",
   "duration": 30,

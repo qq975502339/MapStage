@@ -153,6 +153,26 @@ def measure(src, top=0.58, t0=0.0, t1=1e9):
     mins = max(1e-3, n / fps / 60.0)
     zin = ((zoom > 0.0007) & cam).sum()
     zout = ((zoom < -0.0007) & cam).sum()
+
+    # 局部低活性检测（识破微弱 push 假动态）：单帧既无显著像素变化(diff<0.65)又无显著光流(mag<0.08)且无前景视差(res<0.06)
+    dead = (diff < 0.65) & (mag < 0.08) & (res < 0.06) & ~cut
+    win_f = max(1, int(round(4.0 * fps)))
+    step_f = max(1, int(round(0.5 * fps)))
+    worst_win_dead = 0.0
+    worst_win_span = (0.0, 0.0)
+    if n >= win_f:
+        for i0 in range(0, n - win_f + 1, step_f):
+            ratio = float(dead[i0:i0 + win_f].mean())
+            if ratio > worst_win_dead:
+                worst_win_dead = ratio
+                worst_win_span = (round(i0 / fps + t0, 1), round((i0 + win_f) / fps + t0, 1))
+    else:
+        worst_win_dead = float(dead.mean())
+        worst_win_span = (round(t0, 1), round(t0 + n / fps, 1))
+
+    tail_f = max(1, int(round(min(8.0, n / fps) * fps)))
+    tail_dead = float(dead[-tail_f:].mean())
+
     return {
         "fps": fps,
         "duration": n / fps,
@@ -163,6 +183,9 @@ def measure(src, top=0.58, t0=0.0, t1=1e9):
         "nonuni": float(np.median(res[cam] / np.maximum(mag[cam], 1e-3))) if cam.any() else 0.0,
         "pushpull": float(zin / max(1, zout)),
         "zoom": float(np.median(np.abs(zoom[cam]))) * fps * 100.0 if cam.any() else 0.0,
+        "worst_win_dead": worst_win_dead,
+        "worst_win_span": worst_win_span,
+        "tail_dead": tail_dead,
         "_holds": [(round(s + t0, 1), round(d, 1)) for s, d in holds if d > 2.0],
     }
 
@@ -175,6 +198,8 @@ def main():
     ap.add_argument("--to", dest="t1", type=float, default=1e9)
     ap.add_argument("--max-still", type=float, default=0.29, help="硬上限：画面完全不动时间占比（默认 0.29）")
     ap.add_argument("--max-hold2", type=float, default=1.2, help="硬上限：定住 >2s 次数/分（默认 1.2）")
+    ap.add_argument("--max-window-dead", type=float, default=0.62, help="硬上限：任意 4s 滑动窗口低动态帧占比（默认 0.62）")
+    ap.add_argument("--max-tail-dead", type=float, default=0.45, help="硬上限：片尾 8s 低动态帧占比（默认 0.45）")
     ap.add_argument("--enforce", action="store_true", help="超标时返回非零退出码")
     args = ap.parse_args()
 
@@ -188,6 +213,11 @@ def main():
             bad = (k in ("still", "hold2") and x > hi * 1.15) or (k in ("cam", "layer", "nonuni", "pushpull") and x < lo * 0.85)
             mark = " ✗" if bad else " ✓"
             print("  " + name.ljust(20) + f"{lo:g}–{hi:g}".rjust(14) + f"{x:.3f}{mark}".rjust(14))
+        ws, we = m["worst_win_span"]
+        w_mark = " ✗" if m["worst_win_dead"] >= args.max_window_dead else " ✓"
+        t_mark = " ✗" if m["tail_dead"] >= args.max_tail_dead else " ✓"
+        print(f"  最差4秒窗低动态占比 ({ws:.1f}-{we:.1f}s)   <{args.max_window_dead:.2f}          {m['worst_win_dead']:.3f}{w_mark}")
+        print(f"  片尾8秒低动态占比                   <{args.max_tail_dead:.2f}          {m['tail_dead']:.3f}{t_mark}")
         if m["_holds"]:
             txt = ", ".join(f"{s}s(+{d}s)" for s, d in m["_holds"])
             print(f"  定住 >2s 的区间: {txt}")
@@ -196,6 +226,10 @@ def main():
                 failed.append(f"{v}: 画面完全不动时间 {m['still']*100:.1f}% > 硬上限 {args.max_still*100:.0f}%")
             if m["hold2"] > args.max_hold2:
                 failed.append(f"{v}: 定住 >2s 达 {m['hold2']:.2f} 次/分 > 硬上限 {args.max_hold2:.1f} 次/分")
+            if m["worst_win_dead"] >= args.max_window_dead:
+                failed.append(f"{v}: 局部4秒窗静止 ({ws:.1f}–{we:.1f}s) 达 {m['worst_win_dead']*100:.1f}% >= 硬上限 {args.max_window_dead*100:.0f}%")
+            if m["tail_dead"] >= args.max_tail_dead:
+                failed.append(f"{v}: 片尾8秒发呆静止达 {m['tail_dead']*100:.1f}% >= 硬上限 {args.max_tail_dead*100:.0f}%")
     if failed:
         print("[motion_check] FAILED:\n  - " + "\n  - ".join(failed), file=sys.stderr)
         sys.exit(1)

@@ -1,7 +1,12 @@
-display_name: "MapStage"
+display_name: "MapStage · 工程贸易与全球供应链"
 default_prompt: |
-  Use the mapstage skill to build frame-exact narrative map shots for history
-  videos on MapLibre GL JS 5.6. Three layers: Look (preset.json v3 exported from
+  Use MapStage only for two types of narrative map videos on MapLibre GL JS 5.6.
+  Category 2 covers infrastructure and trade corridors, including engineering,
+  ports, sea lanes, railways, energy transport and bottlenecks. Category 4
+  covers business, technology and global supply chains, including manufacturing,
+  minerals, corporate expansion and production shifts. Choose the main question
+  for mixed topics. Read references/transport.md before planning.
+  Three layers: Look (preset.json v3 exported from
   the studio), Story (story.json v1: sites, routes with side/role/draw, label
   beats normal/active/dim, shots fitted to the actual frame and layout, cards), Stage
   (window.__mapstageSeek(t) resolving after map idle). Defaults are compliant
@@ -15,7 +20,8 @@ default_prompt: |
   routine work, checks and repairs. Ask only for essential missing decisions,
   script approval when needed, preview approval at the intended aspect ratio,
   and any outstanding permission to upload assets and spend Vidu credits.
-  Keep the presenter placeholder static until authorized media is available.
+  Use a full map when there is no presenter or dock content. If the user
+  requests a presenter placeholder, keep it static.
   Deliver the checked final for acceptance without a separate render prompt.
   Resume interrupted work from recorded progress. Never resubmit a paid task
   without first checking its status. Consult references/*.md for details.

@@ -162,6 +162,7 @@ def main():
             ("check-rhythm(硬门禁)", ["node", str(REPO / "mapstage" / "runtime" / "check-rhythm.mjs"), str(pack_fs), "--story", str(story_fs), "--allow-warnings"]),
             ("check-sync(音画对位)", ["node", str(REPO / "mapstage" / "runtime" / "check-sync.mjs"), str(pack_fs), "--story", str(story_fs)]),
         ]:
+            cmd.extend(["--viewport", f"{args.width}x{args.height}"])
             r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
             print(f"=== {label} ===")
             if r.stdout.strip():

@@ -36,6 +36,29 @@
     "sites": { "type": "array", "items": { "$ref": "#/$defs/site" } },
     "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } },
     "eras": { "type": "array", "items": { "$ref": "#/$defs/era" } },
+    "actors": { "type": "array", "items": { "$ref": "#/$defs/actor" } },
+    "focus": { "type": "array", "items": {
+      "type": "object", "required": ["t0", "t1"],
+      "oneOf": [
+        { "required": ["actor"], "not": { "required": ["site"] } },
+        { "required": ["site"], "not": { "anyOf": [{ "required": ["actor"] }, { "required": ["partner"] }] } }
+      ],
+      "properties": {
+        "actor": { "type": "string" }, "partner": { "type": "string" }, "site": { "type": "string" },
+        "t0": { "type": "number", "minimum": 0 }, "t1": { "type": "number", "minimum": 0 }
+      }
+    } },
+    "flows": { "type": "array", "items": { "$ref": "#/$defs/flow" } },
+    "biomes": { "type": "array", "items": { "type": "object", "properties": {
+      "minZoom": { "type": "number" }, "maxZoom": { "type": "number" },
+      "contactShadow": { "type": "boolean" },
+      "upright": { "type": "boolean" },
+      "land": { "type": "object", "description": "Local GeoJSON land polygons for surface checks" },
+      "items": { "type": "array", "items": { "type": "object", "properties": {
+        "aspect": { "type": "number", "exclusiveMinimum": 0 },
+        "surface": { "enum": ["land", "water"] }
+      } } }
+    } } },
     "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
     "icons": {
       "type": "object",
@@ -102,7 +125,7 @@
         "maxZoom": { "type": "number" },
         "approx": { "type": "boolean" },
         "confidence": { "enum": ["A", "B", "C"] },
-        "label": { "type": "object", "properties": { "side": { "enum": ["left", "right"] } } },
+        "label": { "type": "object", "properties": { "side": { "enum": ["left", "right", "top", "bottom"] } } },
         "source": { "type": "string" }
       }
     },
@@ -169,6 +192,14 @@
         "curve": { "enum": ["auto", "none"] },
         "draw": { "$ref": "#/$defs/timeWindow" },
         "hold": { "type": "number", "minimum": 0 },
+        "traffic": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2,
+          "prefixItems": [{ "type": "number", "minimum": 0 }, { "$ref": "#/$defs/fraction" }] } },
+        "fade": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+        "contextOpacity": { "$ref": "#/$defs/fraction" },
+        "opacity": { "$ref": "#/$defs/fraction" },
+        "head": { "type": "boolean" },
+        "protect": { "type": "boolean" },
+        "transport": { "enum": ["sea", "air", "road", "haul", "pipe"] },
         "ghost": { "type": "boolean" },
         "width": { "type": "number", "exclusiveMinimum": 0 },
         "label": {
@@ -194,7 +225,7 @@
         "period": { "type": "number", "exclusiveMinimum": 0 },
         "reveal": { "type": "number", "minimum": 0 },
         "dir": { "enum": ["right", "left", "top"] },
-        "icon": { "type": "string", "description": "内置 21 种 64×64 通用图标名（pin/flag/lock/train/star/shield/server/camp/cavalry/factory/mine/tree/cannon/ship/wheat/tank/plane/town/tunnel/bridge/fort）或 story.icons 中的自定义图标名" },
+        "icon": { "type": "string", "description": "MapStage.SPRITE_ICONS 中的图标名或 story.icons 中的自定义图标名。工程、航运与供应链优先用已登记的水彩件。" },
         "svg": { "type": "string", "description": "直接内联该标点专属的 64×64 SVG 源码" },
         "src": { "type": "string", "description": "该标点专属的外部 .svg/.png 图标地址（相对 story.json）" },
         "text": { "type": "string" }
@@ -208,6 +239,33 @@
         "active": { "type": "array", "items": { "type": "string" } },
         "context": { "type": "array", "items": { "type": "string" }, "description": "narrationOnlySites 模式下额外保留的 1–2 个暗色参照锚点" },
         "dim": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+    "flow": {
+      "type": "object", "required": ["t0", "t1"],
+      "anyOf": [{ "required": ["route"] }, { "required": ["coords"] }],
+      "properties": {
+        "id": { "type": "string" }, "route": { "type": "string" },
+        "coords": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/lngLat" } },
+        "t0": { "type": "number", "minimum": 0 }, "t1": { "type": "number", "exclusiveMinimum": 0 },
+        "period": { "type": "number", "exclusiveMinimum": 0 },
+        "count": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "actor": {
+      "allOf": [{ "$ref": "#/$defs/flow" }],
+      "properties": {
+        "icon": { "type": "string" }, "isoFlip": { "type": "boolean" },
+        "naturalAngle": { "type": "number" },
+        "motion": { "type": "object", "properties": {
+          "mode": { "enum": ["queue", "glide", "race", "brake"] },
+          "fromFrac": { "$ref": "#/$defs/fraction" }, "toFrac": { "$ref": "#/$defs/fraction" },
+          "count": { "type": "integer", "minimum": 1 }, "brakeAt": { "$ref": "#/$defs/fraction" },
+          "gapFrac": { "type": "number", "exclusiveMinimum": 0 },
+          "spawnGap": { "type": "number", "minimum": 0 },
+          "travelSec": { "type": "number", "exclusiveMinimum": 0 }
+        } }
       }
     },
     "shot": {
@@ -229,9 +287,18 @@
         "cut": { "type": "boolean", "description": "硬切转场（配柔和叠化遮罩），用于两个远距离 3D 地点之间防眩晕切换" },
         "fade": { "type": "number", "minimum": 0, "description": "cut:true 时的叠化淡入淡出总时长（秒，默认 0.44）" },
         "push": { "type": "number" },
+        "follow": { "type": "string" },
+        "partner": { "type": "string" },
+        "tracking": { "$ref": "#/$defs/fraction" },
+        "lead": { "type": "number", "minimum": 0, "description": "跟拍前瞻秒数（如 0.4–0.6）：机位提前对准载具前方航线，把载具放在后三分之一、前方航路与目的地更开阔" },
+        "keepStatic": { "type": "boolean", "description": "长程运输确需固定机位时显式放行，跳过 check-sync 的跟拍提醒" },
+        "orbit": { "type": "number" },
+        "drift": { "type": ["boolean", "number"] },
         "tilt": { "type": "number" },
         "maxSpan": { "type": "number", "exclusiveMinimum": 0 },
-        "maxZoom": { "type": "number" }
+        "maxZoom": { "type": "number" },
+        "keepWide": { "type": "boolean", "description": "确需保留大范围地理上下文远景时显式放行，跳过 check-sync 的镜头过远硬拦截" },
+        "allowGlobal": { "type": "boolean", "description": "仅兼容历史老工程；新片严禁使用 effZ < 2.50 的全球世界地图远景" }
       }
     },
     "card": {

@@ -342,7 +342,7 @@ if (existsSync(join(root, 'vendor', 'maplibre-gl.js'))) {
   }
 }
 
-for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
+for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'transport.test.mjs', 'direction.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
   const run = spawnSync(process.execPath, [join(root, 'assets', test)], {
     encoding: 'utf8',
   });
@@ -393,7 +393,8 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
   const site = join(root, '..', 'site');
   const siteRequired = [
     'index.html', 'serve.mjs', 'host.html', 'pack.html', 'docs/index.html', 'examples/index.html', 'examples/examples.js',
-    'assets/panorama-camera.mjs', 'assets/story-fingerprint.mjs', 'assets/site.css', 'assets/site.js', 'assets/md.js', 'assets/stage-kit.js', 'assets/favicon.svg',
+    'assets/panorama-camera.mjs', 'assets/watercolor-3d.mjs', 'assets/watercolor-motion.mjs', 'assets/watercolor-pieces.mjs',
+    'assets/story-fingerprint.mjs', 'assets/site.css', 'assets/site.js', 'assets/md.js', 'assets/stage-kit.js', 'assets/favicon.svg',
   ];
   for (const rel of siteRequired) {
     if (!existsSync(join(site, rel))) {

@@ -38,6 +38,7 @@ export function bindMapCamera(H, project, scale, duration) {
     const yaw = -view.bearing * Math.PI / 180;
     const r = d * Math.sin(pitch);
     target.lerp({ x, y: 0, z }, mix);
+    if (ctx.setFocus) ctx.setFocus(target.x, target.y, target.z);
     camera.position.lerp({ x: x + r * Math.sin(yaw), y: d * Math.cos(pitch), z: z + r * Math.cos(yaw) }, mix);
     // A vertical camera has no horizontal direction for lookAt to infer bearing from.
     if (view.pitch === 0 && mix === 1 && camera.up) {

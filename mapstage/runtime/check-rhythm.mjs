@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { directionIssues } from './lib/direction.mjs';
 
 const require = createRequire(import.meta.url);
 const Pack = require('../tuner/assets/mapstage-pack.js');
@@ -14,10 +15,16 @@ const args = process.argv.slice(2);
 const allowWarnings = args.includes('--allow-warnings');
 let storyFile = '';
 let file = '';
-const usage = '用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--allow-warnings]';
+const usage = '用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--viewport 720x1280] [--allow-warnings]';
+let viewport = [720,1280];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--allow-warnings') continue;
+  if (a === '--viewport') {
+    if (!/^[1-9]\d*x[1-9]\d*$/.test(args[++i])) { console.error(usage); process.exit(2); }
+    viewport = args[i].split('x').map(Number);
+    continue;
+  }
   if (a === '--story') {
     const next = args[i + 1];
     if (!next || next.startsWith('--')) {
@@ -69,6 +76,8 @@ if (storyFile) {
 }
 
 const errors = [
+  ...(story ? directionIssues(story, pack, ...viewport) : []),
+  ...(story ? require('../tuner/assets/mapstage-story.js').transportIssues(story) : []),
   ...Pack.lintPack(pack),
   ...(story && typeof Pack.productionGates === 'function' ? Pack.productionGates(pack, story) : []),
 ];

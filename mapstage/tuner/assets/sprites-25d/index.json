@@ -137,6 +137,66 @@
       "file": "oil_refinery.png",
       "w": 473,
       "h": 337
+    },
+    "cargo_plane": {
+      "file": "cargo_plane.png",
+      "w": 650,
+      "h": 400
+    },
+    "chip_fab": {
+      "file": "chip_fab.png",
+      "w": 474,
+      "h": 329
+    },
+    "gas_spheres": {
+      "file": "gas_spheres.png",
+      "w": 496,
+      "h": 337
+    },
+    "container_stack": {
+      "file": "container_stack.png",
+      "w": 469,
+      "h": 335
+    },
+    "container_truck": {
+      "file": "container_truck.png",
+      "w": 439,
+      "h": 286
+    },
+    "data_center": {
+      "file": "data_center.png",
+      "w": 500,
+      "h": 325
+    },
+    "gantry_crane": {
+      "file": "gantry_crane.png",
+      "w": 439,
+      "h": 353
+    },
+    "haul_truck": {
+      "file": "haul_truck.png",
+      "w": 603,
+      "h": 479
+    },
+    "lng_terminal": {
+      "file": "lng_terminal.png",
+      "w": 730,
+      "h": 448
+    },
+    "open_pit": {
+      "file": "open_pit.png",
+      "w": 469,
+      "h": 323
+    },
+    "silicon_wafer": {
+      "file": "silicon_wafer.png",
+      "w": 458,
+      "h": 263
+    },
+    "tanker_vlcc": {
+      "file": "tanker_vlcc.png",
+      "w": 645,
+      "h": 451
     }
   }
 }

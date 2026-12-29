@@ -106,13 +106,13 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   rejects(s, /主线路线 同屏 2 个，上限 1/);
   const r = clone(hexi);
   ['a', 'b'].forEach((id) => r.routes.push({ id, side: 'enemy', role: 'reaction', via: ['wuwei', 'zhangye'], draw: [4.6, 6], hold: 6.2 }));
-  rejects(r, /敌方反应路线 同屏 3 个，上限 2/);
+  rejects(r, /次要路线 同屏 3 个，上限 2/);
   const a = clone(hexi);
   a.beats[2].active = ['jiuquan', 'jiayuguan', 'dunhuang'];
   rejects(a, /active 地名 同屏 3 个，上限 2/);
   const n = clone(hexi);
   for (let i = 0; i < 3; i++) n.cards.push({ t0: 14, t1: 15, kind: 'name', text: 'N' + i });
-  rejects(n, /部队名牌 同屏 3 个，上限 2/);
+  rejects(n, /主体名牌 同屏 3 个，上限 2/);
 }
 
 // hold 不越段
@@ -403,8 +403,16 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   badPat.regions[0].states[0].pattern = 'lava';
   rejects(badPat, /pattern 不认识/);
 
-  // 21 种内置高精 64×64 图标 + 按主题定制 story.icons / markers[].svg
+  // A few older rail scenes use PNG-only markers. Keep that artwork available.
+  for (const name of ['cavalry','cannon','tank','fort']) {
+    assert.ok(M.SPRITE_ICONS.includes(name));
+    assert.ok(readFileSync(join(here,'icons',name+'.png')).length > 0);
+  }
   assert.ok(Array.isArray(M.SPRITE_ICONS) && M.SPRITE_ICONS.length >= 21, 'has 21+ built-in sprite icons');
+  assert.equal(new Set(M.SPRITE_ICONS).size, M.SPRITE_ICONS.length);
+  for (const name of ['ship','bridge','train','tunnel','factory','mine','server','plane']) {
+    assert.ok(M.SPRITE_ICONS.includes(name), name);
+  }
   const customIconStory = clone(fxStory);
   customIconStory.icons = { rocket: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="#d97706"/></svg>' };
   customIconStory.markers.push({ id: 'm-rkt', kind: 'sprite', icon: 'rocket', lngLat: [106.2, 38.4], t0: 2, t1: 6 });
@@ -457,6 +465,27 @@ assert.deepEqual(M.validateStory(hexi), { ok: true, errors: [] });
   badActor.actors = [{ id: 'ac1', t0: 0, t1: 10, route: 'no_such_route', icon: 'missing_ship' }];
   rejects(badActor, /no_such_route/);
   rejects(badActor, /missing_ship/);
+
+  // site.label.side 支持 left / right / top / bottom 四方位
+  const fourSides = clone(hexi);
+  fourSides.sites[0].label = { side: 'top' };
+  fourSides.sites[1].label = { side: 'bottom' };
+  assert.deepEqual(schemaErrors(fourSides), [], 'label.side top/bottom matches schema');
+  assert.equal(M.validateStory(fourSides).ok, true, 'label.side top/bottom passes validateStory');
+
+  // directedShots 跟拍前瞻 lead：机位提前对准载具前方航路且不越界
+  const chaseStory = {
+    version: 1, duration: 10, sites: [],
+    routes: [{ id: 'r-chase', coords: [[115, -30], [118, 0], [122, 30]], draw: [0, 10] }],
+    actors: [{ id: 'a-ship', route: 'r-chase', t0: 0, t1: 10, motion: { mode: 'glide', ease: 'linear', fromFrac: 0, toFrac: 1 } }],
+    shots: [{ t: 0, center: [115, -30], zoom: 4, follow: 'a-ship', tracking: 1, lead: 1.0 }],
+  };
+  const ds = M.directedShots(chaseStory, { w: 720, h: 794 });
+  const cMid = M.cameraAt(ds, 4.0, { duration: 10, drift: 0 });
+  const cLead0 = M.cameraAt(M.directedShots({ ...chaseStory, shots: [{ t: 0, center: [115, -30], zoom: 4, follow: 'a-ship', tracking: 1 }] }, { w: 720, h: 794 }), 4.0, { duration: 10, drift: 0 });
+  assert.ok(cMid.center[1] > cLead0.center[1] + 2, 'lead=1.0 should look ahead north of current actor latitude');
+  const cEnd = M.cameraAt(ds, 10.0, { duration: 10, drift: 0 });
+  assert.ok(Math.abs(cEnd.center[1] - 30) < 0.2, 'lead clamps cleanly at destination without overshooting');
 
   // 全部 7 个对标竖屏示例 story.json（含完整 8 章节西伯利亚）全部通过 schema 与 validateStory
   for (const name of [

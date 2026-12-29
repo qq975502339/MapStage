@@ -1,6 +1,6 @@
 # 叙事 Story · story.json v1
 
-Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每集手写的 `story_*.py`、四渡赤水的 `forceMovementRoutes.ts` 收成一份声明式 JSON。
+Story 层说明每一秒的地点、主体、路径和机位。工程、运输和产业链的编排示例见 [供应链与交通瓶颈](transport.md)。
 
 > **状态：已实现（P1）。** 运行时 `tuner/assets/mapstage-story.js`（`window.MapStage`）、`validateStory`、`schemas/story.schema.json` 和示例 [story-hexi.json](../site/examples/story-hexi.json) 都在仓库里；[河西走廊示例](../site/examples/story-hexi.html)就是一份 story.json 直接出整段。`shots[].t` 是**到位时刻**（动作在 `t - move` 到 `t` 之间完成）。`compliance.full` 时间段由 `mount` 逐秒自检，不过就拒绝渲染。
 
@@ -113,8 +113,8 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 
 | 字段 | 说明 |
 |---|---|
-| `side` | `red` 红军 `#c0272d` · `enemy` 国民党军 / 马家军 `#5f7182` · `ally` 西路军等 `#7a1430` · `neutral`。**颜色表示「谁的行动」**：猜测的红军去向也用红色（虚线），不换色 |
-| `role` | `primary` 主线 · `reaction` 敌方反应 · `background` 背景 · `residual` 残影 · `callout` 只在弹窗里提 |
+| `side` | 兼容色组 `red`、`enemy`、`ally`、`neutral`。新片按运输方向、货类或环节设置 `color`，同一主体保持同色 |
+| `role` | `primary` 主线 · `reaction` 次要路线 · `background` 背景 · `residual` 残影 · `callout` 只在弹窗里提 |
 | `style` | `march`（默认行进箭头）· `rail`（印刷铁轨，配置有 `panoramas` 时使用线路 `color` 或默认铁锈红）· `ruler`（双向测距虚线 + 公里胶囊，`label.text: "auto"` 自动算里程）· `flow`（发光弧线飞线）· `cut`（分割虚线）· `stitch`（垂直针脚缝合线）· `cordon`（红黑封锁警戒线）· `slash`（发光劈开/锯齿裂谷，配 `jitter`）· `river-glow`（水系发光高亮） |
 | `color` / `bend` | 可选自定义色值与贝塞尔弧度覆盖 |
 | `via` / `coords` | 经停点 id 列表，或直接给坐标数组。二选一 |
@@ -134,7 +134,7 @@ Story 层回答：**讲什么、第几秒讲到哪**。它把长征 14 期里每
 | `residual` | 已走过的残影 |
 | `callout` | 不上地图，只在弹窗里出现 |
 
-**同屏上限**：默认 `primary` ≤ 1、`reaction` ≤ 2、`active` ≤ 2、部队名牌 ≤ 2（可在 `story.limits` 按题材显式覆盖）。超出时运行时报错，不静默裁掉。
+**同屏上限**。默认 `primary` ≤ 1、`reaction` ≤ 2、`active` ≤ 2、主体名牌 ≤ 2。可在 `story.limits` 显式覆盖。超出时运行时报错。
 
 ## markers 坐标动态符号 {#markers}
 

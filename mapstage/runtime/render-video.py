@@ -234,6 +234,7 @@ def main():
                 ("check-rhythm(硬门禁)", ["node", str(REPO / "mapstage" / "runtime" / "check-rhythm.mjs"), str(pack_fs), "--story", str(story_fs), "--allow-warnings"]),
                 ("check-sync(音画地理对位)", ["node", str(REPO / "mapstage" / "runtime" / "check-sync.mjs"), str(pack_fs), "--story", str(story_fs)]),
             ]:
+                cmd_g.extend(["--viewport", f"{args.width}x{args.height}"])
                 r_g = subprocess.run(cmd_g, capture_output=True, text=True, encoding="utf-8", errors="replace")
                 if r_g.returncode != 0:
                     raise RuntimeError(f"起渲硬门禁拦截 [{label}] 未通过，拒绝渲染！\n{r_g.stdout}\n{r_g.stderr}")

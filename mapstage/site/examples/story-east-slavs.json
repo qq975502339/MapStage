@@ -1,4 +1,5 @@
 {
+  "icons": {"camp":"<line x1=\"32\" y1=\"9\" x2=\"32\" y2=\"20\" stroke=\"#181410\" stroke-width=\"2.2\"/><polygon points=\"32,9 46,13 32,17\" fill=\"currentColor\" stroke=\"#181410\" stroke-width=\"1.6\"/><polygon points=\"32,19 56,53 8,53\" fill=\"#e6d6b5\" stroke=\"#181410\" stroke-width=\"2.4\" stroke-linejoin=\"round\"/><polygon points=\"32,19 56,53 32,53\" fill=\"#cdb88d\" stroke=\"#181410\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><path d=\"M32 31 L41 53 H23 Z\" fill=\"#2b2118\" stroke=\"#181410\" stroke-width=\"1.8\"/><line x1=\"8\" y1=\"53\" x2=\"3\" y2=\"56\" stroke=\"#181410\" stroke-width=\"2\"/><line x1=\"56\" y1=\"53\" x2=\"61\" y2=\"56\" stroke=\"#181410\" stroke-width=\"2\"/>"},
   "version": 1,
   "id": "east-slavs-vertical",
   "duration": 30,

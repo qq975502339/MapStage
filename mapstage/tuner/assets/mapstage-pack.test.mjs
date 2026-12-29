@@ -60,7 +60,7 @@ const Pack = require('./mapstage-pack.js');
       'space-engineer': '<svg viewBox="0 0 110 122"><circle cx="55" cy="56" r="24" fill="#fde3c4"/></svg>',
     },
     bubbles: [
-      { id: 'b1', archetype: 'noble', mood: 'smug', accent: '#5a4d94', slot: 'br', tag: '维也纳', t0: 6, t1: 20, text: '加利西亚归**维也纳**！' },
+      { id: 'b1', archetype: 'merchant', mood: 'smug', accent: '#5a4d94', slot: 'br', tag: '货主', t0: 6, t1: 20, text: '这批货改走**铁路**！' },
       { id: 'b2', archetype: 'space-engineer', slot: 'bl', tag: '航天总师', t0: 1, t1: 5, text: '按主题定制的**专属头像**！' },
     ],
   };
@@ -68,7 +68,7 @@ const Pack = require('./mapstage-pack.js');
   assert.equal(Pack.validatePack(sample), true);
   assert.equal(Pack.activeBubblesAt(sample, 5.9).length, 0);
   assert.equal(Pack.activeBubblesAt(sample, 20).length, 1);
-  for (const arch of ['official', 'emperor', 'general', 'noble', 'scholar', 'worker', 'farmer', 'merchant', 'knight', 'narrator']) {
+  for (const arch of ['official', 'emperor', 'general', 'scholar', 'worker', 'farmer', 'merchant', 'narrator']) {
     const svg = Pack.buildAvatarSvg(arch, '#c0272d', 'shock', false);
     assert.ok(svg.includes('viewBox="0 0 110 122"'), arch + ' should use 110x122 high-detail viewBox');
   }
@@ -203,7 +203,7 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
 
   // 节奏告警：素材过短/偏长/占比超限/同素材紧挨/30 秒切换过多
   const longMedia = {
-    version: 1, id: 'long-media', duration: 20, genre: 'ancient',
+    version: 1, id: 'long-media', duration: 16, genre: 'modern',
     media: [
       { id: 'short', kind: 'photo', src: 'a.jpg', t0: 0, t1: 1, layout: 'frame', label: '资料照', credit: 'c', license: 'l' },
       { id: 'long', kind: 'clip', src: 'b', t0: 2, t1: 11, layout: 'frame', frames: 270, label: '资料画面', credit: 'c', license: 'l' },
@@ -212,7 +212,11 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   const longIssues = Pack.rhythmIssues(longMedia);
   assert.ok(longIssues.some(m => m.includes('过短')));
   assert.ok(longIssues.some(m => m.includes('过长')));
-  assert.ok(longIssues.some(m => m.includes('超过古代史建议上限')));
+  assert.ok(longIssues.some(m => m.includes('超过建议上限 60%')));
+  assert.ok(Pack.lintPack({ ...longMedia, genre: 'ancient' }).some(m => m.includes('pack.genre')));
+  for (const genre of ['history','modern','current']) {
+    assert.ok(!Pack.lintPack({ ...longMedia, genre }).some(m => m.includes('pack.genre')));
+  }
 
   const adjacentSame = {
     version: 1, id: 'adjacent', duration: 30,
@@ -968,6 +972,149 @@ assert.throws(() => checkPack({ ...ov, keepInPanorama: 1 }, schema.properties.ov
   assert.equal(MS.cameraAt(s, 5).zoom, 5, '无 opts 时 cameraAt 保持严格向后兼容');
   assert.ok(MS.cameraAt(s, 5, { drift: 0.044, duration: 10 }).zoom > 5.20, '开启 drift 后停稳段应持续缓推');
   assert.equal(MS.cameraAt([{ t: 0, center: [0, 0], zoom: 5, drift: false }], 5, { drift: 0.044 }).zoom, 5, '单镜 drift:false 应可关闭慢漂');
+}
+
+// 15. 版式组件 slot="auto" 自适应地图空区求解 + pos="bottom" 方位不误判为 top
+{
+  const MS = require('./mapstage-story.js');
+  const baseShot = [{ t: 0, center: [0, 0], zoom: 5, pitch: 0, bearing: 0 }];
+  // 中部有一排横贯元素，上下两半各有对称空区 → pos="bottom" 必须选下半空区（y > 380），不得被 'bottom'.includes('t') 误判到顶部
+  const midStory = {
+    duration: 20,
+    shots: baseShot,
+    sites: [
+      { id: 'w', name: '西点', lngLat: [-3, 0] },
+      { id: 'c', name: '中点', lngLat: [0, 0] },
+      { id: 'e', name: '东点', lngLat: [3, 0] },
+    ],
+    beats: [{ t: 0, active: ['w', 'c', 'e'] }],
+  };
+  const autoPack = {
+    version: 1, id: 'ov-auto-test', duration: 20, layout: 'split', splitRatio: 0.62,
+    overlays: [{
+      id: 'ov1', kind: 'verdict', slot: 'auto', pos: 'bottom', t0: 10, t1: 15,
+      kicker: '结论', title: '空区自适应卡片', stat: '100%',
+    }],
+  };
+  assert.deepEqual(Pack.lintPack(autoPack), []);
+  checkPack(autoPack, schema, 'ov-auto-test');
+  const resInset = Pack.resolveOverlayLayout(autoPack.overlays[0], midStory, autoPack, { MS, width: 720, height: 1280, splitRatio: 0.62 });
+  assert.equal(resInset.mode, 'inset', '中部有节点、上下各有空区时应命中地图空区 inset');
+  assert.ok(resInset.rect && resInset.rect.y > 420, 'pos="bottom" 应落在地图下半空区，实得 y=' + (resInset.rect && resInset.rect.y));
+  assert.ok(resInset.rect.widthPct >= 0.70, '下半空区应撑开宽卡，实得 ' + resInset.rect.widthPct);
+
+  // 全图布满活跃元素时自动回落 dock
+  const crowded = [];
+  for (let gx = -8; gx <= 8; gx += 2) {
+    for (let gy = -10; gy <= 10; gy += 2) {
+      crowded.push({ id: `k_${gx}_${gy}`, lngLat: [gx, gy], t0: 0, t1: 20 });
+    }
+  }
+  const resDock = Pack.resolveOverlayLayout(autoPack.overlays[0], { duration: 20, shots: baseShot, markers: crowded }, autoPack, { MS, width: 720, height: 1280, splitRatio: 0.62 });
+  assert.equal(resDock.mode, 'dock', '地图无空区时 slot="auto" 应自动回落 dock');
+}
+
+// 16. 主持人稳态不动 + dock 实拍/图表双向自适应幕布（computeDockTop / maxSplitMapRatio / dockTopAt）
+{
+  const MS = require('./mapstage-story.js');
+  const baseShot = [{ t: 0, center: [0, 0], zoom: 5, pitch: 0, bearing: 0 }];
+  const basePack = {
+    version: 1, id: 'dock-curtain-test', duration: 20, layout: 'split', splitRatio: 0.62,
+    media: [{
+      id: 'm-dock', kind: 'clip', src: 'clips/a/', frames: 120, fps: 30,
+      t0: 5, t1: 11, layout: 'dock', label: '资料画面', credit: 'c', license: 'l',
+      dockReason: 'climax',
+    }],
+    overlays: [{
+      id: 'ov-dock', kind: 'verdict', slot: 'dock', t0: 12, t1: 16,
+      title: '紧凑底卡', dockReason: 'crowded-map',
+    }],
+  };
+  assert.deepEqual(Pack.lintPack(basePack), []);
+  checkPack(basePack, schema, 'dock-curtain-test');
+
+  // (a) 地图活跃元素全在上半（lat=+5），下半空旷 → 高潮 dock 应自动往上扩（topRatio < 0.62，封顶 >= 0.46）
+  const topOnlyStory = {
+    duration: 20, shots: baseShot,
+    sites: [{ id: 'n', name: '北点', lngLat: [0, 5] }],
+    beats: [{ t: 0, active: ['n'] }],
+  };
+  const upRes = Pack.computeDockTop(basePack.media[0], topOnlyStory, basePack, { MS, width: 720, height: 1280, splitRatio: 0.62 });
+  assert.equal(upRes.direction, 'up', '地图下半空旷时 dock 应自动上扩吃掉空白');
+  assert.ok(upRes.topRatio >= 0.46 && upRes.topRatio < 0.56, '上扩应落在 [0.46, 0.56)，实得 ' + upRes.topRatio);
+
+  // (b) 显式 adaptiveDock: false 锁定标准 62/38
+  const fixedRes = Pack.computeDockTop({ ...basePack.media[0], adaptiveDock: false }, topOnlyStory, basePack, { MS, width: 720, height: 1280, splitRatio: 0.62 });
+  assert.equal(fixedRes.direction, 'fixed');
+  assert.equal(fixedRes.topRatio, 0.62);
+
+  // (c) 地图下半满（lat=-11 贴近 62% 线）+ 紧凑 dock 图表 → 应自动下退多露地图（direction='down', topRatio > 0.62, <= 0.72）
+  const botFullStory = {
+    duration: 20, shots: baseShot,
+    sites: [{ id: 's', name: '南点', lngLat: [0, -11] }],
+    beats: [{ t: 0, active: ['s'] }],
+  };
+  const downRes = Pack.computeDockTop(basePack.overlays[0], botFullStory, basePack, { MS, width: 720, height: 1280, splitRatio: 0.62 });
+  assert.equal(downRes.direction, 'down', '地图下半满且为紧凑 dock 图表时应适度下退多露地图');
+  assert.ok(downRes.topRatio > 0.62 && downRes.topRatio <= 0.72, '下退应落在 (0.62, 0.72]，实得 ' + downRes.topRatio);
+  const maxMap = Pack.maxSplitMapRatio(basePack, botFullStory, { MS, width: 720, height: 1280, splitRatio: 0.62 });
+  assert.ok(maxMap > 0.62 && maxMap <= 0.72, 'maxSplitMapRatio 应反映下退所需底图最大高度');
+
+  // (d) dockTopAt 纯 t 确定性：主持人时段严格等于 0.62 不动，进入/退出 dock 时平滑过渡，段内绝对稳态
+  const plans = [{ t0: 5, t1: 11, topRatio: 0.48 }];
+  assert.equal(Pack.dockTopAt(basePack, 2.0, plans, 0.62), 0.62, '主持人时段底栏绝不动');
+  assert.equal(Pack.dockTopAt(basePack, 15.0, plans, 0.62), 0.62, '退出 dock 后主持人时段严格回归 0.62');
+  const midEnter = Pack.dockTopAt(basePack, 5.18, plans, 0.62);
+  assert.ok(midEnter > 0.48 && midEnter < 0.62, '进入 dock 过程应平滑上推，实得 ' + midEnter);
+  assert.equal(Pack.dockTopAt(basePack, 8.0, plans, 0.62), 0.48, 'dock 段内保持绝对稳态 0.48');
+  const midExit = Pack.dockTopAt(basePack, 10.82, plans, 0.62);
+  assert.ok(midExit > 0.48 && midExit < 0.62, '退出 dock 过程应平滑退回，实得 ' + midExit);
+
+  // (e) computeInsetRect：末尾 <=0.65s 跨入下一镜头快速飞入段时，不被短暂甩尾误杀整片下半大空区
+  const tailShotStory = {
+    duration: 20,
+    shots: [
+      { t: 0, center: [0, 0], zoom: 5, pitch: 0, bearing: 0 },
+      { t: 10.2, center: [0, 5], zoom: 8, pitch: 0, bearing: 0, move: 0.8 }, // 9.4s 起飞猛推，把 lat=2 甩向下方
+    ],
+    sites: [{ id: 'mid', name: '中点', lngLat: [0, 2] }],
+    beats: [{ t: 0, active: ['mid'] }],
+  };
+  const tailRect = Pack.computeInsetRect(
+    { id: 'm-tail', kind: 'clip', t0: 6.0, t1: 9.8, layout: 'inset' },
+    tailShotStory, basePack, { MS, width: 720, height: 1280, splitRatio: 0.62 },
+  );
+  assert.ok(tailRect && tailRect.y >= 340 && (tailRect.y + tailRect.h) >= 700 && tailRect.widthPct >= 0.60,
+    '不被最后 0.4s 下一镜头甩尾误杀，应稳稳落在下半大空区并撑大，实得 ' + JSON.stringify(tailRect));
+}
+
+// 17. productionGates：僵死载具（被 traffic=0 停运）+ 片尾最后 8 秒防干晾硬门禁
+{
+  const deadTailStory = {
+    version: 1, duration: 40, look: { basemap: 'editorial' },
+    biomes: [{ id: 'b1', t0: 0, t1: 40, bounds: [100, 20, 125, 35], items: [] }],
+    routes: [{ id: 'r-halted', draw: [1, 10], hold: 40, traffic: [[20, 1], [21, 0]], coords: [[110, 25], [120, 30]] }],
+    actors: [{ id: 'a-frozen', route: 'r-halted', t0: 32, t1: 40, motion: { fromFrac: 0.1, toFrac: 0.9 } }],
+    flows: [], geoNotes: [], markers: [],
+    beats: [{ t: 0, active: [] }, { t: 32, active: [] }],
+    shots: [{ t: 0, center: [115, 28], zoom: 5 }],
+  };
+  const deadTailPack = {
+    version: 1, id: 'dead-tail', duration: 40, layout: 'split',
+    overlays: [{ id: 'v1', kind: 'verdict', slot: 'auto', t0: 36, t1: 39.8, title: '结论' }],
+    media: [{ id: 'c1', kind: 'clip', t0: 12, t1: 18, layout: 'inset', frames: 200, fps: 30 }],
+  };
+  const errs = Pack.productionGates(deadTailPack, deadTailStory);
+  assert.ok(errs.some(e => e.includes('被 traffic 停运，载具完全僵死不动')), '必须拦截被 traffic=0 冻死的载具: ' + JSON.stringify(errs));
+  assert.ok(errs.some(e => e.includes('片尾最后 8 秒缺乏真实前景运动')), '必须拦截片尾 8 秒缺乏真实前景运动: ' + JSON.stringify(errs));
+
+  // 给尾段补上未停运的活跃路线与载具后，两条错误均应消除
+  const liveTailStory = JSON.parse(JSON.stringify(deadTailStory));
+  liveTailStory.routes.push({ id: 'r-live', draw: [32.5, 36.5], hold: 40, coords: [[112, 26], [121, 30]] });
+  liveTailStory.actors = [{ id: 'a-live', route: 'r-live', t0: 32.5, t1: 39.8, motion: { fromFrac: 0.05, toFrac: 0.95 } }];
+  const errsLive = Pack.productionGates(deadTailPack, liveTailStory);
+  assert.ok(!errsLive.some(e => e.includes('载具完全僵死不动')), '活跃载具不应误报: ' + JSON.stringify(errsLive));
+  assert.ok(!errsLive.some(e => e.includes('片尾最后 8 秒缺乏真实前景运动')), '有真实前景运动时尾段应放行: ' + JSON.stringify(errsLive));
 }
 
 console.log('mapstage-pack.test ok');

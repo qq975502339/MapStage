@@ -43,6 +43,8 @@ def check_pixels(size_str: str):
         raise ValueError(f"size must be explicit WxH (e.g. 1536x1536), got {size_str!r}")
     w, h = int(parts[0]), int(parts[1])
     px = w * h
+    if min(w, h) < 1:
+        raise ValueError("Image dimensions must be positive")
     if px > MAX_PIXELS:
         raise ValueError(f"BLOCKED: {w}x{h} = {px:,} px exceeds strict limit {MAX_PIXELS:,} px!")
     return w, h, px
@@ -56,7 +58,7 @@ def load_budget(budget_path: Path):
 
 def save_budget(budget_path: Path, data: dict):
     budget_path.parent.mkdir(parents=True, exist_ok=True)
-    budget_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    budget_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def img_to_data_uri(path: Path) -> str:
@@ -69,6 +71,8 @@ def img_to_data_uri(path: Path) -> str:
 def call_seedream(prompt: str, size: str, out_path: Path, budget_path: Path,
                   max_budget_cny: float = 1.00, ref_image: Path = None, model: str = None):
     w, h, px = check_pixels(size)
+    if not 0 <= max_budget_cny <= 1.0:
+        raise ValueError("Budget must be within 0–1 CNY")
     est_cost = PRICE_OUT_CNY + (PRICE_REF_CNY if ref_image else 0.0)
     budget = load_budget(budget_path)
     if budget["spent_cny"] + est_cost > max_budget_cny + 1e-6:
@@ -137,6 +141,7 @@ def call_seedream(prompt: str, size: str, out_path: Path, budget_path: Path,
         "est_cny": est_cost,
     })
     save_budget(budget_path, budget)
+    check_pixels(f"{im.width}x{im.height}")
     print(f"[seedream] Budget used: {budget['spent_cny']:.2f} / {max_budget_cny:.2f} CNY")
     return out_path
 
@@ -289,7 +294,13 @@ def soft_matte_cell(cell_im: Image.Image, mode: str = "parchment") -> Image.Imag
 
 def slice_grid(sheet_path: Path, out_dir: Path, names: list, rows: int = 3, cols: int = 3,
                modes: dict = None, inset_pct: float = 0.03):
-    im = Image.open(sheet_path).convert("RGB")
+    if rows < 1 or cols < 1 or not 0 < len(names) <= rows * cols:
+        raise ValueError("Invalid grid dimensions or slice count")
+    if len(set(names)) != len(names) or any(not n or Path(n).name != n for n in names):
+        raise ValueError("Slice names must be unique file stems")
+    with Image.open(sheet_path) as sheet:
+        check_pixels(f"{sheet.width}x{sheet.height}")
+        im = sheet.convert("RGB")
     W, H = im.size
     cw, ch = W / cols, H / rows
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -316,7 +327,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--name", required=True, help="sheet stem name")
-    ap.add_argument("--prompt", required=True)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prompt")
+    mode.add_argument("--reviewed-sheet", action="store_true",
+                      help="Slice the existing high-resolution sheet after visual review. No API call.")
     ap.add_argument("--size", default="1536x1536", help="WxH with W*H <= 2,610,000")
     ap.add_argument("--ref", default=None, help="optional style reference image path")
     ap.add_argument("--max-budget-cny", type=float, default=1.00)
@@ -326,22 +340,19 @@ def main():
     ap.add_argument("--clean-names", default="", help="comma-separated names using crisp mode")
     args = ap.parse_args()
 
-    repo_root = Path(__file__).resolve().parents[3]
-    load_env_local(repo_root)
     out_dir = Path(args.out_dir)
     sheet_path = out_dir / f"{args.name}_sheet.png"
-    budget_path = out_dir / "seedream_budget.json"
-    ref_path = Path(args.ref) if args.ref else None
-
-    call_seedream(
-        prompt=args.prompt,
-        size=args.size,
-        out_path=sheet_path,
-        budget_path=budget_path,
-        max_budget_cny=args.max_budget_cny,
-        ref_image=ref_path,
-    )
-    if args.slice_names:
+    if args.reviewed_sheet != bool(args.slice_names):
+        ap.error("Generate without --slice-names, inspect the full sheet, then use --reviewed-sheet --slice-names ...")
+    if not args.reviewed_sheet:
+        load_env_local(Path(__file__).resolve().parents[3])
+        call_seedream(
+            prompt=args.prompt, size=args.size, out_path=sheet_path,
+            budget_path=out_dir / "seedream_budget.json",
+            max_budget_cny=args.max_budget_cny,
+            ref_image=Path(args.ref) if args.ref else None,
+        )
+    else:
         names = [s.strip() for s in args.slice_names.split(",") if s.strip()]
         clean_set = {s.strip() for s in args.clean_names.split(",") if s.strip()}
         modes = {n: ("clean" if n in clean_set else "parchment") for n in names}
