@@ -323,14 +323,24 @@ for (const cap of (pk.captions || [])) {
     }
   }
 
-  // 跟拍镜头本身聚焦在移动载具身上，不按静止全线 bbox 占比误报
+  // 跟拍镜头或正在做「先立国界轮廓 → 推近产区」大幅推镜（zoom 跨度 >= 0.6）的过渡段，不按中点静止 bbox 误报
   if (curShot && curShot.follow && (curShot.tracking == null || curShot.tracking >= 0.4)) continue;
+  const c0 = MS.cameraAt(cameraPath(H), cap.t0, { duration: st.duration, drift: 0 });
+  const c1 = MS.cameraAt(cameraPath(H), cap.t1, { duration: st.duration, drift: 0 });
+  if (c0 && c1 && (c1.zoom - c0.zoom) >= 0.6) continue;
   if (cam.zoom >= 6.5) continue;
 
   const b = beatAt(tMid);
   const fgPts = [];
   for (const id of [...(b.active || []), ...(b.context || [])]) {
     if (siteMap[id] && Array.isArray(siteMap[id].lngLat)) fgPts.push(siteMap[id].lngLat);
+  }
+  for (const reg of (st.regions || [])) {
+    if (!reg || !Array.isArray(reg.states)) continue;
+    const on = reg.states.some(s => s && tMid >= s.t0 && tMid <= s.t1 && (s.opacity == null || s.opacity > 0.05));
+    if (!on) continue;
+    const ring = Array.isArray(reg.coords) ? reg.coords : (reg.geojson?.geometry?.coordinates?.[0] || []);
+    for (const c of ring) if (Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0])) fgPts.push(c);
   }
   const activeRouteIds = new Set();
   for (const r of (st.routes || [])) {

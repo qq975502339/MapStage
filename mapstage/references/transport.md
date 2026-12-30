@@ -117,7 +117,7 @@ W.startWatercolorPanorama(H, 10, sheet, project, {land, pieces, transfers, tour,
 ## 构图、术语与音效
 
 - shots 可用 `corridors: ["in","out"]` 合并多条路线的转折点，配合可选 fit 地点数组取景。把所有路线顶点和地点放在一起，任意两点相距不得超过 3000 km。跨日期变更线按短弧计算。联合取景超限时，编排器在能确定一条覆盖整段的主线时改为跟拍。多主线要指定 follow，有额外 fit 地点或双主体要求时拆成区域接力。手写 story 超限会报错。地图可见时有效 zoom ≥ 2.50，联合检查用 `--viewport 720x1280 --fps 24`，尺寸和帧率替换为实际输出值。geoNotes 使用 near 就近排布。实际字体宽度可能与估算不同，核对引导线和前景。
-- `pack.terms` 为最长 18 字的专名列表。保留原句和强调色。主讲人持续出镜可用 `pip.pin: "tl"` 或 `"tr"`，检查与标题、航线和 inset 位置。实拍可选 `treatment: "paper"` 和归一化 `focusPoint: [0.5,0.4]`。禁止对 doc 或带荧光笔的材料使用。
+- `pack.terms` 为最长 18 字的专名列表。保留原句和强调色。常规 62/38 竖屏成片默认保留底部主持人（不开 `pip.pin`）；仅明确需要全屏地图 + 固定顶角圆窗时才用 `pip.pin: "tl"` 或 `"tr"`，检查与标题、航线和 inset 位置。实拍可选 `treatment: "paper"` 和归一化 `focusPoint: [0.5,0.4]`。禁止对 doc 或带荧光笔的材料使用。
 - `pack.soundscape` 为时间窗数组，单项如 `{"kind":"engine","t0":0,"t1":3,"gain":0.12,"pan":[-0.7,0]}`。kind 可用 surf、engine、hoist、jet、turbine、latch 或 wav。wav 限 pack 目录内的相对 src，必填 license。gain 最高 0.4，人声时再衰减。build-audio.py 按片内绝对时间混音，--no-sfx 同时禁用。本地试听测试无需合成语音。
 
 ## 新片证据门禁
