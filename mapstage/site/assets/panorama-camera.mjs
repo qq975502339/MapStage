@@ -8,6 +8,20 @@ export function matchDistance(frame, zoom, lat, scale) {
   return (frame.h / 2) / (Math.tan(frame.fovY * Math.PI / 360) * mapPixelsPerUnit(zoom, lat, scale));
 }
 
+// groundPrint feathers the outer 12% of its bitmap. Keep that band outside
+// all four viewport corners, then ease in over another 2% of the page.
+export function shoreCoverage(bounds, points) {
+  const {x0,x1,z0,z1}=bounds;
+  if (!(x1>x0&&z1>z0)||points.length!==4) return 0;
+  let margin=Infinity;
+  for(const [x,z] of points) {
+    if(!Number.isFinite(x)||!Number.isFinite(z))return 0;
+    margin=Math.min(margin,(x-x0)/(x1-x0),(x1-x)/(x1-x0),(z-z0)/(z1-z0),(z1-z)/(z1-z0));
+  }
+  const k=Math.max(0,Math.min(1,(margin-.12)/.02));
+  return k*k*(3-2*k);
+}
+
 export function transitionAt(t, view, duration) {
   if (!view || !view.fade) return { time: t, mix: 0 };
   const span = view.duration - 2 * view.fade;

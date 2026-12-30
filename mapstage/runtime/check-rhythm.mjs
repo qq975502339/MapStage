@@ -15,11 +15,16 @@ const args = process.argv.slice(2);
 const allowWarnings = args.includes('--allow-warnings');
 let storyFile = '';
 let file = '';
-const usage = '用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--viewport 720x1280] [--allow-warnings]';
-let viewport = [720,1280];
+const usage = '用法: node mapstage/runtime/check-rhythm.mjs <pack.json> [--story <story.json>] [--viewport 720x1280] [--fps 24] [--require-evidence] [--allow-warnings]';
+let viewport = [720,1280], fps;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (a === '--allow-warnings') continue;
+  if (a === '--allow-warnings' || a === '--require-evidence') continue;
+  if (a === '--fps') {
+    fps=Number(args[++i]);
+    if (!Number.isFinite(fps)||fps<=0) { console.error(usage); process.exit(2); }
+    continue;
+  }
   if (a === '--viewport') {
     if (!/^[1-9]\d*x[1-9]\d*$/.test(args[++i])) { console.error(usage); process.exit(2); }
     viewport = args[i].split('x').map(Number);
@@ -76,7 +81,9 @@ if (storyFile) {
 }
 
 const errors = [
-  ...(story ? directionIssues(story, pack, ...viewport) : []),
+  ...(args.includes('--require-evidence') && !story?.evidence?.claims?.length ?
+    ['需要非空的 story.evidence.claims 和配套来源'] : []),
+  ...(story ? directionIssues(story, pack, ...viewport, fps) : []),
   ...(story ? require('../tuner/assets/mapstage-story.js').transportIssues(story) : []),
   ...Pack.lintPack(pack),
   ...(story && typeof Pack.productionGates === 'function' ? Pack.productionGates(pack, story) : []),

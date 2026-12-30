@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import MS from './mapstage-story.js';
 import Pack from './mapstage-pack.js';
 import { directionIssues } from '../../runtime/lib/direction.mjs';
+import { framingIssues } from '../../runtime/lib/framing.mjs';
+import { shoreCoverage } from '../../site/assets/panorama-camera.mjs';
 import { planTransport } from '../../runtime/plan-transport.mjs';
 import { movement, liftAt, tourPose, shoreline } from '../../site/assets/watercolor-motion.mjs';
 
@@ -43,8 +45,60 @@ const angles = [1,3,1,3].map((zoom,i)=>({zoom,t:i*2,center:[44,3],move:1}));
 assert.match(directionIssues({...anchored.story,shots:angles},anchored.pack).join(),/反复/);
 const single = planTransport({...base,journeys:[{...base.journeys[0],mode:'air',coords:[[-110,30],[2,52]]}],
   direction:[{...window8,actor:'east-load'}]});
-assert.ok(single.story.shots[0].zoom<2);
+assert.ok(single.story.shots.every(s=>s.follow==='east-load'&&s.tracking===1&&s.lead>0));
+assert.deepEqual(directionIssues(single.story,single.pack),[]);
+assert.ok(single.story.shots.every(s=>s.zoom-.45>=3 && s.zoom-.45<=4.2));
 assert.ok(single.story.actors[0].size>150);
+// The engine checks the full geography. A short pair of unrelated routes may be continents apart.
+const route=(id,a,b)=>({id,coords:[[a,0],[b,0]],curve:'none'});
+const shot={t:0,corridors:['a','b']};
+const region={duration:8,shots:[shot],routes:[route('a',179,180),route('b',-180,-179)]};
+assert.deepEqual(MS.transportIssues(region),[]);
+assert.ok(MS.directedShots(region,{w:720,h:1280})[0].zoom>4);
+const threshold=3000/6371.0088*180/Math.PI;
+const spread=x=>({...region,routes:[route('a',0,.5),route('b',x-.5,x)]});
+assert.deepEqual(MS.transportIssues(spread(threshold)),[]);
+assert.match(MS.transportIssues(spread(threshold+.01)).join(),/3000/);
+assert.throws(()=>MS.directedShots(spread(50),{w:720,h:1280}),/3000/);
+assert.match(MS.transportIssues({...region,sites:[{id:'away',lngLat:[0,0]}],
+  shots:[{...shot,fit:['away']}]}).join(),/3000/);
+assert.match(MS.transportIssues({...region,routes:[route('a',0,1),
+  {id:'b',coords:[[1,0],[32,10],[0,1]]}]}).join(),/3000/);
+const input={story:{...base.story,shots:[{t:0,corridors:['east','west']}]},pack:base.pack,
+  journeys:[{...base.journeys[0],coords:[[-58,10],[0,20]],mode:'air'},
+    {...base.journeys[1],coords:[[1,23],[0,20]],mode:'air'}]};
+const fallback=planTransport(input);
+assert.equal(fallback.story.shots[0].follow,'east-load');
+assert.equal(fallback.story.shots[0].corridors,undefined);
+assert.equal(fallback.story.shots[0].tracking,1);
+assert.ok(fallback.story.shots[0].lead>0);
+assert.deepEqual(framingIssues(fallback.story,fallback.pack,720,1280),[]);
+assert.throws(()=>planTransport({...input,journeys:input.journeys.map(j=>({...j,role:'primary'}))}),/接力/);
+const regional=planTransport({...input,journeys:base.journeys});
+assert.deepEqual(regional.story.shots[0].corridors,['east','west']);
+
+// No caption midpoint here. The 8ms wide cut must still fail at 24 fps.
+const cam=(t,zoom)=>({t,zoom,center:[17,2],cut:true,drift:false});
+const flash={duration:3,shots:[cam(0,4),{...cam(1.011,2.8),allowGlobal:true},cam(1.019,4)]};
+const scan=(story,pk={})=>framingIssues(story,{...pack,...pk,duration:3},720,1280,24);
+assert.equal(scan(flash)[0].effZ,2.35);
+assert.equal(scan({duration:3,shots:[cam(0,2.95)]}).length,0);
+assert.equal(scan({duration:3,shots:[{...cam(0,3),push:-1}]}).length,1);
+assert.deepEqual(scan(flash,{media:[{layout:'full',t0:1,t1:1.1}]}),[]);
+// The renderer bridges a gap of up to 150 ms between consecutive full clips.
+assert.deepEqual(scan(flash,{media:[{layout:'full',t0:0,t1:1},{layout:'full',t0:1.1,t1:2}]}),[]);
+assert.equal(scan(flash,{media:[{layout:'full',t0:0,t1:1},{layout:'full',t0:1.2,t1:2}]}).length,1);
+assert.equal(scan({...flash,panoramas:[{t0:1,t1:2,fade:.3}]}).length,1);
+assert.equal(scan({...flash,panoramas:[{t0:0,t1:1.011,fade:0}]}).length,1);
+assert.deepEqual(scan({...flash,panoramas:[{t0:.5,t1:2,fade:.3}]}),[]);
+assert.equal(scan({duration:3,shots:[cam(0,3)]},{fullZoomDelta:0,splitZoomDelta:-.7,
+  media:[{layout:'dock',t0:1,t1:1.2}]}).length,1);
+const sheet={x0:-10,x1:10,z0:-10,z1:10};
+const corners=[[-6,-6],[6,-6],[6,6],[-6,6]];
+assert.equal(shoreCoverage(sheet,corners),1);
+assert.equal(shoreCoverage(sheet,[[9,0],...corners.slice(1)]),0);
+assert.equal(shoreCoverage(sheet,[[0,NaN],...corners.slice(1)]),0);
+assert.ok(Math.abs(shoreCoverage(sheet,[[7.4,0],...corners.slice(1)])-.5)<1e-8);
 const bm = { upright:true, bounds:[-1,-1,1,1],minZoom:5,maxZoom:10 };
 const it = {kind:'sprite',r:.1,aspect:2};
 const box = (y,zoom=8,pitch=40)=>MS.uprightBox(bm,it,{x:360,y},{zoom,pitch},720,1280);

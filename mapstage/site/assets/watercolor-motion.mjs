@@ -51,6 +51,54 @@ export function movement(keys) {
   };
 }
 
+// The carrier origin, deck socket and crane rail use the same ground coordinates.
+// Sample at absolute times so backwards seeking cannot duplicate a payload.
+export function carrierSocket(p) {
+  const path = p.path && movement(p.path);
+  const socket = p.socket ?? ({ship:[.9,1.44,.36], truck:[-.36,.53,0], platform:[0,.22,0]})[p.kind];
+  if (!point(socket,3) || ![p.t0??0,p.t1??6,p.scale??1].every(Number.isFinite) ||
+      (p.t0??0)>=(p.t1??6) || (p.scale??1)<=0) throw Error('Invalid deck socket');
+  return t => {
+    const v = path?.(Math.max(0,Math.min(t,p.t1??6)-(p.t0??0)));
+    const yaw = (p.yaw??0)+(v?.yaw??0), c=Math.cos(yaw), s=Math.sin(yaw);
+    const [x,y,z] = socket.map(a=>a*(p.scale??1));
+    return { x:(p.x??0)+(v?.x??0)+c*x+s*z, y:(p.y??0)+y,
+      z:(p.z??0)+(v?.z??0)+c*z-s*x, yaw };
+  };
+}
+
+export function transferTrack(plan, spec) {
+  const {from,to,t0,t1,clearance=2.68} = spec;
+  const a = plan.find(p=>p.id===from), b = plan.find(p=>p.id===to);
+  if (!a || !b || !from || !to || from===to || ![t0,t1,clearance].every(Number.isFinite) ||
+      t0<0 || t1<=t0 || a.parent || b.parent || a.scale!==undefined && a.scale!==1 ||
+      b.scale!==undefined && b.scale!==1) throw Error('Invalid transfer carriers or window');
+  const start = carrierSocket(a), end = carrierSocket(b), pick=start(t0), drop=end(t1);
+  const span=Math.hypot(drop.x-pick.x,drop.z-pick.z);
+  if (!(span>=1 && span<=9 && clearance>=Math.max(pick.y,drop.y)+.2 && clearance<=3.1))
+    throw Error('Invalid crane clearance or span');
+  // Around contact, both endpoints must wait for the spreader to clear.
+  for (const [p,pose,t] of [[a,start,t0],[b,end,t1]]) {
+    const expected = pose(t), margin = Math.min(.25,(t1-t0)/8);
+    for (const sec of [t-margin,t+margin,...(p.path||[]).map(k=>k[0]+(p.t0??0))]) {
+      if (Math.abs(sec-t)>margin+1e-6) continue;
+      const now=pose(sec);
+      if (Math.hypot(now.x-expected.x,now.z-expected.z,now.yaw-expected.yaw)>.001)
+        throw Error('Moving carrier at handoff '+p.id);
+    }
+  }
+  const yawDelta=Math.atan2(Math.sin(drop.yaw-pick.yaw),Math.cos(drop.yaw-pick.yaw));
+  return {pick,drop,span,at(t) {
+    const u=(t-t0)/(t1-t0), k=smooth((u-.28)/.44);
+    const rail = {x:mix(pick.x,drop.x,k),z:mix(pick.z,drop.z,k),yaw:pick.yaw+k*yawDelta};
+    const y = u<.5 ? mix(pick.y,clearance,smooth(u/.28)) : mix(clearance,drop.y,smooth((u-.72)/.28));
+    const owner = u<0 ? from : u>1 ? to : 'hoist';
+    const cargo = u<0 ? start(t) : u>1 ? end(t) : {...rail,y};
+    const raised = smooth(Math.max(-u,u-1)*5);
+    return {owner,cargo,hook:{...rail,y:mix(y+.68,clearance+.68,raised)}};
+  }};
+}
+
 export function liftAt(u, from=-2, to=2, clearance=2.7) {
   return { x:mix(from,to,smooth((u-.28)/.44)), y:clearance*(smooth(u/.28)-smooth((u-.72)/.28)) };
 }

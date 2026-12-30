@@ -860,6 +860,9 @@ def main():
                 "spark": sfx_spark(), "alert": sfx_alert(),
                 "whoosh": sfx_whoosh(), "tick": sfx_tick(), "impact": sfx_impact(),
             }
+            if pack.get("soundscape"):
+                from scene_audio import mix_scene_audio
+                mix_scene_audio(mix, pack["soundscape"], smooth_speech, SR, Path(args.pack).resolve().parent)
             sfx_cues = collect_auto_sfx(pack, story)
             for t_cue, kind, note in sfx_cues:
                 mix_into(mix, bank[kind], t_cue, gain=0.52 if kind == "impact" else 0.45)

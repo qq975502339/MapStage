@@ -33,7 +33,7 @@
 ```
 
 - 给出已核对的 `via` 或 `coords`。运输方式有 `sea`、`air`、`road`、`haul`、`pipe`。海运默认油轮，其他货种指定匹配的 `icon` 并在 `story.icons` 登记。海运、管道和陆路要提供真实转折点。跨日期变更线使用相邻经度的短路径。编排工具不会自动查证地理、物料或因果。
-- `journeys[].shot` 可省略。启用后在起点时间按路线取景，`tracking` 控制跟随比例。不要再写同一时刻的手动机位。可手写 `shots[].follow` 指向 actor ID，`orbit` 为停留期转角，`drift: false` 固定机位。远洋全图优先保证两端能被读到。
+- `journeys[].shot` 可省略。启用后在起点时间按路线取景，`tracking` 控制跟随比例。不要再写同一时刻的手动机位。可手写 `shots[].follow` 指向 actor ID，`orbit` 为停留期转角，`drift: false` 固定机位。远洋分段交代起讫点，航程用中景跟拍，不拉远容纳整条航线。
 - `routes[].traffic` 是按时间严格递增的 `[秒,速度系数]` 数组。系数 0–1，线性过渡，首键之前从片头速度 1 开始插值。匀速段末尾补一个 1 再减速。暂停时间不计里程，恢复后继续前进。需要抵达时预留足够时间。固定关口的 `queue` 按 `spawnGap`、`gapFrac`、`brakeAt` 依次刹停，放行另编出发段。
 - `contextOpacity` 控制路线画完后的背景浓度，`fade: [开始,结束]` 控制淡出，`head: false` 避免箭头与载具重影。关键旧线设 `protect: true` 留出空区。直立轴测件用 `isoFlip` 和素材实际的 `naturalAngle`。地面卡车不画海浪，停驶后收尾迹。
 - 严格开启 `mediaPolicy.noFrameOverMap`。编排输入可用 `media[].layout: "auto"` 请求优先求解 inset，空间不足才回落 dock。最终 pack 只写实际布局。空区求解对整段采样，避开航线线段、载具、注释、主讲人。移镜太快要按帧复查。实拍全屏留给能独立讲述的短段，回图时找回同一地标。
@@ -97,6 +97,38 @@ startWatercolorPanorama(H, 8, ground, project, {
 - 财报、公告、研报使用 `kind: "doc"`，附来源、日期、授权和可读裁图。高亮矩形为原图上的 `[x,y,w,h]`，可用归一化坐标或带 `imgSize` 的原图像素。每条高亮时间必须在素材窗内。长表先裁至对应行并保留表头和单位。不要使用仿造原文作证据。
 - `biomes[].minZoom / maxZoom` 分离远近景，`contactShadow: true` 增加接地感。3D 复用 `watercolor-3d.mjs` 的 `createIndustrialYard(H).place(kind, {x, z, yaw, bays, scale})`，可选 fab、data、logistics、energy、mine、port，均为可组合厂房。具体设备和地貌须另配。用 `paintWaterWash` 画水面，用 `setHoistHeight` 保持吊索连接。保持 `startWatercolorPanorama` 默认相机绑定，按真实中心、投影比例和视角对位。用相邻帧检查材质及海岸，不能只检查起止时间。
 - 优先复用常驻素材。缺件时只用 `runtime/sourcing/seedream_atlas.py`，带 `--ref mapstage/tuner/assets/sprites-25d/style-ref.jpg`、`--name`、`--out-dir`、`--prompt`。同一项目共用账本，单张 ≤2,610,000 像素，合计 ≤¥1.00。先看完整原图，核对机械结构、方向、年代、边缘。确认后沿用目录、名称和行列，改传 `--reviewed-sheet --slice-names …` 离线切片。复核透明 PNG 和索引尺寸。
+
+## 近景、交接与工业原理
+
+- 对有立面且具备透明边缘的物件，使用 `biomes[].upright: true`、`depthWash: true` 及接触阴影。近远景随俯角和屏幕深度改变清晰度及对比度。以底部接地点排序。进入近景换有体积的几何模型，避免用竖片冒充建筑侧面。
+- 同一组 GeoJSON 面和投影同时传入 `printShore` 与 `startWatercolorPanorama`。投影需要带逆变换和比例。以本地小区域为单位，`sharedShore` 默认关闭。开启后，进入和退出叠化时 zoom ≥ 9，视口四角均应落在距各纸边至少 14% 的区域。镜头在场景开始前 0.65 秒渐入底纸，结束后 0.65 秒内清除，预留足够的稳定镜头。道路是经纬度点列，宽度按纸面单位。宿主按当前相机抽查五个位置，偏差超过 2 CSS 像素中止。宿主启用纸面时和 editorial 底图都能使用共享岸线。用截图核对水、陆明度，单一合成片段通过不能证明实地岸线资料准确。
+- 以下调用在场景模块中执行。H 是水彩底座，W 是 watercolor-3d.mjs，tour 是本地镜头。land、project、roads 与 pieces 使用已核对的数据。每个接驳点使用独立 ID。
+
+```js
+const sheet = W.printShore(H, {land, project, roads})
+const transfers = [{from:'feeder', to:'carrier', t0:3, t1:7, clearance:2.68}]
+W.startWatercolorPanorama(H, 10, sheet, project, {land, pieces, transfers, tour, sharedShore:true})
+```
+
+- `truck / ship / platform` 的 `socket` 是局部 [x,y,z] 货位，默认车板、船上第二层或平台中心。使用原始比例和场景根坐标。一次交接占用双方各一个货位，当前每个货位只允许一次交接。交接点前后留出至少 0.25 秒静止段。起重机默认在起点侧，卸船设 `base:'to'`。横移跨度 1–9，净空比两端高至少 0.2 且 ≤ 3.1。检查支脚在陆上，逐次确认吊臂不会穿楼、穿船。路径和基点检测不覆盖任意模型网格碰撞。
+- `processes` 与 `pieces` 并列。每项提供 `mode, path, t0, t1, rate, radius, count`。path 为按行进顺序排列的三维纸面坐标。rate 为每秒走完整条路径的次数，stops 为绝对场景秒区间。beam 在转折处按入射与出射方向确定镜面；pipe 带透明管壁；belt 和 sort 用滚筒，沿左右方向铺设，在倒数第二个点通过 reject 三维终点分流；lift 和 assemble 单次到达，可用 hold 保留终态。属于原理示意，不能凭示意推导真实速度、分选良率或设备设计。
+- `plan-transport.mjs` 的完全停运事件可用 `stages` 代替 targets。逐级填写 route、stock、demand、可选 travel。以每片内秒消耗量和库存计算耗尽时间，再累加运输延迟。恢复沿用相同延迟。只对消耗恒定、完全中断的串联推演有效，不能当作现实中断时长预报。
+
+## 构图、术语与音效
+
+- shots 可用 `corridors: ["in","out"]` 合并多条路线的转折点，配合可选 fit 地点数组取景。把所有路线顶点和地点放在一起，任意两点相距不得超过 3000 km。跨日期变更线按短弧计算。联合取景超限时，编排器在能确定一条覆盖整段的主线时改为跟拍。多主线要指定 follow，有额外 fit 地点或双主体要求时拆成区域接力。手写 story 超限会报错。地图可见时有效 zoom ≥ 2.50，联合检查用 `--viewport 720x1280 --fps 24`，尺寸和帧率替换为实际输出值。geoNotes 使用 near 就近排布。实际字体宽度可能与估算不同，核对引导线和前景。
+- `pack.terms` 为最长 18 字的专名列表。保留原句和强调色。主讲人持续出镜可用 `pip.pin: "tl"` 或 `"tr"`，检查与标题、航线和 inset 位置。实拍可选 `treatment: "paper"` 和归一化 `focusPoint: [0.5,0.4]`。禁止对 doc 或带荧光笔的材料使用。
+- `pack.soundscape` 为时间窗数组，单项如 `{"kind":"engine","t0":0,"t1":3,"gain":0.12,"pan":[-0.7,0]}`。kind 可用 surf、engine、hoist、jet、turbine、latch 或 wav。wav 限 pack 目录内的相对 src，必填 license。gain 最高 0.4，人声时再衰减。build-audio.py 按片内绝对时间混音，--no-sfx 同时禁用。本地试听测试无需合成语音。
+
+## 新片证据门禁
+
+每条 `story.evidence.claims` 记录唯一 id、kind、source、date、locator、scope、status。source 写可追溯的原始出处，locator 写页码、段落或时间码。status 可用 observed、scenario、forecast；后两种 labelId 指向带“推演”或“预测”的 geoNote。cause 加 basis。metric 加 period、字符串 value 和 unit，stat 注释用 claim 指向该条记录，核对数值和单位。图表与旁白的数据也需人工逐条回查原文。
+
+link 逐条关联 route，relation 为 equipment、material、consumable、technology、capital 或 service。后三种禁止挂载货载具或声明运输方式。实物 mode 必须与 route.transport 一致。sea、road、haul、rail 必须填写 surface，对应 evidence.surfaces 下的具名对象，含 source、bounds（西南东北四值）、land（GeoJSON 陆地面），可选 step 为角度采样间距，默认 0.025°，上限 0.1°。近岸选择小于最窄水道宽度的采样间距。没有范围、出界或水陆不符均阻断。程序只检查结构、引用及所提供的几何，无法代替原文、通航与时效性核实。
+
+## 无视频验收
+
+从仓库根运行 `python -B mapstage/runtime/test_scene_audio.py --preview`，再复用本地站点或起 `node mapstage/site/serve.mjs`，执行 `node mapstage/runtime/verify-scenes.mjs http://127.0.0.1:8770 <修改前的提交号>`。对照基线须支持原有 createMovingPieces。产物在 out/scene-review，下同。index.html 离线查看五组实测，第 04 组检查岸线和退场，第 05 组检查跨区跟拍，live.html 通过站点实时拖动 3D 时间轴。Three.js 使用仓库既有 CDN。此测试固定机位、岸线和车船路径，旧版使用独立吊机，新版使用交接组件。合成地形不用于地理事实判断。另跑 verify-watercolor.mjs 及 verify-industry-dock.mjs。
 
 ## 验收
 

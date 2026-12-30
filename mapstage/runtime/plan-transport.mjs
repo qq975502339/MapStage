@@ -3,9 +3,10 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { bufferedTargets } from './lib/industry-audit.mjs';
 import MS from '../tuner/assets/mapstage-story.js';
 import Pack from '../tuner/assets/mapstage-pack.js';
-import { direct, directionIssues } from './lib/direction.mjs';
+import { direct, directionIssues, regionalize } from './lib/direction.mjs';
 
 const modes = {
   sea: { icon: 'tanker_vlcc', color: '#26738a', angle: -30 },
@@ -56,6 +57,10 @@ export function planTransport(input, { width = 720, height = 1280 } = {}) {
     }
   }
   for (const event of disruptions) {
+    if (event.stages) {
+      if (event.targets || (event.rate??0)!==0) throw Error('Stock delay applies to complete stoppages only');
+      event.targets=bufferedTargets(event);
+    }
     if (!Number.isFinite(event.t) || event.t < 0 || !Array.isArray(event.targets) || !event.targets.length ||
         (event.resume != null && !Number.isFinite(event.resume))) throw Error('Invalid disruption');
     for (const target of event.targets) {
@@ -81,6 +86,7 @@ export function planTransport(input, { width = 720, height = 1280 } = {}) {
     for (const a of story.actors) a.size ??= 96;
   }
   story.shots.sort((a,b) => a.t - b.t);
+  regionalize(story,pack,width,height);
   const errors = MS.lintStory(story);
   if (story.shots.some((s,i) => i && s.t === story.shots[i-1].t)) errors.push('Duplicate camera beat');
   if (errors.length) throw Error(errors.join('\n'));

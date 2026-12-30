@@ -167,10 +167,11 @@
       var fade = fadeOf(clip);
       return fade ? smoothstep(Math.min(t - clip.t0, clip.t1 - t) / fade) : 1;
     }
-    function printAlphaFor(source, t) {
+    function printAlphaFor(source, t, shared) {
       var best = 0;
-      var pad = 2.0;
-      var edge = 0.8;
+      // Shared shoreline stays opaque through the dissolve, then clears in .65 s.
+      var pad = shared ? .65 : 2.0;
+      var edge = shared ? pad : .8;
       for (var i = 0; i < source.clips.length; i++) {
         var c = source.clips[i];
         var a0 = c.t0 - pad;
@@ -195,7 +196,7 @@
         }).map(function (source) {
           var p = source.api.groundPrint();
           p.source = source;
-          p.alphaAt = function (t) { return printAlphaFor(source, t); };
+          p.alphaAt = function (t) { return printAlphaFor(source, t, p.sharedShore); };
           return p;
         });
       },
@@ -215,6 +216,9 @@
           var key = JSON.stringify([local, view]);
           if (source.lastView !== key) {
             source.api.seek(local, view);
+            if (source.api.verifyAlignment && view.fade && Math.min(local,view.duration-local)<=view.fade) {
+              source.api.verifyAlignment(view,function(p){return map.project(p);});
+            }
             source.lastView = key;
           }
           source.frame.style.opacity = alpha.toFixed(4);
@@ -747,6 +751,7 @@
         errors.push('biome ' + b.id + ' upright 需要有效范围、锚点、尺寸与已注册的图像');
       if ((b.minZoom != null && !isNum(b.minZoom)) || (b.maxZoom != null && !isNum(b.maxZoom)) ||
           (isNum(b.minZoom) && isNum(b.maxZoom) && b.minZoom >= b.maxZoom) ||
+          (b.depthWash != null && typeof b.depthWash !== 'boolean') ||
           (b.contactShadow != null && typeof b.contactShadow !== 'boolean')) errors.push('biome ' + b.id + ' 缩放范围或投影无效');
     });
     var unit = function (n) { return isNum(n) && n >= 0 && n <= 1; };
@@ -784,6 +789,10 @@
         errors.push('flow ' + (f && f.id) + ' 路线或时间窗无效');
     });
     (story.shots || []).forEach(function (shot) {
+      if (shot.corridors != null) {
+        try { regionalPoints(shot, routes, indexById(story.sites)); }
+        catch (err) { errors.push(err.message); }
+      }
       if (shot.partner != null && (!shot.follow || shot.partner === shot.follow || !Object.hasOwn(actors, shot.partner)))
         errors.push('shot ' + shot.t + ' partner 无效');
       if ((shot.follow && !Object.hasOwn(actors, shot.follow)) || (shot.tracking != null && !unit(shot.tracking)) ||
@@ -1184,7 +1193,7 @@
       var tag = 'shots[' + i + ']：';
       if (!isNum(s.t) || s.t < 0 || s.t > dur) errs.push(tag + 't 必须在 0..duration');
       if (i > 0 && isNum(s.t) && isNum(shots[i - 1].t) && s.t <= shots[i - 1].t) errs.push(tag + 't 必须严格升序');
-      if (s.fit == null && !s.center) errs.push(tag + '需要 fit 或 center/zoom');
+      if (s.fit == null && !s.center && !s.corridors) errs.push(tag + '需要 fit 或 center/zoom');
       if (typeof s.fit === 'string') {
         var m = /^route:(.+)$/.exec(s.fit);
         if (!m) errs.push(tag + 'fit 字符串必须是 route:<id>');
@@ -1422,7 +1431,7 @@
     '.ms-gn-stat-val{font:900 54px/1.02 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#ffe16b;letter-spacing:-.02em;white-space:nowrap}' +
     '.ms-gn-stat-val[data-tone=red]{color:#ff7b72}.ms-gn-stat-val[data-tone=white]{color:#fffdf6}' +
     '.ms-gn-stat-unit{font-size:28px;font-weight:800;margin-left:4px;color:#fff7dc}' +
-    '.ms-gn-stat-sub{font:800 20px/1.25 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#fffdf6;margin-top:6px;white-space:nowrap}' +
+    '.ms-gn-stat-sub{font:800 23px/1.25 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#fffdf6;margin-top:6px;white-space:nowrap}' +
     '.ms-gn-gauge{display:flex;flex-direction:column;align-items:flex-start;gap:8px}' +
     '.ms-gn-gauge-head{text-shadow:0 2px 10px rgba(14,26,38,.92),0 1px 3px rgba(0,0,0,.9)}' +
     '.ms-gn-gauge-kicker{font:900 23px/1.15 "Noto Sans SC","Microsoft YaHei",sans-serif;color:#ffffff;letter-spacing:.04em}' +
@@ -2000,15 +2009,69 @@
     container.appendChild(tint);
   }
 
+  // Minimise the enclosing longitude arc, including every turn, even across ±180°.
+  function corridorPoints(points) {
+    var xs=points.map(function(p){return (p[0]%360+360)%360;}).sort(function(a,b){return a-b;});
+    var start=xs[0], gap=360+start-xs[xs.length-1];
+    for (var i=1;i<xs.length;i++) if(xs[i]-xs[i-1]>gap) {
+      gap=xs[i]-xs[i-1]; start=xs[i];
+    }
+    var shift=start+(360-gap)/2>180 ? 360 : 0;
+    return points.map(function(p){
+      var x=(p[0]%360+360)%360;
+      return [x+(x<start?360:0)-shift,p[1]];
+    });
+  }
+
+  // The limit is the diameter of the visible set, not the sum of route lengths.
+  // Include the shaped geometry and additional fit sites, including across ±180°.
+  function corridorRange(message) {
+    var error = new Error(message);
+    error.code = 'CORRIDOR_RANGE';
+    return error;
+  }
+  function regionalPoints(shot, routes, sites) {
+    var tag = 'shot ' + shot.t + ' corridors ';
+    if (!Array.isArray(shot.corridors) || !shot.corridors.length || shot.center ||
+        (shot.fit != null && !Array.isArray(shot.fit))) throw Error(tag + '需要路线列表和可选地点数组');
+    var pts = [];
+    shot.corridors.forEach(function (id) {
+      if (!Object.hasOwn(routes, id)) throw Error(tag + '找不到路线 ' + id);
+      var path = routeGeometry(routes[id], sites);
+      if (path.length < 2) throw Error(tag + '路线缺少有效坐标 ' + id);
+      pts = pts.concat(path);
+    });
+    (shot.fit || []).forEach(function (id) {
+      if (!Object.hasOwn(sites, id)) throw Error(tag + '找不到地点 ' + id);
+      pts.push(sites[id].lngLat);
+    });
+    pts = corridorPoints(pts);
+    var bounds = bbox(pts);
+    // The meridian + equator path provides an inexpensive conservative upper bound.
+    if (EARTH_R * rad(bounds[2]-bounds[0]+bounds[3]-bounds[1]) > 3000) {
+      for (var i = 1; i < pts.length; i++) for (var j = 0; j < i; j++) {
+        if (haversineKm(pts[i],pts[j]) > 3000 + 1e-6)
+          throw corridorRange(tag + '跨度超过 3000 km，请改用中景跟随或区域接力');
+      }
+    }
+    return pts;
+  }
+
+  function effectiveZoom(zoom, delta) {
+    return zoom + (delta || 0) * (1 - smoothstep((zoom - 6.5) / 2));
+  }
+
   function resolveShots(story, map, sitesById, routesById, size) {
     var pad = safePadding(size.w, size.h, story.safeArea);
     return (story.shots || []).map(function (s) {
       var out = { t: s.t, move: s.move, push: s.push, tilt: s.tilt, cut: !!s.cut, fade: s.fade, follow: s.follow, partner: s.partner, tracking: s.tracking, lead: s.lead, drift: s.drift, orbit: s.orbit };
       var pitch = s.pitch != null ? s.pitch : 40;
       var bearing = s.bearing || 0;
-      if (s.fit != null) {
+      if (s.corridors || s.fit != null) {
         var pts;
-        if (typeof s.fit === 'string') pts = routeGeometry(routesById[s.fit.slice(6)], sitesById);
+        if (s.corridors) {
+          pts = regionalPoints(s, routesById, sitesById);
+        } else if (typeof s.fit === 'string') pts = routeGeometry(routesById[s.fit.slice(6)], sitesById);
         else pts = s.fit.map(function (id) { return sitesById[id].lngLat; });
         var cam = fitCamera(pts, { width: size.w, height: size.h, padding: pad, pitch: pitch, bearing: bearing, maxZoom: s.maxZoom != null ? s.maxZoom : 9 });
         var zoom = cam.zoom;
@@ -2018,6 +2081,7 @@
           var zMin = Math.log(78271.52 * Math.cos(rad(lat)) * size.w / (s.maxSpan * 1000)) / Math.LN2;
           if (zoom < zMin) zoom = zMin;
         }
+        if (s.corridors && zoom < 2.5) throw corridorRange('shot ' + s.t + ' corridors 取景过远，请拆分区域');
         out.center = cam.center;
         out.zoom = zoom;
       } else {
@@ -3017,6 +3081,11 @@
           g.fillStyle = wash;
           g.fillRect(-1,-1,2,2);
           g.restore();
+        }
+        if (v.p.mount.bm.depthWash) {
+          var far=clamp01(1-b.foot/h)*Math.sin(rad(cam.pitch));
+          g.globalAlpha*=1-.29*far;
+          g.filter='saturate('+(1-.42*far)+') contrast('+(1-.25*far)+') blur('+Math.min(1.25,far*1.3*ratio)+'px)';
         }
         if (it.rot) g.rotate(rad(it.rot));
         if (it.flipX) g.scale(-1,1);
@@ -4076,6 +4145,23 @@
     return kfs[kfs.length - 1][1];
   }
 
+  // Shared by live notes and the inset / dock occupancy probes.
+  function nearNote(pt,w,h,sc,nw,nh,occupied) {
+    var gap=42*sc, best, score=Infinity;
+    [[gap,gap],[-gap-nw,gap],[gap,-gap-nh],[-gap-nw,-gap-nh],
+      [-nw/2,2*gap],[-nw/2,-nh-2*gap]].forEach(function(d,i){
+      var x=Math.max(16*sc,Math.min(w-nw-16*sc,pt.x+d[0]));
+      var y=Math.max(94*sc,Math.min(h-nh-108*sc,pt.y+d[1]));
+      var cost=Math.hypot(x-pt.x-d[0],y-pt.y-d[1])+i*sc;
+      if(pt.x>x-20*sc&&pt.x<x+nw+20*sc&&pt.y>y-20*sc&&pt.y<y+nh+20*sc) cost+=w+h;
+      (occupied||[]).forEach(function(b){
+        if(x<b.x+b.w+8*sc&&x+nw>b.x-8*sc&&y<b.y+b.h+8*sc&&y+nh>b.y-8*sc)cost+=2*(w+h);
+      });
+      if(cost<score){score=cost;best={x:x,y:y,w:nw,h:nh};}
+    });
+    return best;
+  }
+
   function mountGeoNotes(mapEl, list, map, duration) {
     if (!Array.isArray(list) || !list.length) return { render: function () {} };
     var layer = document.createElement('div');
@@ -4180,6 +4266,7 @@
         var w = mapEl.clientWidth || 1080;
         var h = mapEl.clientHeight || 1190;
         var sc = Math.max(0.45, Math.min(1.5, w / 1080));
+        var placed=[];
         mounts.forEach(function (m) {
           var gn = m.gn;
           var on = fade > 0.05 && t >= gn.t0 && (t < gn.t1 || (t === duration && gn.t1 === duration));
@@ -4203,6 +4290,11 @@
           var noteHeight = m.box.offsetHeight * sc;
           bx = Math.max(16 * sc, Math.min(w - noteWidth - 16 * sc, bx));
           by = Math.max(90 * sc, Math.min(h - noteHeight - 65 * sc, by));
+          if(gn.near) {
+            var close=nearNote(pt,w,h,sc,noteWidth,noteHeight,placed);
+            bx=close.x; by=close.y;
+          }
+          placed.push({x:bx,y:by,w:noteWidth,h:noteHeight});
           m.box.style.left = bx.toFixed(1) + 'px';
           m.box.style.top = by.toFixed(1) + 'px';
           m.box.style.transformOrigin = 'top left';
@@ -4605,8 +4697,7 @@
               var cam = shots.length ? cameraAt(shots, t, camOpts) : null;
               if (cam && zoomDelta) {
                 // 仅作用于 2D 宏观/中景机位；进入 3D 全景俯冲区（zoom 6.5→8.5）时平滑归零，保证 3D 对位像素精确
-                var zdScale = 1 - smoothstep((cam.zoom - 6.5) / 2);
-                if (zdScale > 0) cam = Object.assign({}, cam, { zoom: cam.zoom + zoomDelta * zdScale });
+                cam = Object.assign({}, cam, { zoom: effectiveZoom(cam.zoom, zoomDelta) });
               }
               var camChanged = false;
               if (cam) {
@@ -4622,12 +4713,28 @@
               var curZoom = cam ? cam.zoom : map.getZoom();
               // 纸艺底图本身是干净卡纸，只留一点纤维纹理，避免古卷做旧感。
               if (paper) mapEl.style.setProperty('--ms-paper-stock-op', String(0.08 * (1 - smoothstep((curZoom - 7) / 2))));
-              // 仅在各自 3D 场次进出窗口（±2s）内按近景缩放淡入 3D 地面印图，防止在非 3D 镜头漏贴方块
+              // Keep the legacy paper wash separate from opt-in local coastal prints.
               if (paperPrints.length) {
                 var zOp = smoothstep((curZoom - 7) / 2);
                 for (var pi = 0; pi < paperPrints.length; pi++) {
                   var pp = paperPrints[pi];
-                  var op = Number((zOp * pp.alphaAt(t)).toFixed(4));
+                  var opacity = pp.alphaAt(t);
+                  if (pp.sharedShore && opacity > 0) {
+                    var coverage = 0;
+                    if (curZoom >= 9) {
+                      // Use the current projected viewport, including bearing and pitch.
+                      var corners = [[0,0],[size.w,0],[size.w,size.h],[0,size.h]];
+                      coverage = pp.coverage(corners.map(function (p) { return map.unproject(p).toArray(); }));
+                    }
+                    // Never leak the rectangular edge into a wide shot. During
+                    // a visible dissolve, insufficient coverage is an authoring error.
+                    if (pp.source.clips.some(function (c) {
+                      return t >= c.t0 && t <= c.t1 && Math.min(t-c.t0,c.t1-t) <=
+                        (c.fade == null ? Math.min(.4,(c.t1-c.t0)/2) : c.fade);
+                    }) && coverage < .999) throw Error('共享岸线叠化需 zoom ≥ 9 且底纸有效区覆盖四角，时间 '+t.toFixed(3)+'s');
+                    opacity *= coverage;
+                  } else if (!pp.sharedShore) opacity *= zOp;
+                  var op = Number(opacity.toFixed(4));
                   if (op !== pp.lastOp) {
                     pp.lastOp = op;
                     if (map.getLayer(pp.id)) map.setPaintProperty(pp.id, 'raster-opacity', op);
@@ -4888,14 +4995,17 @@
               if (stock && /^data:image\/(?:webp|png);base64,[a-z0-9+/=]+$/i.test(stock)) {
                 mapEl.style.setProperty('--ms-paper-stock', 'url("' + stock + '")');
               }
-              if (paper) {
+              if (panoramas.length) {
                 var firstRoute = map.getStyle().layers.find(function (layer) { return layer.id.indexOf('ms-r-') === 0; });
                 panorama.groundPrints().forEach(function (print, index) {
+                  if (!paper && !print.sharedShore) return;
                   var id = 'ms-paper-print-' + index;
                   map.addSource(id, { type: 'image', url: print.url, coordinates: print.coordinates });
-                  map.addLayer({ id: id, source: id, type: 'raster', minzoom: 7,
-                    paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } }, firstRoute && firstRoute.id);
-                  paperPrints.push({ id: id, alphaAt: print.alphaAt, lastOp: 0 });
+                  var printPaint = { 'raster-opacity': 0, 'raster-fade-duration': 0 };
+                  if (print.sharedShore) printPaint['raster-opacity-transition'] = {duration:0,delay:0};
+                  map.addLayer({ id: id, source: id, type: 'raster', minzoom: print.sharedShore ? 9 : 7,
+                    paint: printPaint }, firstRoute && firstRoute.id);
+                  paperPrints.push({ id: id, alphaAt: print.alphaAt, sharedShore:print.sharedShore, coverage:print.coverage, source:print.source, lastOp: 0 });
                 });
               }
               render(0);
@@ -4954,6 +5064,10 @@
     normPadding: normPadding,
     projectGround: projectGround,
     projectNearest: projectNearest,
+    nearNote: nearNote,
+    corridorPoints: corridorPoints,
+    regionalPoints: regionalPoints,
+    effectiveZoom: effectiveZoom,
     uprightBox: uprightBox,
     unprojectGround: unprojectGround,
     fitCamera: fitCamera,

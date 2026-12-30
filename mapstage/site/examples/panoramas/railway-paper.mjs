@@ -231,7 +231,7 @@ export function createRailway(H, curve, C, parts, { bridgeAt = null, cars = 3 } 
 
 // MapLibre receives the same painted ground sheet as the panorama, with a soft
 // margin so the framed print blends into the wider atlas during the approach.
-function groundPrint(H, sheet, project) {
+export function groundPrint(H, sheet, project) {
   const image = sheet.material.map.image;
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, 1440 / Math.max(image.width, image.height));

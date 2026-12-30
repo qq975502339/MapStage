@@ -342,7 +342,7 @@ if (existsSync(join(root, 'vendor', 'maplibre-gl.js'))) {
   }
 }
 
-for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'transport.test.mjs', 'direction.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
+for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-modules.test.mjs', 'tuner-vector.test.mjs', 'mapstage-story.test.mjs', 'mapstage-pack.test.mjs', 'transport.test.mjs', 'direction.test.mjs', 'industry.test.mjs', 'mapstage-look.test.mjs', 'mapstage-play.test.mjs', 'mapstage-board.test.mjs']) {
   const run = spawnSync(process.execPath, [join(root, 'assets', test)], {
     encoding: 'utf8',
   });

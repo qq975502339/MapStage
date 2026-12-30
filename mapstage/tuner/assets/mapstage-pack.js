@@ -48,7 +48,7 @@
   var PACK_TOP_KEYS = [
     'version', 'id', 'duration', 'layout', 'genre', 'heroFlash', 'safeArea', 'splitZoomDelta', 'fullZoomDelta', 'splitRatio',
     'topic', 'hideCardsInPanorama', 'avoidLabelOverlap', 'hideStoryCards', 'banner', 'callouts',
-    'captions', 'chapters', 'overlays', 'avatars', 'bubbles', 'pip', 'media', 'mediaPolicy',
+    'captions', 'chapters', 'overlays', 'avatars', 'bubbles', 'pip', 'media', 'mediaPolicy', 'terms', 'soundscape',
   ];
 
   function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
@@ -93,6 +93,40 @@
     if (!cap) return [];
     if (Array.isArray(cap.segments) && cap.segments.length) return cap.segments;
     return parseCaptionText(cap.text || '');
+  }
+
+  // Keep technical names intact across accent boundaries. Do not touch the
+  // transcript used by speech alignment, search and subtitles.
+  function captionGroups(cap, terms) {
+    var segments = captionSegments(cap);
+    var text = segments.map(function(s){return s.text;}).join('');
+    var locked = new Uint8Array(text.length + 1);
+    function protect(i,n) {
+      if (n > 1 && n <= 18) locked.fill(1,i+1,i+n);
+    }
+    (terms || []).forEach(function(word){
+      if (typeof word !== 'string' || word.length < 2) return;
+      for (var i=text.indexOf(word);i>=0;i=text.indexOf(word,i+word.length)) protect(i,word.length);
+    });
+    for (var k=1;k<text.length;k++) {
+      if (/[\uDC00-\uDFFF]/.test(text[k]) || /[，。、！？：；）】》」”％]/.test(text[k]) ||
+          /[（【《「“]/.test(text[k-1])) locked[k]=1;
+    }
+    var units = /(?:\d+(?:[.,]\d+)*\s?(?:万亿|亿|万|千)?(?:美元|人民币|公里|千米|万吨|吨|个|台|架|次|秒|纳米|毫米|米|年|%|％|[a-zA-Z]+)?(?:\/(?:秒|天|年|小时|[a-zA-Z]+))?|[a-zA-Z]+(?:[-.][A-Za-z0-9]+)*)/g;
+    var m;
+    while ((m=units.exec(text))) protect(m.index,m[0].length);
+    var groups=[],cursor=0,group=[];
+    segments.forEach(function(s){
+      if (s.accent) protect(cursor,s.text.length);
+      var start=0;
+      for (var j=0;j<s.text.length;j++) {
+        if (locked[++cursor]) continue;
+        group.push(Object.assign({},s,{text:s.text.slice(start,j+1)}));
+        groups.push(group); group=[]; start=j+1;
+      }
+      if (start<s.text.length) group.push(Object.assign({},s,{text:s.text.slice(start)}));
+    });
+    return groups;
   }
 
   function captionAt(pack, t) {
@@ -445,6 +479,7 @@
         if (sp) addObs(sp.x - 62 * sc, sp.y - 34 * sc, sp.x + 62 * sc, sp.y + 34 * sc);
       }
 
+      var noteRects=[];
       for (var gi = 0; gi < geoNotes.length; gi++) {
         var gn = geoNotes[gi];
         if (!gn || t < gn.t0 - 1e-6 || t > gn.t1 + 1e-6) continue;
@@ -453,9 +488,16 @@
         addObs(gp.x - 22 * sc, gp.y - 22 * sc, gp.x + 22 * sc, gp.y + 22 * sc);
         var off = Array.isArray(gn.offset) ? gn.offset : [120, -90];
         var noteW = gn.type === 'tag' ? Math.max(120, String(gn.text || gn.value || '').length * 23 + 32)
-          : Math.max(260, String(gn.sub || '').length * 21, String(gn.value || '').length * 34 + String(gn.unit || '').length * 29);
+          : Math.max(260, String(gn.sub || '').length * 24, String(gn.value || '').length * 34 + String(gn.unit || '').length * 29);
         var bx = Math.max(16 * sc, Math.min(W - (noteW + 16) * sc, gp.x + off[0] * sc));
         var by = Math.max(88 * sc, Math.min(mapH - 210 * sc, gp.y + off[1] * sc));
+        var noteH=gn.type==='tag'?50:(gn.type==='gauge'?272:132);
+        if (gn.near && MS.nearNote) {
+          var nr=MS.nearNote(gp,W,mapH,sc,noteW*sc,noteH*sc,noteRects);
+          bx=nr.x; by=nr.y;
+          addObs(bx-10*sc,by-10*sc,bx+nr.w+10*sc,by+nr.h+10*sc);
+        }
+        noteRects.push({x:bx,y:by,w:noteW*sc,h:noteH*sc});
         if (gn.type === 'gauge') {
           var kw = Math.max(152, String(gn.kicker || '').length * 25 + 16) * sc;
           addObs(bx - 6 * sc, by - 6 * sc, bx + kw, by + 272 * sc);
@@ -793,6 +835,10 @@
         var off = Array.isArray(gn.offset) ? gn.offset : [0, 0];
         var by = gp.y + off[1] * sc;
         var gh = gn.type === 'tag' ? 50 * sc : (gn.type === 'gauge' ? 248 * sc : 134 * sc);
+        if(gn.near && MS.nearNote) {
+          var nw=Math.max(260,String(gn.sub||gn.text||'').length*24+32)*sc;
+          by=MS.nearNote(gp,W,mapH,sc,nw,gh).y;
+        }
         bump(gp.y + 12 * sc);
         bump(by + gh);
       }
@@ -997,6 +1043,9 @@
       mode = autoPip ? 'pip' : (layout === 'split' ? 'split' : 'pip');
     }
 
+    if (pipCfg.pin) {
+      mode='pip'; autoPip=false; shot=Object.assign({},shot,{shape:'circle',position:pipCfg.pin,widthPct:pipCfg.widthPct || .2});
+    }
     if (mode === 'pip') {
       var sh = autoPip ? 'circle' : ((shot && shot.shape) || pipCfg.shape || 'rounded');
       var ps = autoPip ? 'tr' : ((shot && shot.position) || pipCfg.position || 'tr');
@@ -1004,7 +1053,7 @@
       var pw = Math.round(wp * w);
       var ph = sh === 'circle' ? pw : Math.round(pw * 1.22);
       var left = (ps === 'tl' || ps === 'bl') ? Math.round(unit * 22) : Math.round(w - unit * 22 - pw);
-      var top = (ps === 'tr' || ps === 'tl') ? Math.round(unit * (dockOn ? 24 : 84)) : Math.round(h - safePx - unit * 168 - ph);
+      var top = (ps === 'tr' || ps === 'tl') ? Math.round(unit * (dockOn && !pipCfg.pin ? 24 : 84)) : Math.round(h - safePx - unit * 168 - ph);
       var rad = sh === 'circle' ? Math.round(Math.min(pw, ph) / 2) : Math.round(unit * 16);
       return { mode: 'pip', shape: sh, pos: ps, left: left, top: top, width: pw, height: ph, radius: rad, autoPip: autoPip, shot: shot };
     }
@@ -1040,7 +1089,7 @@
     if (extra && extra.panoramaActive && pipCfg.autoCircleInPanorama !== false) return 'full';
     // 底部 38% 停靠（dock）实拍或重型版式时，地图必须锁死在上 62%（split），绝不拉伸跳变
     if (dockActiveAt(pack, t)) return 'split';
-    if (isPipDisabled(pack, pipOverride)) return 'full';
+    if (isPipDisabled(pack, pipOverride) || pipCfg.pin) return 'full';
     if (Array.isArray(pipCfg.shots) && pipCfg.shots.length) {
       var shot = pipShotAt(pack, t, pipOverride);
       if (shot) return shot.mode === 'split' ? 'split' : 'full';
@@ -1845,6 +1894,20 @@
       });
     }
 
+    if (pack.soundscape!=null && (!Array.isArray(pack.soundscape)||pack.soundscape.some(function(c){
+      return !c || !['surf','engine','hoist','jet','turbine','latch','wav'].includes(c.kind) ||
+        !isNum(c.t0)||!isNum(c.t1)||c.t0<0||c.t1-c.t0<.01||c.t1>dur ||
+        (c.gain!=null&&(!isNum(c.gain)||c.gain<0||c.gain>.4)) ||
+        (c.pan!=null&&(!Array.isArray(c.pan)||c.pan.length!==2||!c.pan.every(function(x){return isNum(x)&&Math.abs(x)<=1;}))) ||
+        (c.kind==='wav' && (!c.license||typeof c.src!=='string'||!/\.wav$/i.test(c.src)||/[:\\]|^\/|\.\./.test(c.src)));
+    }))) errs.push('pack.soundscape 音效、音量、时间窗或授权无效');
+    if (pack.terms!=null && (!Array.isArray(pack.terms) || pack.terms.some(function(x){return typeof x!=='string'||!x.trim()||x.length>18;}))) errs.push('pack.terms 需要 1–18 字的术语');
+    if (pack.pip && pack.pip.pin!=null && !['tl','tr'].includes(pack.pip.pin)) errs.push('pip.pin 仅支持 tl/tr');
+    if (Array.isArray(pack.media)) pack.media.forEach(function(m){
+      if (m && ((m.treatment && (m.treatment!=='paper' || m.kind==='doc' || (m.highlights||[]).length)) ||
+        (m.focusPoint && (m.treatment!=='paper' || !Array.isArray(m.focusPoint) || m.focusPoint.length!==2 ||
+          m.focusPoint.some(function(v){return !isNum(v)||v<0||v>1;}))))) errs.push('media treatment / focusPoint 无效，不对原文或高亮素材调色裁切');
+    });
     var caps = pack.captions || [];
     if (!Array.isArray(caps)) errs.push('captions 必须是数组');
     else {
@@ -3816,6 +3879,15 @@
       img.alt = m.label || m.id || '';
       var effFit = m.kind === 'doc' && hasHls ? 'contain' : (m.fit || (m.kind === 'doc' ? 'contain' : 'cover'));
       img.style.objectFit = effFit;
+      if (m.kind !== 'doc' && !hasHls && m.treatment==='paper') {
+        img.style.filter='saturate(.82) sepia(.09) contrast(.96)';
+        if (m.layout==='inset') {
+          box.style.background='#efe3c5';
+          box.style.border='none';
+          box.style.boxShadow='0 3px 12px #34230e44';
+        }
+        if (m.focusPoint) img.style.objectPosition=m.focusPoint.map(function(n){return n*100+'%';}).join(' ');
+      }
       if (m.kind === 'photo' || m.kind === 'doc') img.src = resolveMediaUrl(m.src);
       imgWrap.appendChild(img);
 
@@ -4325,12 +4397,23 @@
         if (cKey !== lastCapKey) {
           lastCapKey = cKey;
           capBox.innerHTML = '';
-          captionSegments(cap).forEach(function (seg) {
-            var sp = el('span', 'mp-cap-seg', seg.text);
-            if (seg.accent) sp.setAttribute('data-accent', seg.accent);
-            else if (seg.color) sp.style.color = colorOf(seg.color, '#ffffff');
-            capBox.appendChild(sp);
+          var terms = (pack.terms || []).concat((opts.story && opts.story.sites || []).map(function(s){return s.name;}));
+          captionGroups(cap,terms).forEach(function (parts) {
+            var group=el('span','mp-term');
+            group.style.whiteSpace='nowrap';
+            parts.forEach(function(seg){
+              var sp = el('span', 'mp-cap-seg', seg.text);
+              if (seg.accent) sp.setAttribute('data-accent', seg.accent);
+              else if (seg.color) sp.style.color = colorOf(seg.color, '#ffffff');
+              group.appendChild(sp);
+            });
+            capBox.appendChild(group);
           });
+          if (capBox.scrollWidth>capWrap.clientWidth && capWrap.clientWidth) {
+            Array.from(capBox.children).forEach(function(group){
+              if (group.getBoundingClientRect().width > capWrap.clientWidth-18*unit) group.style.whiteSpace='normal';
+            });
+          }
         }
         var cp = easeOutCubic((t - cap.t0) / 0.12);
         capWrap.style.opacity = cp.toFixed(3);
@@ -4870,6 +4953,7 @@
     validatePack: validatePack,
     parseCaptionText: parseCaptionText,
     captionSegments: captionSegments,
+    captionGroups: captionGroups,
     captionAt: captionAt,
     calloutsAt: calloutsAt,
     chaptersStateAt: chaptersStateAt,

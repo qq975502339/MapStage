@@ -3,7 +3,8 @@
 //   1. 落在当前机位画面安全区内（排除已被 3D 全景或全屏实拍覆盖的时段）；
 //   2. 满足 site.minZoom（不会因缩放级别太小被隐藏）；
 //   3. 已被 beats.active 点亮（避免旁白讲圣彼得堡时画面只亮莫斯科）。
-// 用法：node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--width 720] [--height 794]
+// 用法：node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--viewport 720x1280] [--fps 24]
+import { framingIssues } from './lib/framing.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -13,10 +14,11 @@ const MS = require('../tuner/assets/mapstage-story.js');
 const PK = require('../tuner/assets/mapstage-pack.js');
 
 const args = process.argv.slice(2);
-let packFile = '', storyFile = '', W = 720, H = 794;
+let packFile = '', storyFile = '', fps, W = 720, H = 794;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--story') storyFile = args[++i] || '';
+  else if (a === '--fps') fps = Number(args[++i]);
   else if (a === '--viewport') {
     if (!/^[1-9]\d*x[1-9]\d*$/.test(args[++i])) { console.error('Expected --viewport WIDTHxHEIGHT'); process.exit(2); }
     [W,H] = args[i].split('x').map(Number);
@@ -26,7 +28,7 @@ for (let i = 0; i < args.length; i++) {
   else if (!packFile && !a.startsWith('--')) packFile = a;
 }
 if (!packFile || !storyFile) {
-  console.error('用法: node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--width 720] [--height 794]');
+  console.error('用法: node mapstage/runtime/check-sync.mjs <pack.json> --story <story.json> [--viewport 720x1280] [--fps 24]');
   process.exit(2);
 }
 
@@ -36,6 +38,13 @@ const sites = st.sites || [];
 const ratio = PK.splitRatioOf(pk, W, args.includes('--viewport') ? H : Math.round(W * 16 / 9));
 const fullH = args.includes('--viewport') ? H : args.includes('--height') ? Math.round(H / ratio) : Math.round(W * 16 / 9);
 const splitH = Math.round(fullH * ratio);
+let globalZoomIssues;
+try {
+  globalZoomIssues=framingIssues(st,pk,W,fullH,fps,splitH);
+} catch (e) {
+  console.error('镜头检查失败：'+e.message);
+  process.exit(1);
+}
 const cameraPaths = new Map();
 function cameraPath(height) {
   if (!cameraPaths.has(height)) cameraPaths.set(height,
@@ -246,7 +255,7 @@ for (const ov of (pk.overlays || [])) {
 
 // 反向核验 4 & 5 & 7：禁止全球远景（effZ < 2.50）+ 镜头过远硬拦截（maxSpan < 24%）+ 跨区长程运输必须启用中景跟随运镜（follow+tracking）
 const overWideIssues = [];
-const globalZoomIssues = [];
+// Scale is checked across the entire timeline, independently of captions.
 const chaseCamIssues = [];
 const siteMap = Object.fromEntries(sites.map(s => [s.id, s]));
 const routeMap = Object.fromEntries((st.routes || []).map(r => [r.id, r]));
@@ -282,16 +291,6 @@ for (const cap of (pk.captions || [])) {
   if (!rawCam) continue;
   const zdScale = 1 - MS.smoothstep((rawCam.zoom - 6.5) / 2);
   const cam = { ...rawCam, zoom: rawCam.zoom + zoomDelta * zdScale };
-
-  // 反向核验 5：严禁全球远景（effZ < 2.50，Web Mercator 全世界拉变形且难看）
-  if (!(curShot && curShot.allowGlobal) && cam.zoom < 2.5) {
-    globalZoomIssues.push({
-      t: `${cap.t0.toFixed(1)}-${cap.t1.toFixed(1)}s`,
-      effZ: +cam.zoom.toFixed(2),
-      rawZ: +rawCam.zoom.toFixed(2),
-      text: String(cap.text || '').replace(/[*=~]/g, '').slice(0, 48),
-    });
-  }
 
   if (curShot && curShot.keepWide) continue;
   // 留白给地图内嵌实拍或 slot="auto" 图表的镜头，主动让出空区，不按紧凑构图或跟拍拦截

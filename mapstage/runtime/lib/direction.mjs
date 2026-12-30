@@ -1,4 +1,6 @@
 // Compile subject windows into plain story shots. No geocoding or topic vocabulary.
+import { framingIssues, shift } from './framing.mjs';
+import { industryIssues } from './industry-audit.mjs';
 import MS from '../../tuner/assets/mapstage-story.js';
 import Pack from '../../tuner/assets/mapstage-pack.js';
 import { shoreline } from '../../site/assets/watercolor-motion.mjs';
@@ -42,6 +44,61 @@ function encounter(f, lead, peer) {
   return t;
 }
 
+// Keep the lead inside a fraction of the usable frame even in compressed time.
+function chase(lead,t0,t1,pack,width,height) {
+  const dz=Math.min(shift(pack,true,width,height),shift(pack,false,width,height));
+  const zoom=3.05-dz;
+  const maxZoom=zoom+.85+Math.max(shift(pack,false,width,height),shift(pack,true,width,height));
+  const room=Math.min(width,height*Pack.splitRatioOf(pack,width,height))*.29;
+  let ahead=Math.min(.45,(t1-t0)/4);
+  for (let i=0;i<=64;i++) {
+    const t=t0+(t1-t0)*i/64;
+    const here=lead.at(t);
+    while(ahead>.001) {
+      const pt=MS.projectGround(lead.at(Math.min(t+ahead,t1)),{center:here,zoom:maxZoom,pitch:0},width,height);
+      if(pt && Math.hypot(pt.x-width/2,pt.y-height/2)<=room) break;
+      ahead*=.8;
+    }
+  }
+  return {zoom,lead:ahead,tracking:1,follow:lead.a.id};
+}
+
+// Replace only a declared route framing. Never pick an arbitrary branch of
+// an ambiguous network, or silently discard extra places requested via fit.
+export function regionalize(story,pack,width,height) {
+  const actors=actorsOf(story);
+  const sites=Object.fromEntries((story.sites||[]).map(s=>[s.id,s]));
+  const routes=Object.fromEntries(story.routes.map(r=>[r.id,r]));
+  for (const [i,s] of story.shots.entries()) {
+    const ids=s.corridors??(typeof s.fit==='string'&&s.fit.startsWith('route:')?[s.fit.slice(6)]:null);
+    if (!Array.isArray(ids)||ids.some(id=>!Object.hasOwn(routes,id)))continue;
+    let tooWide=false;
+    if (s.corridors) {
+      try { MS.regionalPoints(s, routes, sites); }
+      catch(e) { if(e.code!=='CORRIDOR_RANGE')throw e; tooWide=true; }
+      if(!tooWide) {
+        for(const split of [true,false]) {
+          const h=split?Math.round(height*Pack.splitRatioOf(pack,width,height)):height;
+          try {
+            const cam=MS.directedShots({...story,shots:[s]},{w:width,h})[0];
+            if(MS.effectiveZoom(cam.zoom,shift(pack,split,width,height))<2.5)tooWide=true;
+          } catch(e) { if(e.code!=='CORRIDOR_RANGE')throw e; tooWide=true; }
+        }
+      }
+    }
+    const until=story.shots[i+1]?.t??story.duration;
+    const active=[...actors.values()].filter(({a})=>ids.includes(a.route)&&a.t0<=s.t&&a.t1>=until);
+    const selected=active.filter(({a})=>s.follow ? a.id===s.follow : routes[a.route].role==='primary');
+    const main=selected.length===1?selected[0]:!s.follow&&active.length===1?active[0]:null;
+    const long=main&&MS.sliceRoute(main.path,1).totalKm*Math.abs((main.a.motion?.toFrac??1)-(main.a.motion?.fromFrac??0))>=1200;
+    if(!tooWide && (!long||s.corridors))continue;
+    if(!main || s.partner || Array.isArray(s.fit)) throw Error('shot '+s.t+' 超出区域范围，请按主线拆分接力或明确 follow');
+    delete s.corridors;delete s.fit;
+    Object.assign(s,chase(main,s.t,until,pack,width,height),{center:main.at(s.t),drift:false});
+    if(i>0)s.cut=true;
+  }
+}
+
 export function direct(story, pack, windows, width, height) {
   if (!Array.isArray(windows) || !windows.length) throw Error('Expected direction windows');
   const actors = actorsOf(story);
@@ -57,7 +114,9 @@ export function direct(story, pack, windows, width, height) {
     const span = f.t1-f.t0;
     const path = site ? [site.lngLat] : Array.from({length:33}, (_,i) => lead.at(f.t0+span*i/32));
     const overview = site ? null : fit(path);
-    const base = site ? f.zoom ?? 7 : overview.zoom;
+    const follow = !site && !peer && MS.sliceRoute(path,1).totalKm >= 1200
+      ? chase(lead,f.t0,f.t1,pack,width,height) : null;
+    const base = site ? f.zoom ?? 7 : follow?.zoom ?? overview.zoom;
     if (!Number.isFinite(base) || base < 0 || base > 16) throw Error('Invalid focus extent');
     const mid = peer ? encounter(f,lead,peer) : f.t0 + span*.53;
     const close = Math.max(f.t0+span*.34,Math.min(f.t1-span*.34,mid));
@@ -74,10 +133,10 @@ export function direct(story, pack, windows, width, height) {
         center = [(center[0]+other[0])/2,(center[1]+b[1])/2];
       }
       story.shots.push({ t, ...(move>0 && {move}), center:[wrap(center[0]),center[1]], zoom, pitch, bearing, drift:false,
-        ...(!site && { follow:f.actor, tracking:weight }), ...(peer && { partner:f.partner }) });
+        ...(!site && { follow:f.actor, tracking:follow?.tracking??weight }), ...(follow && {lead:follow.lead}), ...(peer && { partner:f.partner }) });
     }
     const wide = Math.max(0,Math.min(13,base - (peer ? .45 : 0)));
-    let near = Math.min(17,wide + (peer ? 2.25 : 1.45));
+    let near = Math.min(17,wide + (peer ? 2.25 : follow ? .85 : 1.45));
     // The tight shot has a hold and two ramps. Limit magnification along
     // both ramps as well as at closest approach, including a moving pair.
     const exit = peer ? Math.min(f.t1-span*.08,close+2.35) : f.t1-span*.08;
@@ -113,9 +172,10 @@ export function direct(story, pack, windows, width, height) {
   }
 }
 
-export function directionIssues(story, pack, width=720, height=1280) {
+export function directionIssues(story, pack, width=720, height=1280, fps) {
   const errors = new Set(), paths = new Map();
   try {
+    for (const message of industryIssues(story,pack)) errors.add(message);
     for (const b of story.biomes || []) {
       if (!b.upright) continue;
       const surfaceAt = b.land && shoreline(b.land);
@@ -124,6 +184,8 @@ export function directionIssues(story, pack, width=720, height=1280) {
           errors.add('biome '+b.id+' '+it.sprite+' 缺少岸线或锚点与水陆不符');
       }
     }
+    for (const issue of framingIssues(story,pack,width,height,fps))
+      errors.add(issue.t+' 有效 zoom '+issue.effZ+' < 2.50，请用区域接力或中景跟随');
     if (story.focus == null) return [...errors];
     if (!Array.isArray(story.focus)) return [...errors,'focus must be an array'];
     const actors = actorsOf(story);

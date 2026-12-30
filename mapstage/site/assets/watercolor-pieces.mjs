@@ -54,6 +54,68 @@ export function createMovingPieces(H) {
   function cargo(parent,x,y,z,color) {
     return add(parent,fold(rect(1.54,.68),.68,color,'rib',color),x,y,z);
   }
+  // Soft occlusion at the waterline / underbody. The depth buffer keeps foreground
+  // structures opaque. Mesh lighting continues to supply the directional shadow.
+  let wash;
+  function contact(root,w,d) {
+    if (!wash) {
+      const c=document.createElement('canvas'); c.width=c.height=96;
+      const g=c.getContext('2d'), gradient=g.createRadialGradient(48,48,0,48,48,48);
+      gradient.addColorStop(0,'rgba(42,36,22,.56)');
+      gradient.addColorStop(.56,'rgba(52,47,31,.32)');
+      gradient.addColorStop(1,'rgba(78,63,40,0)');
+      g.fillStyle=gradient; g.fillRect(0,0,96,96);
+      wash=new THREE.CanvasTexture(c);
+    }
+    const plane=add(root,new THREE.Mesh(new THREE.PlaneGeometry(w,d),
+      new THREE.MeshBasicMaterial({map:wash,transparent:true,depthWrite:false})),0,.018);
+    plane.rotation.x=-Math.PI/2;
+  }
+
+  function transfer(track,spec) {
+    const {pick,drop,span}=track;
+    const rig=add(H.scene,new THREE.Group(),pick.x,0,pick.z);
+    rig.rotation.y=Math.atan2(pick.z-drop.z,drop.x-pick.x);
+    const base=spec.base ?? 'from';
+    if (!['from','to'].includes(base)) throw Error('Invalid crane base');
+    const land = x=>base==='from'?x:span-x;
+    for (const z of [-1.57,1.57]) {
+      for (const sign of [-1,1]) {
+        const x=land(sign*1.24);
+        beam(rig,x,0,land(sign*.85),4.35,z,.2,steel);
+        add(rig,fold(rect(.67,.4),.25,steel),x,0,z);
+        beam(rig,land(sign*.96),3.25,land(-sign*.75),4.35,z,.11,ochre);
+      }
+      beam(rig,-1.8,4.35,span+.76,4.35,z,.22,ochre);
+      beam(rig,land(-.85),4.4,land(-.7),6,z,.16,steel);
+      for (const x of [-1.7,span*.55,span+.68])
+        beam(rig,land(-.7),6,land(x),4.42,z,.044,timber);
+      beam(rig,-1.8,4.78,span+.76,4.78,z,.08,steel);
+      const n=Math.ceil((span+2.56)/.5);
+      for(let i=0;i<=n;i++) {
+        const x=-1.8+(span+2.56)*i/n;
+        beam(rig,x,4.42,x,4.78,z,.04,steel);
+      }
+    }
+    add(rig,fold(rect(.92,3.45),.66,cream,'glass'),land(-1.32),4.5);
+    const trolley=add(rig,fold(rect(.69,3.38),.28,steel),0,4.07);
+    const hook=add(H.scene,new THREE.Group());
+    add(hook,fold(rect(1.45,.63),.13,ochre));
+    const load=cargo(H.scene,0,0,0,spec.color??'#b84a24');
+    load.name='transfer:'+spec.from+'→'+spec.to;
+    const ropes=[-.5,.5].map(x=>beam(hook,x,.13,x,1.13,0,.045,timber));
+    function update(t) {
+      const v=track.at(t);
+      for(const [obj,p] of [[load,v.cargo],[hook,v.hook]]) {
+        obj.position.set(p.x,p.y,p.z); obj.rotation.y=p.yaw;
+      }
+      trolley.position.x=Math.hypot(v.hook.x-pick.x,v.hook.z-pick.z);
+      for(const rope of ropes) rope.scale.y=4.07-v.hook.y-.13;
+      load.userData.owner=v.owner;
+    }
+    updates.push(update); update(0);
+    return {load,hook,trolley};
+  }
   function crane(root) {
     for (const z of [-.62,.62]) {
       for (const side of [-1,1]) {
@@ -109,9 +171,9 @@ export function createMovingPieces(H) {
       }
     };
   }
-  function truck(root) {
+  function truck(root,opts) {
     add(root,fold(rect(2.45,.76),.18,steel),0,.35);
-    cargo(root,-.36,.53,0,'#516e81');
+    if (!opts.empty) cargo(root,-.36,.53,0,'#516e81');
     add(root,fold(rect(.66,.77),.81,cream,'glass'),.86,.53);
     const wheels = [];
     for (const x of [-.94,-.48,.83]) for (const z of [-.38,.38]) {
@@ -136,7 +198,11 @@ export function createMovingPieces(H) {
       s.scale.x = .58+.38*Math.cos(t*1.45+i);
     });
   }
-  const builders = {crane,turbine,ship,truck,ripples};
+  function platform(root) {
+    add(root,fold(rect(2.1,1.2),.22,steel,'rib'));
+    return ()=>{};
+  }
+  const builders = {crane,turbine,ship,truck,ripples,platform};
   function place(kind,opts={}) {
     const {parent=H.scene,x=0,y=0,z=0,yaw=0,scale=1,t0=0,t1=6,path} = opts;
     if (!Object.hasOwn(builders,kind) || ![x,y,z,yaw,scale,t0,t1].every(Number.isFinite) ||
@@ -147,6 +213,11 @@ export function createMovingPieces(H) {
     root.scale.setScalar(scale);
     root.rotation.y = yaw;
     const animate = builders[kind](root,opts);
+    if (opts.contact !== false) {
+      if (kind==='truck') contact(root,3.6,1.32);
+      if (kind==='ship') contact(root,8.6,2.96);
+      if (kind==='platform') contact(root,3,1.8);
+    }
     add(parent,root,x,y,z);
     const update = t => {
       const sec = Math.max(0,Math.min(t1,t)-t0);
@@ -164,5 +235,5 @@ export function createMovingPieces(H) {
   const seek = t => updates.forEach(fn=>fn(t));
   H.onStep(seek);
   H.onRestart(()=>seek(0));
-  return {place,seek};
+  return {place,seek,transfer};
 }

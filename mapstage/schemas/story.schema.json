@@ -51,6 +51,7 @@
     "flows": { "type": "array", "items": { "$ref": "#/$defs/flow" } },
     "biomes": { "type": "array", "items": { "type": "object", "properties": {
       "minZoom": { "type": "number" }, "maxZoom": { "type": "number" },
+      "depthWash": { "type": "boolean" },
       "contactShadow": { "type": "boolean" },
       "upright": { "type": "boolean" },
       "land": { "type": "object", "description": "Local GeoJSON land polygons for surface checks" },
@@ -59,6 +60,12 @@
         "surface": { "enum": ["land", "water"] }
       } } }
     } } },
+    "evidence": { "type":"object","required":["claims"],"properties":{
+      "claims":{"type":"array","items":{"type":"object","required":["id","kind","source","scope","status","date","locator"],
+        "properties":{"kind":{"enum":["link","metric","cause"]},"status":{"enum":["observed","scenario","forecast"]}}}},
+      "surfaces":{"type":"object"}
+    } },
+    "geoNotes": {"type":"array","items":{"type":"object","properties":{"near":{"type":"boolean"},"claim":{"type":"string"}}}},
     "routes": { "type": "array", "items": { "$ref": "#/$defs/route" } },
     "icons": {
       "type": "object",
@@ -199,7 +206,7 @@
         "opacity": { "$ref": "#/$defs/fraction" },
         "head": { "type": "boolean" },
         "protect": { "type": "boolean" },
-        "transport": { "enum": ["sea", "air", "road", "haul", "pipe"] },
+        "transport": { "enum": ["sea", "air", "road", "haul", "pipe", "rail"] },
         "ghost": { "type": "boolean" },
         "width": { "type": "number", "exclusiveMinimum": 0 },
         "label": {
@@ -273,6 +280,7 @@
       "required": ["t"],
       "properties": {
         "t": { "type": "number", "minimum": 0 },
+        "corridors": { "description": "区域联合取景。路线全部顶点与 fit 地点之间最大距离 ≤ 3000 km，地图可见时有效 zoom ≥ 2.50", "type": "array", "minItems": 1, "items": { "type":"string" } },
         "fit": {
           "oneOf": [
             { "type": "string", "pattern": "^route:.+" },
@@ -298,7 +306,7 @@
         "maxSpan": { "type": "number", "exclusiveMinimum": 0 },
         "maxZoom": { "type": "number" },
         "keepWide": { "type": "boolean", "description": "确需保留大范围地理上下文远景时显式放行，跳过 check-sync 的镜头过远硬拦截" },
-        "allowGlobal": { "type": "boolean", "description": "仅兼容历史老工程；新片严禁使用 effZ < 2.50 的全球世界地图远景" }
+        "allowGlobal": { "type": "boolean", "description": "兼容旧工程读取。此字段不豁免有效 zoom ≥ 2.50 的门禁" }
       }
     },
     "card": {

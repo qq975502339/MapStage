@@ -1,11 +1,13 @@
 // 通用 2D 水彩羊皮纸 → 3D 立体水彩纸艺衔接底座
 // 沿用西伯利亚铁路同款 bindMapCamera 真实经纬度贴地对位，默认不回灌 groundPrint 防止 2D 漏贴方块。
 import * as THREE from 'three';
+import { installProcess } from './watercolor-process.mjs';
+export { installProcess };
 import { createHarness } from 'papercraft/template/harness.js';
 import { imageCard, boxFold } from 'papercraft/lib/paperkit-3d.js';
-import { bindMapCamera, matchDistance, mapPixelsPerUnit } from './panorama-camera.mjs';
-import { projectRailway, smooth } from '../examples/panoramas/railway-paper.mjs';
-import { setWatercolorTour, shoreline } from './watercolor-motion.mjs';
+import { bindMapCamera, matchDistance, mapPixelsPerUnit, shoreCoverage } from './panorama-camera.mjs';
+import { projectRailway, smooth, groundPrint } from '../examples/panoramas/railway-paper.mjs';
+import { setWatercolorTour, shoreline, transferTrack } from './watercolor-motion.mjs';
 import { createMovingPieces } from './watercolor-pieces.mjs';
 
 export { bindMapCamera, matchDistance, mapPixelsPerUnit, projectRailway, smooth };
@@ -13,7 +15,7 @@ export { createMovingPieces, setWatercolorTour };
 
 // A declarative scene may mix existing upright prints with folded structures
 // and working mechanisms. Check the shoreline before mounting anything.
-export function composeWatercolor(H, { pieces, land, project, images = {} }) {
+export function composeWatercolor(H, { pieces, land, project, images = {}, transfers = [] }) {
   const surfaceAt = land ? shoreline(land,project) : null;
   const plan = pieces.map(p => {
     const [x,z] = p.lngLat ? project(p.lngLat) : [p.x ?? 0,p.z ?? 0];
@@ -36,12 +38,31 @@ export function composeWatercolor(H, { pieces, land, project, images = {} }) {
     }
     return {...p,x,z};
   });
+  const carriers = new Set();
+  const tracks = transfers.map(spec=>{
+    const track=transferTrack(plan,spec);
+    for (const id of [spec.from,spec.to]) {
+      if (plan.filter(p=>p.id===id).length!==1 || carriers.has(id))
+        throw Error('Duplicate transfer socket '+id);
+      carriers.add(id);
+    }
+    if (surfaceAt) {
+      const {pick,drop,span}=track;
+      const base=spec.base==='to'?drop:pick;
+      const dx=(drop.x-pick.x)/span, dz=(drop.z-pick.z)/span;
+      for(const a of [-1.24,1.24]) for(const b of [-1.57,1.57])
+        if(surfaceAt(base.x+a*dx-b*dz,base.z+a*dz+b*dx)!=='land') throw Error('Crane foot in water');
+    }
+    return {track,spec};
+  });
   const yard = createIndustrialYard(H), rig = createMovingPieces(H), card = createCardPlacer(H);
-  return plan.map(p => {
+  const roots = plan.map(p => {
     if (p.kind === 'card') return card(images[p.sprite],p);
     if (p.kind === 'building') return yard.place(p.type,p);
-    return rig.place(p.kind,p);
+    return rig.place(p.kind, carriers.has(p.id) ? {...p, empty:true} : p);
   });
+  for (const {track,spec} of tracks) rig.transfer(track,spec);
+  return roots;
 }
 
 // 与 tuner-vector.js editorial 底图逐色对齐的暖羊皮纸水彩调色板
@@ -256,7 +277,8 @@ export function setHoistHeight(cables, top, load, attach = 0) {
 
 // Reusable water wash in print space. Deterministic stroke groups, no time noise.
 export function paintWaterWash(g, { shallow = EDITORIAL_3D.oceanMid, deep = EDITORIAL_3D.oceanDeep, seed = 1 } = {}) {
-  const { width: w, height: h } = g.canvas;
+  const matrix=g.getTransform();
+  const w=g.canvas.width/matrix.a, h=g.canvas.height/matrix.d;
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
   g.save();
   const gradient = g.createLinearGradient(0, 0, w, h);
@@ -281,8 +303,8 @@ export function paintWaterWash(g, { shallow = EDITORIAL_3D.oceanMid, deep = EDIT
 // 绘制真实 GeoJSON 海岸线水彩羊皮纸底图（与 editorial 2D 地图同色系）
 export function drawEditorialLandGeo(g, X, Z, geo, project) {
   g.beginPath();
-  for (const feat of (geo && geo.features) || []) {
-    const geom = feat.geometry;
+  for (const feat of geo?.features ?? (geo ? [geo] : [])) {
+    const geom = feat.geometry || feat;
     if (!geom) continue;
     const polys = geom.type === 'MultiPolygon' ? geom.coordinates : [geom.coordinates];
     for (const poly of polys) {
@@ -298,9 +320,56 @@ export function drawEditorialLandGeo(g, X, Z, geo, project) {
   }
 }
 
+// Print the same polygons used to check paths. Roads are clipped to the bank.
+export function printShore(H, {land,project,roads=[],ppu=22,water={},seed=5}) {
+  shoreline(land,project);
+  const sheet=H.printGround(({g,X,Z,line,washes})=>{
+    paintWaterWash(g,{seed,...water});
+    drawEditorialLandGeo(g,X,Z,land,project);
+    g.strokeStyle='rgba(157,190,178,.58)'; g.lineWidth=.55*ppu; g.stroke();
+    g.fillStyle=EDITORIAL_3D.land; g.fill('evenodd');
+    g.strokeStyle=EDITORIAL_3D.shoreCream; g.lineWidth=.105*ppu; g.stroke();
+    g.save();
+    g.clip('evenodd');
+    washes(['#d4b883','#acac7b','#c89b62','#f7e9cc']);
+    for(const {points,width=.65} of roads) {
+      const pts=points.map(p=>project(p));
+      line(pts,width+.12,'#af9368');
+      line(pts,width,'#e9dbbf');
+      g.setLineDash([ppu*.35,ppu*.3]);
+      line(pts,.035,'#a48658');
+      g.setLineDash([]);
+    }
+    g.restore();
+  },{ppu,seed});
+  sheet.userData.shore={land,project};
+  return sheet;
+}
+
 // 启动水彩 3D 全景：默认启用西伯利亚同款 bindMapCamera 真经纬度对位，默认不回灌 groundPrint 防 2D 漏方块
 export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) {
+  if (opts.sharedShore && (sheet.userData.shore?.project!==project ||
+      sheet.userData.shore?.land!==opts.land || !project.unproject || opts.bindCamera===false))
+    throw Error('Shared shore needs the printed land, projection and bound camera');
+  if (opts.transfers?.some(v=>v.t1>duration) || (opts.transfers?.length && !opts.pieces))
+    throw Error('Transfer outside scene');
+  const initial=new Set(H.scene.children);
+  for (const spec of opts.processes || []) {
+    if(spec.t1>duration) throw Error('Process outside scene');
+    installProcess(H,spec);
+  }
   if (opts.pieces) composeWatercolor(H, { ...opts, project });
+  if (opts.sharedShore) {
+    const detail=new THREE.Group();
+    for (const child of [...H.scene.children]) if (!initial.has(child)) detail.add(child);
+    H.scene.add(detail);
+    let fade=0;
+    H.onStep(t=>{
+      const u=fade ? Math.min(1,Math.max(0,Math.min(t,duration-t)/fade)) : 1;
+      detail.scale.y=.01+.99*u*u*(3-2*u);
+    });
+    H.setShoreFade=v=>{fade=v;};
+  }
   if (opts.tour) setWatercolorTour(H, opts.tour);
   if (!H.cameraController && opts.bindCamera !== false) {
     const { target, dist, pitch, yaw } = H.view;
@@ -326,11 +395,12 @@ export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) 
     paperStock: () => H.paper.sheet.toDataURL('image/webp', 0.85),
     seek(seconds, view) {
       const ratio = view && view.duration > 0 ? duration / view.duration : 1;
+      H.setShoreFade?.((view?.fade||0)*ratio);
       setView(view ? { ...view, duration, fade: (view.fade || 0) * ratio } : null);
       const target = THREE.MathUtils.clamp(seconds * ratio, 0, duration);
       if (target < timeline.time) timeline.restart();
       timeline.step(target - timeline.time, 1);
-      if (opts.checkBounds ?? !!opts.pieces) {
+      if (opts.sharedShore || (opts.checkBounds ?? !!opts.pieces)) {
         // Each corner ray must intersect the printed page, even during the
         // map-bound dissolve. A distant blank background is not coverage.
         const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
@@ -345,6 +415,24 @@ export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) 
       return target / ratio;
     },
   };
+  if (opts.sharedShore) {
+    api.groundPrint=()=>({...groundPrint(H,sheet,project),sharedShore:true,
+      coverage: corners=>shoreCoverage(H.bounds,corners.map(p=>project(p))) });
+    api.verifyAlignment=(view,screen)=>{
+      if(view.zoom<9)throw Error('Shared shore needs zoom >= 9 during fade');
+      const {width:w,height:h}=view;
+      const [cx,cz]=project(view.center);
+      const r=Math.min(w,h)*.22/mapPixelsPerUnit(view.zoom,view.center[1],project.scale);
+      let max=0;
+      for(const [x,z] of [[cx,cz],[cx-r,cz],[cx+r,cz],[cx,cz-r],[cx,cz+r]]) {
+        const p=new THREE.Vector3(x,0,z).project(H.camera);
+        const q=screen(project.unproject([x,z]));
+        max=Math.max(max,Math.hypot((1+p.x)*w/2-q.x,(1-p.y)*h/2-q.y));
+      }
+      if(!Number.isFinite(max)||max>2) throw Error('Misaligned ground projection: '+max+'px');
+      return max;
+    };
+  }
   if (window.parent !== window) api.seek(0);
   window.mapstagePanorama = api;
   if (window.parent !== window) window.parent.postMessage('mapstage-panorama-ready', window.location.origin);
