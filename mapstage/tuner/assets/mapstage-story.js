@@ -141,7 +141,14 @@
             resolve();
           }
           function announced(event) {
-            if (event.source === frame.contentWindow && event.origin === url.origin && event.data === 'mapstage-panorama-ready') loaded();
+            if (event.source !== frame.contentWindow || event.origin !== url.origin) return;
+            if (event.data === 'mapstage-panorama-ready') {
+              loaded();
+            } else if (event.data && event.data.type === 'mapstage-panorama-error') {
+              clearTimeout(timer);
+              root.removeEventListener('message', announced);
+              reject(new Error('3D 场景资源加载失败 [' + (event.data.id || clip.id) + '] ' + (event.data.url || clip.src) + ': ' + (event.data.message || 'unknown')));
+            }
           }
           root.addEventListener('message', announced);
           frame.addEventListener('load', loaded, { once: true });
@@ -217,7 +224,10 @@
           if (source.lastView !== key) {
             source.api.seek(local, view);
             if (source.api.verifyAlignment && view.fade && Math.min(local,view.duration-local)<=view.fade) {
-              source.api.verifyAlignment(view,function(p){return map.project(p);});
+              var hasTerrain = typeof map.getTerrain === 'function' && !!map.getTerrain();
+              source.api.verifyAlignment(view, hasTerrain
+                ? function (p) { return projectGround(p, view, view.width, view.height) || map.project(p); }
+                : function (p) { return map.project(p); });
             }
             source.lastView = key;
           }
@@ -3072,7 +3082,7 @@
         g.save();
         g.globalAlpha = clamp01(fade * b.alpha);
         g.translate(b.x + b.w / 2, b.foot);
-        if (v.p.mount.bm.contactShadow !== false) {
+        if (v.p.mount.bm.contactShadow !== false && !v.p.embeddedShadow) {
           g.save();
           g.scale(b.w * 0.56, b.h * 0.16);
           var wash = g.createRadialGradient(0,0,0,0,0,1);
@@ -3095,9 +3105,10 @@
     };
   }
 
-  function mountBiomes(map, list, duration, beforeWater, loadedIconImgs) {
+  function mountBiomes(map, list, duration, beforeWater, loadedIconImgs, loadedIconMeta) {
     if (!Array.isArray(list) || !list.length || typeof document === 'undefined') return { render: function () {} };
     var iconImgs = loadedIconImgs || {};
+    var iconMeta = loadedIconMeta || {};
     var mounts = [];
     var pieces = [];
     list.forEach(function (bm, bi) {
@@ -3377,7 +3388,7 @@
         if (opts.rot) ctx.rotate((opts.rot * Math.PI) / 180);
         if (opts.flipX) ctx.scale(-1, 1);
         if (isNum(opts.alpha)) ctx.globalAlpha = opts.alpha;
-        if (!opts.flat && bm.contactShadow) {
+        if (!opts.flat && bm.contactShadow && !opts.embeddedShadow) {
           ctx.shadowColor = 'rgba(77,52,30,0.28)';
           ctx.shadowBlur = dw * 0.028;
           ctx.shadowOffsetX = dw * 0.016;
@@ -3429,7 +3440,9 @@
             paintWash(pt[0], pt[1], rPx, (it.ry || it.r || 0.04) * cw, it.color || 'rgba(118,148,74,ALPHA)', it.opacity != null ? it.opacity : 0.32, ((it.rot || 0) * Math.PI) / 180);
           } else if (it.kind === 'sprite' && it.sprite && iconImgs[it.sprite]) {
             var spImg = iconImgs[it.sprite];
-            if (it.wash !== false && !it.flat) {
+            var spMeta = iconMeta[it.sprite] || null;
+            var spEmb = it.embeddedShadow === true || (it.embeddedShadow !== false && !!(spMeta && spMeta.embeddedShadow));
+            if (it.wash !== false && !it.flat && !(spEmb && it.wash !== true)) {
               paintWash(pt[0], pt[1] + rPx * 0.06, rPx * 1.15, rPx * 0.56, it.washColor || 'rgba(116,142,72,ALPHA)', isNum(it.washOpacity) ? it.washOpacity : 0.24, 0);
             }
             if (bm.upright && !it.flat) return; // wash stays on land
@@ -3442,6 +3455,7 @@
                   flat: !!it.flat,
                   anchorY: it.anchorY,
                   alpha: it.opacity,
+                  embeddedShadow: spEmb,
                 });
               },
             };
@@ -3589,8 +3603,11 @@
       }, beforeId);
       mounts.push({ bm: bm, sid: sid, vis: false, baseOp: bm.opacity != null ? bm.opacity : 0.94 });
       if (bm.upright) bm.items.forEach(function (it) {
-        if (it.kind === 'sprite' && !it.flat && iconImgs[it.sprite])
-          pieces.push({ mount: mounts[mounts.length-1], it: it, img: iconImgs[it.sprite] });
+        if (it.kind === 'sprite' && !it.flat && iconImgs[it.sprite]) {
+          var meta = iconMeta[it.sprite] || null;
+          var emb = it.embeddedShadow === true || (it.embeddedShadow !== false && !!(meta && meta.embeddedShadow));
+          pieces.push({ mount: mounts[mounts.length-1], it: it, img: iconImgs[it.sprite], embeddedShadow: emb });
+        }
       });
     });
     var drawUprights = mountUprights(map, pieces);
@@ -3666,7 +3683,53 @@
     return { flipX: false, rotateDeg: rot, css: 'rotate(' + rot.toFixed(1) + 'deg)' };
   }
 
-  function makeActorVisual(icon, size, color, customIcons, storyBase) {
+  function wrapDeg180(deg) {
+    var d = ((deg + 180) % 360 + 360) % 360 - 180;
+    return d === -180 ? 180 : d;
+  }
+
+  /**
+   * 8 方向共享 PNG 朝向选择器（纯函数）：
+   * - 按屏幕实际移动向量 (dx, dy) 选出与 screenAngleDeg 最接近的预渲染方向图
+   * - 仅施加极小微调角 (<= 12° + sway)，不做 scaleX(-1) 翻转或 28° 强行扭转
+   */
+  function selectSpriteDirection(dx, dy, dirEntries, opts) {
+    opts = opts || {};
+    var sway = isNum(opts.sway) ? opts.sway : 0;
+    if (!Array.isArray(dirEntries) || !dirEntries.length) return null;
+    if (Math.hypot(dx, dy) < 1e-6) {
+      var first = dirEntries[0];
+      return {
+        key: first.key,
+        url: first.url,
+        screenAngleDeg: first.screenAngleDeg,
+        residualDeg: sway,
+        css: 'rotate(' + sway.toFixed(1) + 'deg)',
+      };
+    }
+    var targetDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    var best = dirEntries[0];
+    var bestDiff = Math.abs(wrapDeg180(targetDeg - best.screenAngleDeg));
+    for (var i = 1; i < dirEntries.length; i++) {
+      var diff = Math.abs(wrapDeg180(targetDeg - dirEntries[i].screenAngleDeg));
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = dirEntries[i];
+      }
+    }
+    var maxResid = isNum(opts.maxResidualDeg) ? opts.maxResidualDeg : 12;
+    var rawResid = wrapDeg180(targetDeg - best.screenAngleDeg);
+    var resid = Math.max(-maxResid, Math.min(maxResid, rawResid)) + sway;
+    return {
+      key: best.key,
+      url: best.url,
+      screenAngleDeg: best.screenAngleDeg,
+      residualDeg: resid,
+      css: 'rotate(' + resid.toFixed(1) + 'deg)',
+    };
+  }
+
+  function makeActorVisual(icon, size, color, customIcons, storyBase, iconMetaMap) {
     var sz = Math.max(24, size || 56);
     var PP = root.MapStagePaperPieces || null;
     if (PP && (icon === 'ed-ship-aerial' || icon === 'ed-ship-blue-aerial' || icon === 'ed-ship-red-aerial')) {
@@ -3680,9 +3743,29 @@
       imShip.style.filter = 'drop-shadow(3px 6px 4px rgba(14,42,58,0.46))';
       return imShip;
     }
+    var meta = (iconMetaMap && icon && iconMetaMap[icon]) || null;
     var customDef = (customIcons && icon && customIcons[icon]) || null;
     if (!customDef && !SPRITE_SVG[icon] && Object.hasOwn(BRIGHT_PNG_ICONS, icon) && SCRIPT_DIR) {
       customDef = new URL('assets/icons/' + icon + '.png', SCRIPT_DIR).href;
+    }
+    var imgUrl = (meta && meta.url)
+      || (typeof customDef === 'string' && !/^\s*</.test(customDef) ? (storyBase ? new URL(customDef, storyBase).href : customDef) : null)
+      || (customDef && typeof customDef === 'object' && typeof customDef.file === 'string' ? (storyBase ? new URL(customDef.file, storyBase).href : customDef.file) : null);
+    if (imgUrl) {
+      var im = document.createElement('img');
+      im.src = imgUrl;
+      im.style.width = sz + 'px';
+      im.style.height = 'auto';
+      im.style.display = 'block';
+      im.style.objectFit = 'contain';
+      var hasEmbShadow = !!(meta && meta.embeddedShadow) || (customDef && typeof customDef === 'object' && customDef.embeddedShadow === true) || /\/models\/sprites\//.test(imgUrl);
+      if (hasEmbShadow) {
+        im.style.filter = 'contrast(1.03) saturate(1.05)';
+        im.dataset.embeddedShadow = 'true';
+      } else {
+        im.style.filter = 'contrast(1.08) saturate(1.12) drop-shadow(0 1px 0.8px rgba(24,16,10,0.58)) drop-shadow(2px 4px 2.5px rgba(10,24,36,0.48))';
+      }
+      return im;
     }
     if (SPRITE_SVG[icon]) {
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -3693,16 +3776,6 @@
       svg.style.color = color || '#1e4e79';
       svg.innerHTML = SPRITE_SVG[icon];
       return svg;
-    }
-    if (typeof customDef === 'string' && !/^\s*</.test(customDef)) {
-      var im = document.createElement('img');
-      im.src = storyBase ? new URL(customDef, storyBase).href : customDef;
-      im.style.width = sz + 'px';
-      im.style.height = 'auto';
-      im.style.display = 'block';
-      im.style.objectFit = 'contain';
-      im.style.filter = 'contrast(1.08) saturate(1.12) drop-shadow(0 1px 0.8px rgba(24,16,10,0.58)) drop-shadow(2px 4px 2.5px rgba(10,24,36,0.48))';
-      return im;
     }
     var fb = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     fb.setAttribute('viewBox', '0 0 64 64');
@@ -3805,7 +3878,7 @@
     };
   }
 
-  function mountActors(map, list, routeMap, duration, mapEl, customIcons, storyBase) {
+  function mountActors(map, list, routeMap, duration, mapEl, customIcons, storyBase, iconMetaMap) {
     if (!Array.isArray(list) || !list.length) return { render: function () {} };
     var mounts = [];
     list.forEach(function (a, ai) {
@@ -3815,13 +3888,17 @@
       var motion = a.motion || {};
       var mode = motion.mode || 'glide';
       var count = mode === 'queue' ? Math.max(1, motion.count || 6) : 1;
+      var iconKey = a.icon || 'ed-freighter';
+      var iconMeta = (iconMetaMap && iconMetaMap[iconKey]) || null;
+      var dirEntries = (iconMeta && Array.isArray(iconMeta.dirEntries) && iconMeta.dirEntries.length >= 2) ? iconMeta.dirEntries : null;
       var units = [];
       for (var ui = 0; ui < count; ui++) {
         var wrap = document.createElement('div');
         wrap.className = 'ms-actor';
         var body = document.createElement('div');
         body.className = 'ms-actor-body';
-        body.appendChild(makeActorVisual(a.icon || 'ed-freighter', a.size || 56, a.color, customIcons, storyBase));
+        var visEl = makeActorVisual(iconKey, a.size || 56, a.color, customIcons, storyBase, iconMetaMap);
+        body.appendChild(visEl);
         wrap.appendChild(body);
         var badgeEl = null;
         if (ui === 0 && a.badge && a.badge.text) {
@@ -3832,7 +3909,7 @@
           wrap.appendChild(badgeEl);
         }
         mapEl.appendChild(wrap);
-        units.push({ wrap: wrap, body: body, badgeEl: badgeEl });
+        units.push({ wrap: wrap, body: body, img: visEl && visEl.tagName === 'IMG' ? visEl : null, dirEntries: dirEntries, lastDirKey: '', badgeEl: badgeEl });
       }
       var wakeId = null;
       if (a.wake && mode !== 'queue') {
@@ -3908,6 +3985,12 @@
               u.wrap.style.transform = 'translate(-50%,-50%) scale(' + unitScale.toFixed(4) + ')';
               if (a.heading === false && !a.isoFlip) {
                 u.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + sway).toFixed(1) + 'deg)';
+              } else if (u.dirEntries && u.img) {
+                var selQ = selectSpriteDirection((pNext.x - pPrev.x) * state.direction, (pNext.y - pPrev.y) * state.direction, u.dirEntries, { sway: sway * 0.45 });
+                if (selQ) {
+                  if (u.lastDirKey !== selQ.key) { u.img.src = selQ.url; u.lastDirKey = selQ.key; u.img.dataset.dirKey = selQ.key; }
+                  u.body.style.transform = selQ.css;
+                }
               } else {
                 u.body.style.transform = actorHeadingTransform((pNext.x - pPrev.x) * state.direction, (pNext.y - pPrev.y) * state.direction, {
                   isoFlip: !!a.isoFlip,
@@ -3933,6 +4016,12 @@
             u0.wrap.style.transform = 'translate(-50%,-50%) scale(' + scA.toFixed(4) + ')';
             if (a.heading === false && !a.isoFlip) {
               u0.body.style.transform = 'rotate(' + ((isNum(a.rotateOffset) ? a.rotateOffset : 0) + rock).toFixed(1) + 'deg)';
+            } else if (u0.dirEntries && u0.img) {
+              var sel1 = selectSpriteDirection((pNext1.x - pPrev1.x) * state.direction, (pNext1.y - pPrev1.y) * state.direction, u0.dirEntries, { sway: rock * 0.45 });
+              if (sel1) {
+                if (u0.lastDirKey !== sel1.key) { u0.img.src = sel1.url; u0.lastDirKey = sel1.key; u0.img.dataset.dirKey = sel1.key; }
+                u0.body.style.transform = sel1.css;
+              }
             } else {
               u0.body.style.transform = actorHeadingTransform((pNext1.x - pPrev1.x) * state.direction, (pNext1.y - pPrev1.y) * state.direction, {
                 isoFlip: !!a.isoFlip,
@@ -4482,6 +4571,7 @@
     });
     var fetchedGeo = {};
     var loadedIconImgs = {};
+    var loadedIconMeta = {};
     var nightCredit = '';
     return Promise.resolve().then(function () {
       var tasks = [];
@@ -4495,17 +4585,110 @@
       });
       var iconDefs = (opts.story && opts.story.icons && typeof opts.story.icons === 'object') ? opts.story.icons : null;
       if (iconDefs && typeof root.Image === 'function') {
+        var manifestUrls = {};
+        if (opts.story && opts.story.spriteManifest) {
+          var smu = new URL(opts.story.spriteManifest, storyBase).href;
+          manifestUrls[smu] = true;
+        }
         Object.keys(iconDefs).forEach(function (k) {
           var v = iconDefs[k];
-          if (typeof v !== 'string' || /^\s*</.test(v)) return;
-          tasks.push(new Promise(function (resolve) {
-            var im = new root.Image();
-            im.crossOrigin = 'anonymous';
-            im.onload = function () { loadedIconImgs[k] = im; resolve(); };
-            im.onerror = function () { resolve(); };
-            im.src = new URL(v, storyBase).href;
-          }));
+          if (typeof v === 'string' && /\/models\/sprites\/[^/]+\.png$/i.test(v)) {
+            manifestUrls[new URL('index.json', new URL(v, storyBase)).href] = true;
+          } else if (v && typeof v === 'object' && v.spriteSet) {
+            var mUrl = v.manifest ? new URL(v.manifest, storyBase).href : new URL('/assets/models/sprites/index.json', storyBase).href;
+            manifestUrls[mUrl] = true;
+          }
         });
+        var fetchedManifests = {};
+        var manifestKeys = Object.keys(manifestUrls);
+        var loadManifestsPromise = Promise.all(manifestKeys.map(function (mu) {
+          return fetch(mu).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            if (j && j.sprites) fetchedManifests[mu] = j;
+          }).catch(function () {});
+        }));
+        var DEFAULT_DIR_SCREEN_ANGLES = { d000: 0, d045: -26.57, d090: -90, d135: -153.43, d180: 180, d225: 153.43, d270: 90, d315: 26.57 };
+        tasks.push(loadManifestsPromise.then(function () {
+          var imgTasks = [];
+          function preloadUrl(u, onDone) {
+            imgTasks.push(new Promise(function (resolve) {
+              var im = new root.Image();
+              im.crossOrigin = 'anonymous';
+              im.onload = function () { if (onDone) onDone(im); resolve(); };
+              im.onerror = function () { resolve(); };
+              im.src = u;
+            }));
+          }
+          Object.keys(iconDefs).forEach(function (k) {
+            var v = iconDefs[k];
+            if (typeof v === 'string' && /^\s*</.test(v)) return;
+            var mainUrl = null;
+            var embeddedShadow = false;
+            var dirMap = null;
+            var dirAngles = null;
+            var dirBase = storyBase;
+            var naturalAngle = null;
+
+            if (typeof v === 'string') {
+              mainUrl = new URL(v, storyBase).href;
+              embeddedShadow = /\/models\/sprites\//.test(mainUrl);
+              var mMatch = mainUrl.match(/^(.*\/models\/sprites\/)([^/]+)\.png$/i);
+              if (mMatch) {
+                var mfUrl = mMatch[1] + 'index.json';
+                var mf = fetchedManifests[mfUrl];
+                var baseId = mMatch[2];
+                // 仅当引用默认主图 (<id>.png) 时自动水合 8 方向；若手动点名 <id>-d000.png 则尊重固定方向
+                if (mf && mf.sprites && mf.sprites[baseId]) {
+                  var ent = mf.sprites[baseId];
+                  embeddedShadow = ent.embeddedShadow !== false;
+                  if (isNum(ent.naturalAngleDeg)) naturalAngle = ent.naturalAngleDeg;
+                  if (ent.directions) {
+                    dirMap = ent.directions;
+                    dirAngles = ent.directionAngles || DEFAULT_DIR_SCREEN_ANGLES;
+                    dirBase = mfUrl;
+                  }
+                }
+              }
+            } else if (v && typeof v === 'object') {
+              if (v.spriteSet) {
+                var mfU = v.manifest ? new URL(v.manifest, storyBase).href : new URL('/assets/models/sprites/index.json', storyBase).href;
+                var mfObj = fetchedManifests[mfU];
+                var entObj = mfObj && mfObj.sprites && mfObj.sprites[v.spriteSet];
+                if (entObj) {
+                  mainUrl = new URL(entObj.file, mfU).href;
+                  embeddedShadow = v.embeddedShadow !== undefined ? !!v.embeddedShadow : (entObj.embeddedShadow !== false);
+                  dirMap = entObj.directions || null;
+                  dirAngles = entObj.directionAngles || DEFAULT_DIR_SCREEN_ANGLES;
+                  dirBase = mfU;
+                  if (isNum(entObj.naturalAngleDeg)) naturalAngle = entObj.naturalAngleDeg;
+                }
+              } else if (typeof v.file === 'string') {
+                mainUrl = new URL(v.file, storyBase).href;
+                embeddedShadow = v.embeddedShadow === true || (v.embeddedShadow !== false && /\/models\/sprites\//.test(mainUrl));
+                dirMap = v.directions || null;
+                dirAngles = v.directionAngles || DEFAULT_DIR_SCREEN_ANGLES;
+                if (isNum(v.naturalAngle)) naturalAngle = v.naturalAngle;
+              }
+            }
+            if (!mainUrl) return;
+            var dirEntries = [];
+            if (dirMap && typeof dirMap === 'object') {
+              Object.keys(dirMap).forEach(function (dk) {
+                var du = new URL(dirMap[dk], dirBase).href;
+                var ang = (dirAngles && isNum(dirAngles[dk])) ? dirAngles[dk] : (isNum(DEFAULT_DIR_SCREEN_ANGLES[dk]) ? DEFAULT_DIR_SCREEN_ANGLES[dk] : 0);
+                dirEntries.push({ key: dk, url: du, screenAngleDeg: ang });
+                preloadUrl(du);
+              });
+            }
+            loadedIconMeta[k] = {
+              url: mainUrl,
+              embeddedShadow: embeddedShadow,
+              naturalAngle: naturalAngle,
+              dirEntries: dirEntries,
+            };
+            preloadUrl(mainUrl, function (im) { loadedIconImgs[k] = im; });
+          });
+          return Promise.all(imgTasks);
+        }));
       }
       return Promise.all(tasks);
     }).then(function () {
@@ -4599,7 +4782,7 @@
             var shots = directedShots(story, size);
             var zoomDelta = isNum(opts.zoomDelta) ? opts.zoomDelta : 0;
             var beforeWater = regionBeforeId(map);
-            var biomeLayer = mountBiomes(map, story.biomes, story.duration, beforeWater, loadedIconImgs);
+            var biomeLayer = mountBiomes(map, story.biomes, story.duration, beforeWater, loadedIconImgs, loadedIconMeta);
             var regions = (story.regions || []).map(function (reg) {
               return mountRegion(map, reg, resolveRegionGeoJSON(reg, fetchedGeo), story.duration, beforeWater, paper);
             });
@@ -4617,7 +4800,7 @@
             var markers = (story.markers || []).map(function (mk) { return mountMarker(map, mk, routeMap, story.duration, mapEl, customIcons, opts.storyBase); });
             var fxLayer = mountFx(mapEl, story.fx, lookCfg);
             var spotlightLayer = mountSpotlights(mapEl, story.spotlights, map, story.duration);
-            var actorLayer = mountActors(map, story.actors, routeMap, story.duration, mapEl, customIcons, opts.storyBase);
+            var actorLayer = mountActors(map, story.actors, routeMap, story.duration, mapEl, customIcons, opts.storyBase, loadedIconMeta);
             var flowLayer = mountFlows(map, story.flows, routeMap, story.duration);
             var territoryFxLayer = mountTerritoryFx(map, story.territoryFx, story.duration);
             var geoNotesLayer = mountGeoNotes(mapEl, story.geoNotes, map, story.duration);
@@ -5055,6 +5238,7 @@
     haversineKm: haversineKm,
     bearingDeg: bearingDeg,
     actorHeadingTransform: actorHeadingTransform,
+    selectSpriteDirection: selectSpriteDirection,
     sliceRoute: sliceRoute,
     sliceRouteSpan: sliceRouteSpan,
     normalizeWashColor: normalizeWashColor,

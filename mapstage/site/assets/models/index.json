@@ -1,0 +1,303 @@
+{
+  "version": 2,
+  "units": "mapstage-local",
+  "up": "+Y",
+  "forward": "+X",
+  "materialProfile": "editorial-watercolor",
+  "assets": {
+    "ore-cargo": {
+      "file": "transport/ore-cargo.glb",
+      "sizeKB": 31.87,
+      "surface": "any",
+      "dimensions": [
+        1.56,
+        0.68,
+        0.68
+      ],
+      "sockets": {
+        "bottom": [
+          0,
+          0.0,
+          0
+        ],
+        "top": [
+          0,
+          0.68,
+          0
+        ]
+      }
+    },
+    "container-ship": {
+      "file": "transport/container-ship.glb",
+      "sizeKB": 230.26,
+      "surface": "water",
+      "length": 6.95,
+      "beam": 2.18,
+      "deckMaxContainerY": 2.27,
+      "sockets": {
+        "pick": [
+          1.05,
+          1.59,
+          0.42
+        ]
+      }
+    },
+    "sts-crane-portal": {
+      "file": "port/sts-crane-portal.glb",
+      "sizeKB": 146.49,
+      "surface": "land",
+      "railGauge": 4.1,
+      "railTopY": 0.09,
+      "boomTrolleyY": 4.94,
+      "trolleySheaveY": 4.62,
+      "travelCargoY": 2.85,
+      "minLiftCargoY": 2.62,
+      "maxLiftCargoY": 3.3400000000000003,
+      "hoistFloorY": 0.0,
+      "minRopeLength": 0.08,
+      "minHeadroom": 0.01,
+      "boomSpanZ": [
+        -5.85,
+        3.65
+      ],
+      "railZOffsets": [
+        -2.05,
+        2.05
+      ],
+      "ropeOffsetsXZ": [
+        [
+          -0.66,
+          -0.28
+        ],
+        [
+          0.66,
+          -0.28
+        ],
+        [
+          -0.66,
+          0.28
+        ],
+        [
+          0.66,
+          0.28
+        ]
+      ]
+    },
+    "sts-crane-trolley": {
+      "file": "port/sts-crane-trolley.glb",
+      "sizeKB": 29.16,
+      "surface": "air",
+      "sheaveOffsetY": -0.32,
+      "cabBoundsX": [
+        -1.48,
+        -1.0
+      ],
+      "cabBottomOffsetY": -0.88
+    },
+    "sts-crane-spreader": {
+      "file": "port/sts-crane-spreader.glb",
+      "sizeKB": 25.79,
+      "surface": "air",
+      "sheaveOffsetY": 0.24,
+      "height": 0.2,
+      "pulleyTopY": 0.3
+    },
+    "container-truck": {
+      "file": "transport/container-truck.glb",
+      "sizeKB": 122.75,
+      "surface": "land",
+      "wheelRadius": 0.175,
+      "wheelCount": 5,
+      "sockets": {
+        "cargo": [
+          0,
+          0.47,
+          0
+        ]
+      },
+      "movingParts": {
+        "wheels": {
+          "prefix": "Pivot_Wheel_",
+          "axis": "Z",
+          "count": 5
+        }
+      }
+    },
+    "rotary-kiln-base": {
+      "file": "energy/rotary-kiln-base.glb",
+      "sizeKB": 62.11,
+      "surface": "land",
+      "length": 7.4,
+      "tiltRad": -0.035,
+      "drumCenterY": 1.72,
+      "gearRatio": -3.5,
+      "teethGear": 28,
+      "teethPinion": 8,
+      "ports": {
+        "feedIn": {
+          "role": "socket",
+          "type": "feed-chute",
+          "axis": [1, 0, 0],
+          "radius": 0.5,
+          "maxDepth": 0.19,
+          "tolerance": 0.01
+        }
+      },
+      "sockets": {
+        "feedIn": [
+          -4.528,
+          2.15,
+          -0.0
+        ],
+        "stackTop": [
+          -3.848,
+          6.65,
+          -0.0
+        ],
+        "pinion": [
+          -0.55,
+          1.2322,
+          -0.9536
+        ]
+      }
+    },
+    "rotary-kiln-drum": {
+      "file": "energy/rotary-kiln-drum.glb",
+      "sizeKB": 58.31,
+      "surface": "land",
+      "radiusRing": 0.8,
+      "radiusGear": 0.84,
+      "teeth": 28
+    },
+    "rotary-kiln-pinion": {
+      "file": "energy/rotary-kiln-pinion.glb",
+      "sizeKB": 12.23,
+      "surface": "land",
+      "radiusPinion": 0.24,
+      "teeth": 8
+    },
+    "ore-conveyor-splitter": {
+      "ports": {
+        "outKiln1": { "role": "plug", "type": "feed-chute" },
+        "outKiln2": { "role": "plug", "type": "feed-chute" }
+      },
+      "file": "mining/ore-conveyor-splitter.glb",
+      "sizeKB": 90.0,
+      "surface": "land",
+      "beltStart": [
+        -4.6,
+        0.92,
+        -0.0
+      ],
+      "beltEnd": [
+        3.2,
+        2.62,
+        -0.0
+      ],
+      "beltNormal": [
+        -0.2129,
+        0.9771,
+        -0.0
+      ],
+      "sockets": {
+        "outKiln1": [
+          5.42,
+          2.15,
+          -2.2
+        ],
+        "outKiln2": [
+          5.42,
+          2.15,
+          2.2
+        ]
+      }
+    },
+    "leaching-plant": {
+      "file": "energy/leaching-plant.glb",
+      "sizeKB": 141.36,
+      "surface": "land",
+      "pipeStart": [
+        -11.2,
+        2.48,
+        0.25
+      ],
+      "pipeEnd": [
+        1.35,
+        2.48,
+        0.25
+      ]
+    },
+    "industrial-fab": {
+      "file": "port/industrial-fab.glb",
+      "sizeKB": 52.5,
+      "surface": "land",
+      "dimensions": [
+        6.4,
+        2.6,
+        3.6
+      ]
+    },
+    "industrial-port": {
+      "file": "port/industrial-port.glb",
+      "sizeKB": 28.26,
+      "surface": "land",
+      "dimensions": [
+        5.2,
+        2.4,
+        3.4
+      ]
+    },
+    "wind-turbine-tower": {
+      "file": "energy/wind-turbine-tower.glb",
+      "sizeKB": 7.75,
+      "surface": "land",
+      "sockets": {
+        "hub": [
+          0,
+          5.15,
+          -0.5
+        ]
+      }
+    },
+    "wind-turbine-rotor": {
+      "file": "energy/wind-turbine-rotor.glb",
+      "sizeKB": 7.69,
+      "surface": "air"
+    },
+    "tanker-vlcc": {
+      "file": "transport/tanker-vlcc.glb",
+      "sizeKB": 66.14,
+      "surface": "water",
+      "length": 7.8,
+      "beam": 2.52,
+      "sockets": {
+        "manifold": [
+          0.4,
+          1.02,
+          1.25
+        ]
+      }
+    },
+    "cargo-plane": {
+      "file": "transport/cargo-plane.glb",
+      "sizeKB": 66.95,
+      "surface": "air",
+      "wingspan": 5.56,
+      "length": 5.7
+    },
+    "haul-truck": {
+      "file": "transport/haul-truck.glb",
+      "sizeKB": 44.43,
+      "surface": "land",
+      "wheelRadius": 0.34,
+      "wheelCount": 2,
+      "movingParts": {
+        "wheels": {
+          "prefix": "Pivot_Wheel_",
+          "axis": "Z",
+          "count": 2
+        }
+      }
+    }
+  }
+}

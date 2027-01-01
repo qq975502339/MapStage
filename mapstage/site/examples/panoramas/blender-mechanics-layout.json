@@ -1,0 +1,17 @@
+{
+  "name": "generic-blender-mechanics-test",
+  "description": "Git-tracked full industrial scene layout shared by runtime scene assembly and Layer-2 collision validation",
+  "placements": [
+    { "id": "cranePortal", "asset": "sts-crane-portal",      "pos": [-0.45, 0, 6.05],  "rotY": 0, "scale": 1 },
+    { "id": "conveyor", "asset": "ore-conveyor-splitter", "pos": [-1.35, 0, 12.40], "rotY": 0, "scale": 1,
+      "connections": { "outKiln1": ["kiln1", "feedIn"], "outKiln2": ["kiln2", "feedIn"] } },
+    { "id": "kiln1",       "asset": "rotary-kiln-base",      "pos": [8.598, 0, 10.20], "rotY": 0, "scale": 1 },
+    { "id": "kiln2",       "asset": "rotary-kiln-base",      "pos": [8.598, 0, 14.60], "rotY": 0, "scale": 1 },
+    { "id": "leaching",    "asset": "leaching-plant",        "pos": [11.20, 0, 19.20], "rotY": 0, "scale": 1 },
+    { "id": "hallFab1",    "asset": "industrial-fab",        "pos": [-10.2, 0, 15.2],  "rotY": 0, "scale": 1 },
+    { "id": "hallFab2",    "asset": "industrial-fab",        "pos": [18.0, 0, 13.8],   "rotY": 0, "scale": 1 },
+    { "id": "hallPort",    "asset": "industrial-port",       "pos": [-17.2, 0, 12.4],  "rotY": 0, "scale": 1 },
+    { "id": "turbine1",    "asset": "wind-turbine-tower",    "pos": [17.2, 0, 5.8],    "rotY": 0, "scale": 1 },
+    { "id": "turbine2",    "asset": "wind-turbine-tower",    "pos": [21.6, 0, 6.4],    "rotY": 0, "scale": 1 }
+  ]
+}

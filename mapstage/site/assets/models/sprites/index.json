@@ -1,0 +1,162 @@
+{
+  "version": 2,
+  "cameraElevationDeg": 30.0,
+  "defaultModelYawDeg": 46.76,
+  "naturalAngleDeg": -28.0,
+  "embeddedShadow": true,
+  "resolution": 512,
+  "sprites": {
+    "tanker-vlcc": {
+      "assetId": "tanker-vlcc",
+      "glb": "transport/tanker-vlcc.glb",
+      "file": "tanker-vlcc.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true,
+      "directions": {
+        "d000": "tanker-vlcc-d000.png",
+        "d045": "tanker-vlcc-d045.png",
+        "d090": "tanker-vlcc-d090.png",
+        "d135": "tanker-vlcc-d135.png",
+        "d180": "tanker-vlcc-d180.png",
+        "d225": "tanker-vlcc-d225.png",
+        "d270": "tanker-vlcc-d270.png",
+        "d315": "tanker-vlcc-d315.png"
+      },
+      "directionAngles": {
+        "d000": -0.0,
+        "d045": -26.57,
+        "d090": -90.0,
+        "d135": -153.43,
+        "d180": 180.0,
+        "d225": 153.43,
+        "d270": 90.0,
+        "d315": 26.57
+      }
+    },
+    "container-ship": {
+      "assetId": "container-ship",
+      "glb": "transport/container-ship.glb",
+      "file": "container-ship.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true,
+      "directions": {
+        "d000": "container-ship-d000.png",
+        "d045": "container-ship-d045.png",
+        "d090": "container-ship-d090.png",
+        "d135": "container-ship-d135.png",
+        "d180": "container-ship-d180.png",
+        "d225": "container-ship-d225.png",
+        "d270": "container-ship-d270.png",
+        "d315": "container-ship-d315.png"
+      },
+      "directionAngles": {
+        "d000": -0.0,
+        "d045": -26.57,
+        "d090": -90.0,
+        "d135": -153.43,
+        "d180": 180.0,
+        "d225": 153.43,
+        "d270": 90.0,
+        "d315": 26.57
+      }
+    },
+    "cargo-plane": {
+      "assetId": "cargo-plane",
+      "glb": "transport/cargo-plane.glb",
+      "file": "cargo-plane.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true,
+      "directions": {
+        "d000": "cargo-plane-d000.png",
+        "d045": "cargo-plane-d045.png",
+        "d090": "cargo-plane-d090.png",
+        "d135": "cargo-plane-d135.png",
+        "d180": "cargo-plane-d180.png",
+        "d225": "cargo-plane-d225.png",
+        "d270": "cargo-plane-d270.png",
+        "d315": "cargo-plane-d315.png"
+      },
+      "directionAngles": {
+        "d000": -0.0,
+        "d045": -26.57,
+        "d090": -90.0,
+        "d135": -153.43,
+        "d180": 180.0,
+        "d225": 153.43,
+        "d270": 90.0,
+        "d315": 26.57
+      }
+    },
+    "haul-truck": {
+      "assetId": "haul-truck",
+      "glb": "transport/haul-truck.glb",
+      "file": "haul-truck.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true,
+      "directions": {
+        "d000": "haul-truck-d000.png",
+        "d045": "haul-truck-d045.png",
+        "d090": "haul-truck-d090.png",
+        "d135": "haul-truck-d135.png",
+        "d180": "haul-truck-d180.png",
+        "d225": "haul-truck-d225.png",
+        "d270": "haul-truck-d270.png",
+        "d315": "haul-truck-d315.png"
+      },
+      "directionAngles": {
+        "d000": -0.0,
+        "d045": -26.57,
+        "d090": -90.0,
+        "d135": -153.43,
+        "d180": 180.0,
+        "d225": 153.43,
+        "d270": 90.0,
+        "d315": 26.57
+      }
+    },
+    "container-truck": {
+      "assetId": "container-truck",
+      "glb": "transport/container-truck.glb",
+      "file": "container-truck.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true
+    },
+    "sts-crane-portal": {
+      "assetId": "sts-crane-portal",
+      "glb": "port/sts-crane-portal.glb",
+      "file": "sts-crane-portal.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true
+    },
+    "industrial-fab": {
+      "assetId": "industrial-fab",
+      "glb": "port/industrial-fab.glb",
+      "file": "industrial-fab.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true
+    },
+    "leaching-plant": {
+      "assetId": "leaching-plant",
+      "glb": "energy/leaching-plant.glb",
+      "file": "leaching-plant.png",
+      "w": 512,
+      "h": 512,
+      "naturalAngleDeg": -28.0,
+      "embeddedShadow": true
+    }
+  }
+}

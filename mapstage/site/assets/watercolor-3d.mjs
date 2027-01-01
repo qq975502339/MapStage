@@ -3,6 +3,38 @@
 import * as THREE from 'three';
 import { installProcess } from './watercolor-process.mjs';
 export { installProcess };
+import { patchWatercolorMaterial, watercolorStyleKey, addContactShadow } from './watercolor-materials.mjs';
+export { patchWatercolorMaterial, watercolorStyleKey, addContactShadow };
+import {
+  findControlPivots,
+  getLocalSocket,
+  getWorldSocket,
+  snapBySockets,
+  mountShipMotion,
+  mountVehicleMotion,
+  mountCraneTransfer,
+  mountConveyorMotion,
+  mountRotaryKiln,
+  mountPipeFlow,
+  mountRotorMotion,
+  measureSubjectVisibility,
+  planSubjectTour,
+} from './watercolor-mechanics.mjs';
+export {
+  findControlPivots,
+  getLocalSocket,
+  getWorldSocket,
+  snapBySockets,
+  mountShipMotion,
+  mountVehicleMotion,
+  mountCraneTransfer,
+  mountConveyorMotion,
+  mountRotaryKiln,
+  mountPipeFlow,
+  mountRotorMotion,
+  measureSubjectVisibility,
+  planSubjectTour,
+};
 import { createHarness } from 'papercraft/template/harness.js';
 import { imageCard, boxFold } from 'papercraft/lib/paperkit-3d.js';
 import { bindMapCamera, matchDistance, mapPixelsPerUnit, shoreCoverage } from './panorama-camera.mjs';
@@ -110,6 +142,188 @@ export function createWatercolorHarness(opts = {}) {
       exposure: 0.95, contrast: 1.01, vignette: 0.06, vignetteColor: '#3a2d1e',
     }, opts.lens || {}),
   });
+}
+
+// 统一加载由 Blender (vendor/blender-skills) 导出的轻量化 GLB 3D 资产（三层洁净缓存）：
+//   1) GLTFLoader 单例缓存
+//   2) 绝对 URL -> Promise<GLTF> 原始洁净资产缓存（永不原地污染原始材质，失败自动剔除缓存并上报错误）
+//   3) 实例创建：独立变换、独立阴影设置；按 (原始材质 + 水彩参数键) 共享或独立克隆并完整绑定水彩着色器
+let _gltfLoaderPromise = null;
+const _gltfCache = new Map();
+const _manifestCache = new Map();
+const _styledMaterialCache = new WeakMap(); // baseMat -> Map<styleKey, styledMat>
+
+async function getGLTFLoader() {
+  if (!_gltfLoaderPromise) {
+    _gltfLoaderPromise = import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader());
+  }
+  return _gltfLoaderPromise;
+}
+
+export function reportPanoramaError(err, meta = {}) {
+  const payload = {
+    type: 'mapstage-panorama-error',
+    id: meta.id || '',
+    url: meta.url || '',
+    message: err && err.message ? err.message : String(err),
+  };
+  if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(payload, window.location.origin);
+    } catch (_) {}
+  }
+  return payload;
+}
+
+// 计算任意嵌套父级变换（平移/旋转/缩放）下 Socket_* 相对 root 根节点的精确坐标
+export function extractAssetSockets(root) {
+  const sockets = {};
+  root.updateMatrixWorld(true);
+  const invRoot = root.matrixWorld.clone().invert();
+  const pos = new THREE.Vector3();
+  root.traverse((obj) => {
+    if (!obj.name || !obj.name.startsWith('Socket_')) return;
+    const key = obj.name.slice('Socket_'.length);
+    const keyLower = key.charAt(0).toLowerCase() + key.slice(1);
+    pos.setFromMatrixPosition(obj.matrixWorld).applyMatrix4(invRoot);
+    const arr = [
+      Math.abs(pos.x) < 1e-6 ? 0 : +pos.x.toFixed(6),
+      Math.abs(pos.y) < 1e-6 ? 0 : +pos.y.toFixed(6),
+      Math.abs(pos.z) < 1e-6 ? 0 : +pos.z.toFixed(6),
+    ];
+    sockets[keyLower] = arr;
+    sockets[obj.name] = arr;
+  });
+  return sockets;
+}
+
+function getStyledVariant(baseMat, H, styleOpts, cloneIndependent) {
+  if (!baseMat || !baseMat.isMeshStandardMaterial) return baseMat;
+  if (cloneIndependent) {
+    const fresh = baseMat.clone();
+    fresh.userData = { ...fresh.userData, _wcPatched: false, _wcCompiled: false };
+    return patchWatercolorMaterial(fresh, H, { ...styleOpts, force: true });
+  }
+  const activePaperMap = (styleOpts.usePaperMap && H?.paper?.map) ? H.paper.map : null;
+  const key = watercolorStyleKey({
+    ...styleOpts,
+    hasPaperMap: !!activePaperMap,
+    paperMapId: activePaperMap ? (activePaperMap.uuid || 'tex') : '',
+  });
+  let byKey = _styledMaterialCache.get(baseMat);
+  if (!byKey) {
+    byKey = new Map();
+    _styledMaterialCache.set(baseMat, byKey);
+  }
+  let styled = byKey.get(key);
+  if (!styled) {
+    const copy = baseMat.clone();
+    copy.userData = { ...copy.userData, _wcPatched: false, _wcCompiled: false };
+    styled = patchWatercolorMaterial(copy, H, { ...styleOpts, force: true });
+    byKey.set(key, styled);
+  }
+  return styled;
+}
+
+export function styleBlenderModel(root, H, {
+  castShadow = true,
+  receiveShadow = true,
+  cloneMaterials = false,
+  minRoughness = 0.78,
+  maxMetalness = 0.18,
+  washAmp = 0.16,
+  fiberAmp = 0.075,
+  edgePool = 0.24,
+  paperTint = 0.07,
+  usePaperMap = true,
+} = {}) {
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = castShadow;
+    obj.receiveShadow = receiveShadow;
+    const hasUv = !!(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.uv);
+    const styleOpts = {
+      minRoughness,
+      maxMetalness,
+      washAmp,
+      fiberAmp,
+      edgePool,
+      paperTint,
+      usePaperMap: usePaperMap && hasUv,
+    };
+    if (Array.isArray(obj.material)) {
+      obj.material = obj.material.map((m) => getStyledVariant(m, H, styleOpts, cloneMaterials));
+    } else if (obj.material) {
+      obj.material = getStyledVariant(obj.material, H, styleOpts, cloneMaterials);
+    }
+  });
+  return root;
+}
+
+export async function loadBlenderAsset(url, H, opts = {}) {
+  const absUrl = (typeof window !== 'undefined' && window.location)
+    ? new URL(url, window.location.href).href
+    : String(url);
+  let pending = _gltfCache.get(absUrl);
+  if (!pending) {
+    pending = getGLTFLoader()
+      .then((loader) => loader.loadAsync(absUrl))
+      .catch((err) => {
+        _gltfCache.delete(absUrl);
+        reportPanoramaError(err, { id: opts.id || '', url: absUrl });
+        throw err;
+      });
+    _gltfCache.set(absUrl, pending);
+  }
+  const gltf = await pending;
+  // 原始 gltf.scene 永远保持洁净，先克隆实例再按本次调用参数独立应用材质与阴影
+  const root = gltf.scene.clone(true);
+  styleBlenderModel(root, H, opts);
+  root.userData.animations = gltf.animations || [];
+  root.userData.sockets = extractAssetSockets(root);
+  root.userData.sourceUrl = absUrl;
+  return root;
+}
+
+export async function loadIndustrialManifest(base = '/assets/models/') {
+  const absBase = (typeof window !== 'undefined' && window.location)
+    ? new URL(base, window.location.href).href
+    : String(base);
+  const url = absBase.endsWith('index.json') ? absBase : (absBase.replace(/\/?$/, '/') + 'index.json');
+  let pending = _manifestCache.get(url);
+  if (!pending) {
+    pending = fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status} loading ${url}`);
+        return r.json();
+      })
+      .catch((err) => {
+        _manifestCache.delete(url);
+        reportPanoramaError(err, { id: 'models-manifest', url });
+        throw err;
+      });
+    _manifestCache.set(url, pending);
+  }
+  return pending;
+}
+
+export async function loadIndustrialAsset(id, H, { base = '/assets/models/', ...opts } = {}) {
+  const manifest = await loadIndustrialManifest(base);
+  const entry = manifest?.assets?.[id];
+  if (!entry || !entry.file) {
+    const err = new Error(`Unknown industrial asset id: ${id}`);
+    reportPanoramaError(err, { id, url: base });
+    throw err;
+  }
+  const baseDir = base.replace(/index\.json$/, '').replace(/\/?$/, '/');
+  const root = await loadBlenderAsset(baseDir + entry.file, H, { ...opts, id });
+  root.userData.meta = entry;
+  return root;
+}
+
+export function clearBlenderAssetCache() {
+  _gltfCache.clear();
+  _manifestCache.clear();
 }
 
 // 统一加载 sprites-25d（或选题专属）柔边水彩透明 PNG
@@ -349,8 +563,9 @@ export function printShore(H, {land,project,roads=[],ppu=22,water={},seed=5}) {
 // 启动水彩 3D 全景：默认启用西伯利亚同款 bindMapCamera 真经纬度对位，默认不回灌 groundPrint 防 2D 漏方块
 export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) {
   if (opts.sharedShore && (sheet.userData.shore?.project!==project ||
-      sheet.userData.shore?.land!==opts.land || !project.unproject || opts.bindCamera===false))
-    throw Error('Shared shore needs the printed land, projection and bound camera');
+      sheet.userData.shore?.land!==opts.land || !project.unproject ||
+      !(Number.isFinite(project.scale) && project.scale > 0) || opts.bindCamera===false))
+    throw Error('Shared shore needs the printed land, projection with scale and bound camera');
   if (opts.transfers?.some(v=>v.t1>duration) || (opts.transfers?.length && !opts.pieces))
     throw Error('Transfer outside scene');
   const initial=new Set(H.scene.children);
@@ -361,7 +576,10 @@ export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) 
   if (opts.pieces) composeWatercolor(H, { ...opts, project });
   if (opts.sharedShore) {
     const detail=new THREE.Group();
-    for (const child of [...H.scene.children]) if (!initial.has(child)) detail.add(child);
+    const extraSet = new Set(opts.details || []);
+    for (const child of [...H.scene.children]) {
+      if (!initial.has(child) || extraSet.has(child)) detail.add(child);
+    }
     H.scene.add(detail);
     let fade=0;
     H.onStep(t=>{
@@ -394,6 +612,10 @@ export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) 
   const api = {
     paperStock: () => H.paper.sheet.toDataURL('image/webp', 0.85),
     seek(seconds, view) {
+      if (view && view.width > 0 && view.height > 0 && typeof window !== 'undefined' &&
+          H.frame && (Math.abs(H.frame.w - view.width) > 1 || Math.abs(H.frame.h - view.height) > 1)) {
+        window.dispatchEvent(new Event('resize'));
+      }
       const ratio = view && view.duration > 0 ? duration / view.duration : 1;
       H.setShoreFade?.((view?.fade||0)*ratio);
       setView(view ? { ...view, duration, fade: (view.fade || 0) * ratio } : null);
@@ -415,11 +637,9 @@ export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) 
       return target / ratio;
     },
   };
-  if (opts.sharedShore) {
-    api.groundPrint=()=>({...groundPrint(H,sheet,project),sharedShore:true,
-      coverage: corners=>shoreCoverage(H.bounds,corners.map(p=>project(p))) });
+  if (project && typeof project.unproject === 'function') {
     api.verifyAlignment=(view,screen)=>{
-      if(view.zoom<9)throw Error('Shared shore needs zoom >= 9 during fade');
+      if(opts.sharedShore && view.zoom<9)throw Error('Shared shore needs zoom >= 9 during fade');
       const {width:w,height:h}=view;
       const [cx,cz]=project(view.center);
       const r=Math.min(w,h)*.22/mapPixelsPerUnit(view.zoom,view.center[1],project.scale);
@@ -432,6 +652,10 @@ export function startWatercolorPanorama(H, duration, sheet, project, opts = {}) 
       if(!Number.isFinite(max)||max>2) throw Error('Misaligned ground projection: '+max+'px');
       return max;
     };
+  }
+  if (opts.sharedShore) {
+    api.groundPrint=()=>({...groundPrint(H,sheet,project),sharedShore:true,
+      coverage: corners=>shoreCoverage(H.bounds,corners.map(p=>project(p))) });
   }
   if (window.parent !== window) api.seek(0);
   window.mapstagePanorama = api;

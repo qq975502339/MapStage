@@ -38,6 +38,8 @@ const TYPES = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.srt': 'text/plain; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream',
 };
 

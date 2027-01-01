@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { inflateSync } from 'node:zlib';
 import vm from 'node:vm';
 import { readPageSource } from '../runtime/lib/tuner-source.mjs';
 
@@ -393,7 +394,8 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
   const site = join(root, '..', 'site');
   const siteRequired = [
     'index.html', 'serve.mjs', 'host.html', 'pack.html', 'docs/index.html', 'examples/index.html', 'examples/examples.js',
-    'assets/panorama-camera.mjs', 'assets/watercolor-3d.mjs', 'assets/watercolor-motion.mjs', 'assets/watercolor-pieces.mjs',
+    'assets/panorama-camera.mjs', 'assets/watercolor-3d.mjs', 'assets/watercolor-materials.mjs', 'assets/watercolor-mechanics.mjs', 'assets/watercolor-motion.mjs', 'assets/watercolor-pieces.mjs',
+    'assets/models/index.json',
     'assets/story-fingerprint.mjs', 'assets/site.css', 'assets/site.js', 'assets/md.js', 'assets/stage-kit.js', 'assets/favicon.svg',
   ];
   for (const rel of siteRequired) {
@@ -506,6 +508,153 @@ for (const test of ['isolate-skirt-seam.test.mjs', 'map-fx.test.mjs', 'tuner-mod
   }
   if (encOk) console.log('OK  ' + textFiles.length + ' text files are clean UTF-8; inline scripts parse');
   else ok = false;
+}
+
+// Blender Skills vendor integrity + UTF-8/LF guard + GLB manifest check
+{
+  const pkg = join(root, '..');
+  const bsDir = join(pkg, 'vendor', 'blender-skills');
+  for (const rel of ['SKILL.md', 'LICENSE', 'README.md', 'skills/blender-director/SKILL.md', 'skills/hard-surface/SKILL.md', 'skills/vehicle-artist/SKILL.md', 'skills/export-pipeline/SKILL.md']) {
+    if (!existsSync(join(bsDir, rel))) {
+      console.error('MISS vendor/blender-skills/' + rel);
+      ok = false;
+    }
+  }
+  const bsFiles = spawnSync(
+    'node',
+    ['-e', `const fs=require('fs'),p=require('path');const out=[];(function w(d){for(const n of fs.readdirSync(d)){const f=p.join(d,n);if(fs.statSync(f).isDirectory())w(f);else if(/\\.(md|json|txt|yaml|yml|mjs|js|py)$/i.test(n)||n==='LICENSE')out.push(f)}})(${JSON.stringify(bsDir)});console.log(out.join('\\n'));`],
+    { encoding: 'utf8' }
+  ).stdout.split('\n').filter(Boolean);
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let bsOk = true;
+  for (const full of bsFiles) {
+    const buf = readFileSync(full);
+    let txt;
+    try { txt = decoder.decode(buf); } catch (_) { console.error('FAIL invalid UTF-8: ' + full); bsOk = false; continue; }
+    if (txt.includes('\r')) { console.error('FAIL CRLF found in ' + full); bsOk = false; }
+  }
+  if (bsOk) console.log('OK  vendor/blender-skills (' + bsFiles.length + ' files clean UTF-8 + LF + MIT LICENSE)');
+  else ok = false;
+
+  const modelsManifest = join(pkg, 'site', 'assets', 'models', 'index.json');
+  if (existsSync(modelsManifest)) {
+    const mf = JSON.parse(readFileSync(modelsManifest, 'utf8'));
+    const entries = Object.entries(mf.assets || {});
+    let mOk = entries.length > 0;
+    for (const [aid, info] of entries) {
+      const f = join(pkg, 'site', 'assets', 'models', info.file);
+      if (!existsSync(f)) { console.error('MISS site/assets/models/' + info.file + ' (' + aid + ')'); mOk = false; }
+    }
+    if (mOk) console.log('OK  site/assets/models/index.json (' + entries.length + ' reusable GLBs present)');
+    else ok = false;
+  }
+  const spritesManifest = join(pkg, 'site', 'assets', 'models', 'sprites', 'index.json');
+  if (existsSync(spritesManifest)) {
+    const sm = JSON.parse(readFileSync(spritesManifest, 'utf8'));
+    const sprites = sm.sprites || {};
+    const sentries = Object.entries(sprites);
+    const reqTurntables = ['tanker-vlcc', 'container-ship', 'cargo-plane', 'haul-truck'];
+    const reqDirs = ['d000', 'd045', 'd090', 'd135', 'd180', 'd225', 'd270', 'd315'];
+    let sOk = sentries.length >= 8;
+    for (const tid of reqTurntables) {
+      const ent = sprites[tid];
+      if (!ent || !ent.directions) {
+        console.error('FAIL sprites/index.json missing 8-direction turntable for ' + tid);
+        sOk = false;
+        continue;
+      }
+      for (const dk of reqDirs) {
+        if (!ent.directions[dk]) {
+          console.error('FAIL sprites/index.json missing direction ' + dk + ' for ' + tid);
+          sOk = false;
+        }
+      }
+    }
+    function checkPngBorderAlpha(filePath) {
+      const buf = readFileSync(filePath);
+      if (buf.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return { ok: false, reason: 'bad PNG header' };
+      let pos = 8, w = 0, h = 0, bd = 0, ct = 0;
+      const idats = [];
+      while (pos < buf.length) {
+        const len = buf.readUInt32BE(pos);
+        const type = buf.subarray(pos + 4, pos + 8).toString('ascii');
+        const data = buf.subarray(pos + 8, pos + 8 + len);
+        pos += 12 + len;
+        if (type === 'IHDR') {
+          w = data.readUInt32BE(0); h = data.readUInt32BE(4); bd = data[8]; ct = data[9];
+        } else if (type === 'IDAT') idats.push(data);
+        else if (type === 'IEND') break;
+      }
+      if (ct !== 6 || bd !== 8) return { ok: false, reason: `expected 8-bit RGBA, got (${ct},${bd})` };
+      const raw = inflateSync(Buffer.concat(idats));
+      const stride = w * 4;
+      const prev = new Uint8Array(stride);
+      let idx = 0, maxBorderA = 0;
+      for (let y = 0; y < h; y++) {
+        const ft = raw[idx++];
+        const row = new Uint8Array(stride);
+        for (let i = 0; i < stride; i++) {
+          let v = raw[idx++];
+          const a = i >= 4 ? row[i - 4] : 0;
+          const b = prev[i];
+          const c = i >= 4 ? prev[i - 4] : 0;
+          if (ft === 1) v = (v + a) & 255;
+          else if (ft === 2) v = (v + b) & 255;
+          else if (ft === 3) v = (v + ((a + b) >> 1)) & 255;
+          else if (ft === 4) {
+            const p = a + b - c;
+            const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+            v = (v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+          }
+          row[i] = v;
+        }
+        prev.set(row);
+        const yEdge = (y === 0 || y === h - 1);
+        for (let x = 0; x < w; x++) {
+          if (yEdge || x === 0 || x === w - 1) {
+            const al = row[x * 4 + 3];
+            if (al > maxBorderA) maxBorderA = al;
+          }
+        }
+      }
+      return { ok: maxBorderA <= 8, maxBorderA };
+    }
+    let pngCount = 0, worstBorder = 0;
+    for (const [sid, info] of sentries) {
+      if (info.embeddedShadow !== true) {
+        console.error('FAIL sprites/index.json missing embeddedShadow:true on ' + sid);
+        sOk = false;
+      }
+      const files = [info.file, ...Object.values(info.directions || {})];
+      for (const rel of files) {
+        const fp = join(pkg, 'site', 'assets', 'models', 'sprites', rel);
+        if (!existsSync(fp)) {
+          console.error('MISS site/assets/models/sprites/' + rel + ' (' + sid + ')');
+          sOk = false;
+          continue;
+        }
+        pngCount++;
+        const st = checkPngBorderAlpha(fp);
+        if (!st.ok) {
+          console.error('FAIL site/assets/models/sprites/' + rel + ': ' + (st.reason || ('border alpha ' + st.maxBorderA + ' > 8')));
+          sOk = false;
+        } else if (st.maxBorderA > worstBorder) worstBorder = st.maxBorderA;
+      }
+    }
+    if (sOk) console.log('OK  site/assets/models/sprites/index.json (' + sentries.length + ' sets, ' + pngCount + ' PNGs, 4x8 turntables, maxBorderAlpha=' + worstBorder + '/255)');
+    else ok = false;
+  }
+
+  for (const rel of [
+    'site/examples/panoramas/blender-mechanics-test.html',
+    'site/examples/panoramas/blender-mechanics-test.mjs',
+    'site/examples/panoramas/blender-mechanics-layout.json',
+  ]) {
+    if (!existsSync(join(pkg, rel))) {
+      console.error('MISS ' + rel);
+      ok = false;
+    }
+  }
 }
 
 if (!ok) {
